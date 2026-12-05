@@ -12,7 +12,7 @@
   },
   "pathFilters": [
     ":/src/PANiXiDA.Core.Presentation.Http/",
-    ":/src/PANiXiDA.Core.Presentation.Http.Generators/",
+    ":/src/Generators/",
     ":/Directory.Build.props",
     ":/Directory.Build.targets",
     ":/Directory.Packages.props",

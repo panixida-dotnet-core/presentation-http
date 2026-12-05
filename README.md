@@ -561,11 +561,45 @@ The package configures URL segment API versioning:
 
 The default API version is `1.0`, and the version must be present in the route.
 
+## HTTP architecture analyzers
+
+The NuGet package includes optional Roslyn conventions for feature-based Minimal APIs. Enable them in the HTTP presentation projects with `.editorconfig`.
+
+```ini
+[*.cs]
+panixida_http.architecture = true
+dotnet_analyzer_diagnostic.category-PPresentationHttp.severity = warning
+```
+
+By default the layout is `<project>/Features/<Feature>/{Read,Write}/<Scenario>` and the namespace starts with the assembly name. Use `panixida_http.root_namespace`, `panixida_http.features_folder`, `panixida_http.read_folder` and `panixida_http.write_folder` to override the corresponding values. Use `dotnet_diagnostic.<ID>.severity` to configure individual rules. The endpoint source generator and its `PANHTTPSG001`–`PANHTTPSG004` diagnostics are enabled independently.
+
+| Diagnostic | HTTP convention | Tactical Heroes test |
+| --- | --- | --- |
+| `PANHTTP001`–`PANHTTP003` | Feature-root group folder and namespace, `<Feature>Endpoints` type, matching group `Name` | 94 |
+| `PANHTTP004` | Public get-only `Route`, `Name` and `ApiVersion` | 96 |
+| `PANHTTP005` | One generic group and a matching Read or Write scenario | 97 (HTTP) |
+| `PANHTTP006`, `PANHTTP007` | Endpoint suffix and sealed concrete endpoints and groups | 98, 107 |
+| `PANHTTP008`–`PANHTTP011` | Mapperly and request/response suffixes, shared scenario folder and namespace | 99–102 |
+| `PANHTTP012`, `PANHTTP013` | Typed `CreatedAtRoute` destination and direct mediator mapping | 103–104 |
+| `PANHTTP014` | Static route, name and summary formats | 106 |
+| `PANHTTP015`, `PANHTTP016` | Authorization intent and duplicate declarations | 121, 131 |
+| `PANHTTP017` | Pagination input, HTTP 200 metadata and the returned `TypedResults.Ok` payload | 151 |
+
+Diagnostics use the actual ASP.NET Core map, handler and metadata symbols. The analyzer recognizes direct registrations, supported fluent metadata and local aliases, the two `EndpointMapper.MapGroupEndpoints<TGroup>` overloads, and `ResultHttpMapper.ToHttpResult` success callbacks. A page can be a `PaginationResult<T>` or a response with exactly one public readable page property.
+
+Use the IDE or run `dotnet format analyzers --diagnostics PANHTTP012 PANHTTP013 PANHTTP016` to apply available fixes. Fixes preserve route names, contract metadata and authorization intent. Source-only renames and namespace fixes update references when the workspace can resolve them. Physical moves, published endpoint metadata and schema changes, new authorization decisions, and pagination contract edits require author review.
+
+Keep application tests for computed group names and computed route, name and summary values (94 and 106), plus routing or authorization composed dynamically at runtime. Service parameters inferred by dependency injection outside the analyzed project may require explicit `[FromServices]` to distinguish them from request DTOs. The package upgrade requires no runtime or database migration.
+
 ## Project Structure
 
 ```text
 src/
-  PANiXiDA.Core.Presentation.Http.Generators/
+  Generators/
+    PANiXiDA.Core.Presentation.Http.Analyzers/
+    PANiXiDA.Core.Presentation.Http.CodeFixes/
+    PANiXiDA.Core.Presentation.Http.Shared/
+    PANiXiDA.Core.Presentation.Http.SourceGenerators/
   PANiXiDA.Core.Presentation.Http/
     Configurations/
     DependencyInjection/
@@ -573,6 +607,7 @@ src/
     Helpers/
     Middlewares/
 tests/
+  Generators/PANiXiDA.Core.Presentation.Http.Architecture.UnitTests/
   PANiXiDA.Core.Presentation.Http.UnitTests/
 ```
 

@@ -1,0 +1,179 @@
+namespace PANiXiDA.Core.Presentation.Http.Architecture.UnitTests;
+
+public sealed class HttpRegistrationTests
+{
+    [Fact(DisplayName = "Each route requires its own authorization or inherits the actual group decision")]
+    public async Task AuthorizationIsScopedToBuilderAndRegistration()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("""
+            var group = endpoints.MapGroup("/widgets");
+            endpoints.MapGroup("/unrelated").RequireAuthorization();
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(group, endpoints.ServiceProvider);
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var anonymous = builder.ApplyMetadata(builder.MapGet(builder.Route, Get));
+                anonymous.AllowAnonymous();
+                anonymous.AllowAnonymous();
+                EndpointRouteBuilderExtensions.MapPost(handler: Get, endpoints: builder, pattern: builder.Route);
+            }
+            private static NoContent Get() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP015", "PANHTTP016"]);
+    }
+
+    [Fact(DisplayName = "Group metadata is associated with the custom route group passed to EndpointMapper")]
+    public async Task CustomGroupOverload()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("""
+            var group = endpoints.MapGroup("/widgets");
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(group, endpoints.ServiceProvider);
+            group.RequireAuthorization("Members");
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Get).RequireAuthorization("Members");
+                builder.MapPost(builder.Route, Get).AllowAnonymous();
+                builder.MapPatch(builder.Route, Get).RequireAuthorization("Admin");
+            }
+            private static NoContent Get() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP016");
+    }
+
+    [Fact(DisplayName = "A conditional authorization declaration cannot cover an earlier route")]
+    public async Task ConditionalAuthorization()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var handler = Handle;
+                var get = builder.MapGet(builder.Route, handler);
+                if (Environment.TickCount > 0)
+                {
+                    get.AllowAnonymous();
+                }
+
+                var post = builder.MapPost(builder.Route, handler);
+                if (Environment.TickCount > 0)
+                {
+                    return;
+                }
+
+                post.AllowAnonymous();
+            }
+            private static NoContent Handle() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(2);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP015");
+    }
+
+    [Fact(DisplayName = "An inferred service and a FromServices parameter are excluded from request contracts")]
+    public async Task ServiceParameters()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class ImplicitService;
+            internal sealed class ExplicitService;
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services) => services.AddScoped<ImplicitService>();
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static NoContent Handle(ImplicitService one,
+                [Microsoft.AspNetCore.Mvc.FromServices] ExplicitService two) => TypedResults.NoContent();
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Pagination follows the mapped handler and matches returned 200 response types")]
+    public async Task PaginationChecksEachRegistration()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Valid).Produces<WrappedResponse>();
+                builder.MapPost(builder.Route, Valid).Produces<PaginationResult<ItemResponse>>();
+                builder.MapPatch(builder.Route, UnrelatedOk).Produces<WrappedResponse>();
+                builder.MapPut(builder.Route, InvalidWrapper).Produces<InvalidResponse>();
+                builder.MapDelete(builder.Route, () => TypedResults.Ok(Page())).Produces<WrappedResponse>();
+            }
+
+            private static IResult Valid(PaginationParameters parameters) =>
+                TypedResults.Ok(new WrappedResponse(Page(), 7));
+
+            private static IResult UnrelatedOk(PaginationParameters parameters)
+            {
+                _ = TypedResults.Ok(new WrappedResponse(Page(), 7));
+                return TypedResults.Ok(0);
+            }
+
+            private static IResult InvalidWrapper(PaginationParameters parameters) =>
+                TypedResults.Ok(new InvalidResponse(Page(), Page()));
+
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/Contracts.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            internal sealed record WrappedResponse(PaginationResult<ItemResponse> Page, int Count);
+            internal sealed record InvalidResponse(PaginationResult<ItemResponse> First, PaginationResult<ItemResponse> Second);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(4);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP017");
+    }
+
+    [Fact(DisplayName = "Typed unions and the HTTP success callback expose the paginated response")]
+    public async Task SuccessCallbackAndTypedUnion()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+                builder.MapPost(builder.Route, HandleUnion).Produces<PaginationResult<ItemResponse>>();
+            }
+
+            private static IResult Handle([AsParameters] PaginationParameters parameters) =>
+                ReadPage().ToHttpResult(onSuccess: page => TypedResults.Ok(page));
+
+            private static Results<Ok<PaginationResult<ItemResponse>>, NotFound> HandleUnion([AsParameters] PaginationParameters parameters) =>
+                TypedResults.Ok(ReadPage().Value);
+
+            private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+}

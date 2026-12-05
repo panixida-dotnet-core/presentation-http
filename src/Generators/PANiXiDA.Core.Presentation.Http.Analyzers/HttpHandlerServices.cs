@@ -1,0 +1,61 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+using PANiXiDA.Core.Presentation.Http.Shared;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+
+internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken cancellationToken)
+{
+    private readonly Lazy<HashSet<ITypeSymbol>> registered = new(() => FindRegistrations(symbols.Compilation, cancellationToken));
+
+    internal bool IsService(IParameterSymbol parameter)
+    {
+        if (parameter.GetAttributes().Any(attribute => attribute.AttributeClass is { } type
+            && (HttpSymbols.Implements(type, symbols.FromServiceMetadata) || HttpSymbols.Same(type, symbols.FromKeyedServices))))
+        {
+            return true;
+        }
+
+        return parameter.Type is INamedTypeSymbol named
+            && (named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
+                || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly) && registered.Value.Contains(named));
+    }
+
+    private static HashSet<ITypeSymbol> FindRegistrations(Compilation compilation, CancellationToken cancellationToken)
+    {
+        var registered = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var services = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions");
+        var tryServices = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions");
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var invocation in tree.GetRoot(cancellationToken).DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                var name = invocation.Expression switch
+                {
+                    MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+                    SimpleNameSyntax simple => simple.Identifier.ValueText,
+                    _ => string.Empty
+                };
+                if (name is not ("AddSingleton" or "AddScoped" or "AddTransient" or "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient"
+                    or "TryAddSingleton" or "TryAddScoped" or "TryAddTransient" or "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient")
+                    || model.GetOperation(invocation, cancellationToken) is not IInvocationOperation call
+                    || !(HttpOperations.IsDeclaredBy(call, services) || HttpOperations.IsDeclaredBy(call, tryServices)))
+                {
+                    continue;
+                }
+
+                var service = call.TargetMethod.TypeArguments.FirstOrDefault()
+                    ?? (HttpOperations.Unwrap(HttpOperations.Argument(call, "serviceType")?.Value) as ITypeOfOperation)?.TypeOperand;
+                if (service is not null)
+                {
+                    registered.Add(service);
+                }
+            }
+        }
+
+        return registered;
+    }
+}

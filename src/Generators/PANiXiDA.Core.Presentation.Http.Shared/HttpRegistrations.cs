@@ -1,0 +1,191 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared;
+
+internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken cancellationToken)
+{
+    internal IEnumerable<Registration> ForEndpoint(INamedTypeSymbol endpoint)
+    {
+        var map = HttpSymbols.ContractMap(endpoint, symbols.Endpoint);
+        if (map is null)
+        {
+            yield break;
+        }
+
+        var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
+        foreach (var call in calls.Where(IsRegistration))
+        {
+            var handler = HttpOperations.Unwrap(HttpOperations.Argument(call, "handler")?.Value
+                ?? HttpOperations.Argument(call, "requestDelegate")?.Value);
+            while (handler is ILocalReferenceOperation local)
+            {
+                handler = HttpOperations.Unwrap(HttpOperations.LocalValue(local, cancellationToken));
+            }
+            var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
+            var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
+                && Origin(HttpOperations.Receiver(convention)) is IPropertyReferenceOperation property
+                && property.Property.Name == "Group" && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder)
+                && SameBuilder(Origin(property.Instance), Origin(HttpOperations.Receiver(call))) && RunsWith(convention.Syntax, call.Syntax));
+            yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);
+        }
+    }
+
+    internal IEnumerable<IInvocationOperation[]> GroupAuthorization(INamedTypeSymbol group)
+    {
+        var map = HttpSymbols.ContractMap(group, symbols.Group);
+        if (map is null)
+        {
+            yield break;
+        }
+
+        var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
+        var authorization = calls.Where(IsAuthorization).ToArray();
+        foreach (var call in calls.Where(invocation =>
+            HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == "MapGroupEndpoints"
+            && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group)))
+        {
+            var existingGroup = HttpOperations.Argument(call, "group")?.Value;
+            if (existingGroup is null)
+            {
+                yield return [.. authorization.Where(convention => AppliesTo(convention, call))];
+            }
+            else if (Origin(existingGroup) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
+            {
+                yield return [.. authorization.Where(convention =>
+                    AppliesTo(convention, mappedGroup) && RunsWith(convention.Syntax, call.Syntax))];
+            }
+            else
+            {
+                yield return [];
+            }
+        }
+    }
+
+    private bool RunsWith(SyntaxNode convention, SyntaxNode registration)
+    {
+        var declaration = convention.FirstAncestorOrSelf<StatementSyntax>();
+        var mapping = registration.FirstAncestorOrSelf<StatementSyntax>();
+        if (convention.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() != registration.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>()
+            || convention.FirstAncestorOrSelf<LocalFunctionStatementSyntax>() != registration.FirstAncestorOrSelf<LocalFunctionStatementSyntax>()
+            || convention.Ancestors().TakeWhile(node => node != declaration).Any(node =>
+                node is ConditionalExpressionSyntax or ConditionalAccessExpressionSyntax or SwitchExpressionArmSyntax
+                || node is BinaryExpressionSyntax binary && binary.OperatorToken.ValueText is "&&" or "||" or "??"))
+        {
+            return false;
+        }
+
+        if (declaration == mapping)
+        {
+            return true;
+        }
+
+        if (declaration?.Parent is not BlockSyntax block || mapping?.Parent != block)
+        {
+            return false;
+        }
+
+        var first = Math.Min(block.Statements.IndexOf(declaration), block.Statements.IndexOf(mapping));
+        var last = Math.Max(block.Statements.IndexOf(declaration), block.Statements.IndexOf(mapping));
+        var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
+        var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last]);
+        return flow is { Succeeded: true, EndPointIsReachable: true, EntryPoints.IsEmpty: true, ExitPoints.IsEmpty: true };
+    }
+
+    private static bool SameBuilder(IOperation? left, IOperation? right)
+    {
+        return (left, right) switch
+        {
+            (IParameterReferenceOperation first, IParameterReferenceOperation second) => HttpSymbols.Same(first.Parameter, second.Parameter),
+            (ILocalReferenceOperation first, ILocalReferenceOperation second) => HttpSymbols.Same(first.Local, second.Local),
+            (_, { } operation) => HttpOperations.SameSyntax(left, operation),
+            _ => false
+        };
+    }
+
+    internal bool IsAuthorization(IInvocationOperation call)
+    {
+        return call.TargetMethod.Name is "AllowAnonymous" or "RequireAuthorization"
+            && HttpOperations.IsDeclaredBy(call, symbols.AuthorizationExtensions);
+    }
+
+    internal bool IsMetadata(IInvocationOperation call, string name)
+    {
+        return call.TargetMethod.Name == name
+            && (HttpOperations.IsDeclaredBy(call, symbols.OpenApiExtensions)
+                || HttpOperations.IsDeclaredBy(call, symbols.ConventionExtensions)
+                || HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions));
+    }
+
+    private bool IsRegistration(IInvocationOperation call)
+    {
+        return call.TargetMethod.Name is "Map" or "MapGet" or "MapPost" or "MapPut" or "MapDelete" or "MapPatch" or "MapMethods" or "MapFallback"
+            && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+            && (HttpSymbols.Same(HttpOperations.Unwrap(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder)
+                || HttpSymbols.Same(Origin(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder));
+    }
+
+    private bool IsMapGroup(IInvocationOperation call)
+    {
+        return call.TargetMethod.Name == "MapGroup" && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions);
+    }
+
+    private bool AppliesTo(IInvocationOperation convention, IInvocationOperation registration)
+    {
+        return RunsWith(convention.Syntax, registration.Syntax)
+            && HttpOperations.SameSyntax(Origin(HttpOperations.Receiver(convention)), registration);
+    }
+
+    private IOperation? Origin(IOperation? value)
+    {
+        while (true)
+        {
+            value = HttpOperations.Unwrap(value);
+            switch (value)
+            {
+                case ILocalReferenceOperation local:
+                    var initializer = HttpOperations.LocalValue(local, cancellationToken);
+                    if (initializer is null)
+                    {
+                        return value;
+                    }
+
+                    value = initializer;
+                    break;
+                case IInvocationOperation invocation when
+                    HttpOperations.IsDeclaredBy(invocation, symbols.MapBuilder) && invocation.TargetMethod.Name == "ApplyMetadata":
+                    value = HttpOperations.Argument(invocation, "builder")?.Value;
+                    break;
+                case IInvocationOperation invocation when IsFluentConvention(invocation):
+                    value = HttpOperations.Receiver(invocation);
+                    break;
+                default:
+                    return value;
+            }
+        }
+    }
+
+    private bool IsFluentConvention(IInvocationOperation invocation)
+    {
+        return IsAuthorization(invocation) || HttpOperations.IsDeclaredBy(invocation, symbols.ConventionExtensions)
+            || HttpOperations.IsDeclaredBy(invocation, symbols.OpenApiExtensions)
+            || HttpOperations.IsDeclaredBy(invocation, symbols.RouteExtensions) && invocation.TargetMethod.Name is "Accepts" or "Produces";
+    }
+
+    internal sealed class Registration(IInvocationOperation call, IOperation? handler, IInvocationOperation[] conventions, IInvocationOperation[] groupAuthorization)
+    {
+        internal IInvocationOperation Call { get; } = call;
+        internal IOperation? Handler { get; } = handler;
+        internal IInvocationOperation[] Conventions { get; } = conventions;
+        internal IInvocationOperation[] GroupAuthorization { get; } = groupAuthorization;
+
+        internal IMethodSymbol? HandlerMethod => Handler switch
+        {
+            IMethodReferenceOperation method => method.Method,
+            IAnonymousFunctionOperation lambda => lambda.Symbol,
+            _ => null
+        };
+    }
+}

@@ -14,7 +14,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\PANiXiDA.Core.Presentation.Http\PANiXiDA.Core.Presentation.Http.csproj" />
-        <ProjectReference Include="../../src/PANiXiDA.Core.Presentation.Http.Generators/PANiXiDA.Core.Presentation.Http.Generators.csproj"
+        <ProjectReference Include="../../src/Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators/PANiXiDA.Core.Presentation.Http.SourceGenerators.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
     </ItemGroup>
 

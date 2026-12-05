@@ -1,0 +1,252 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeFixes;
+
+namespace PANiXiDA.Core.Presentation.Http.Architecture.UnitTests;
+
+public sealed class HttpCodeFixTests
+{
+    private const string SimpleMap = """
+        public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handler);
+        private static NoContent Handler() => TypedResults.NoContent();
+        """;
+
+    [Theory(DisplayName = "The endpoint declaration fix updates references and is stable on a second pass")]
+    [InlineData("PANHTTP006", "internal sealed", "List", "internal sealed class ListEndpoint")]
+    [InlineData("PANHTTP007", "internal", "ListEndpoint", "internal sealed class ListEndpoint")]
+    public async Task DeclarationFix(string id, string modifiers, string name, string expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint(name, SimpleMap, modifiers: modifiers);
+        var reference = workspace.Add("Uses.cs", $$"""
+            using Sample.Presentation.Features.Widgets.Read.List;
+            internal static class Uses
+            {
+                internal static string Name => new {{name}}().Name;
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe(id);
+        var fixedSolution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        (await TextAsync(fixedSolution, endpoint)).ShouldContain(expected);
+        (await TextAsync(fixedSolution, reference)).ShouldContain("new ListEndpoint().Name");
+        (await TextAsync(fixedSolution, endpoint)).ShouldContain("""public string Name => "List";""");
+        (await HttpWorkspace.AnalyzeAsync(fixedSolution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A type rename is withheld when nameof contributes to route metadata")]
+    public async Task NameOfPreservesContract()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("List", SimpleMap, metadata: "public string Route => nameof(List);");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PANHTTP006");
+
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A namespace-only mismatch preserves qualified and imported references")]
+    public async Task NamespaceFix()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.Add("Features/Widgets/Read/List/ListEndpoint.cs", $$"""
+            using Sample.Presentation.Features.Widgets;
+            namespace Sample.Presentation.Legacy;
+            internal sealed class ListEndpoint : IEndpoint<WidgetsEndpoints>
+            {
+                public string Name => "List";
+                public string Route => "/";
+                public string Summary => "List widgets";
+                {{SimpleMap}}
+            }
+            """);
+        var consumer = workspace.Add("Uses.cs", """
+            using Sample.Presentation.Legacy;
+            internal static class Uses
+            {
+                internal static string Name => new ListEndpoint().Name;
+                internal static string Route => new Sample.Presentation.Legacy.ListEndpoint().Route;
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PANHTTP005");
+
+        var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        (await TextAsync(solution, endpoint)).ShouldContain("namespace Sample.Presentation.Features.Widgets.Read.List;");
+        (await TextAsync(solution, consumer)).ShouldNotContain("Sample.Presentation.Legacy");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Only unreferenced private metadata setters can be removed")]
+    public async Task GetOnlyFix()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.AddGroup(metadata: """public string Name { get; private set; } = "Widgets";""");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        var solution = await ApplyAsync(group, diagnostic);
+
+        (await TextAsync(solution, group)).ShouldContain("""public string Name { get; } = "Widgets";""");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(group.Project.Id)!)).ShouldBeEmpty();
+
+        using var writable = new HttpWorkspace();
+        var writableGroup = writable.AddGroup(metadata: """public string Name { get; set; } = "Widgets";""");
+        var violation = (await HttpWorkspace.AnalyzeAsync(writable.Project)).ShouldHaveSingleItem();
+        (await HttpWorkspace.ActionsAsync(writableGroup, violation)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "CreatedAtRoute uses a typed name only for a unique registered destination")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypedRouteFix(bool duplicate)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", SimpleMap);
+        if (duplicate)
+        {
+            workspace.AddEndpoint("ListEndpoint", SimpleMap, scenario: "Second");
+        }
+
+        var creator = workspace.AddEndpoint("CreateEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
+            private static IResult Handle() => TypedResults.CreatedAtRoute(routeName: "List");
+            """, scenario: "Create", side: "Write");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var actions = await HttpWorkspace.ActionsAsync(creator, diagnostic);
+
+        diagnostic.Id.ShouldBe("PANHTTP012");
+        if (duplicate)
+        {
+            actions.ShouldBeEmpty();
+            return;
+        }
+
+        var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
+        (await TextAsync(solution, creator)).ShouldContain("Endpoint().Name");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(creator.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "The mediator fix reuses a proven mapper and preserves mediator argument binding")]
+    [InlineData("var query = ListMapper.ToQuery(name: name);", "query", true)]
+    [InlineData("", "new ListQuery(name)", true)]
+    [InlineData("var query = ListMapper.ToQuery(name: name); _ = query;", "query", false)]
+    public async Task MediatorFix(string before, string argument, bool canFix)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(string name, IMediator bus, CancellationToken cancellationToken)
+            {
+                {{before}}
+                await bus.QueryAsync(query: {{argument}}, cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery(string Name) : IQuery<Result>;
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery(string name) => new(name);
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        var actions = await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+        if (!canFix)
+        {
+            actions.ShouldBeEmpty();
+            return;
+        }
+
+        var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
+        (await TextAsync(solution, endpoint)).ShouldContain("query: ListMapper.ToQuery(name: name)");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "The mediator fix recognizes equivalent property mapping in an existing mapper")]
+    public async Task EquivalentRequestProperties()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle([AsParameters] ListRequest request, IMediator bus, CancellationToken cancellationToken)
+            {
+                await bus.QueryAsync(query: new ListQuery(request.Name, request.Page), cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListRequest(string Name, int Page);
+            internal sealed record ListQuery(string Name, int Page) : IQuery<Result>;
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery(ListRequest request)
+                {
+                    var target = new ListQuery(request.Name, request.Page);
+                    return target;
+                }
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        (await TextAsync(solution, endpoint)).ShouldContain("query: ListMapper.ToQuery(request: request)");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Fix All removes only duplicate authorization and converges")]
+    [InlineData(FixAllScope.Document)]
+    [InlineData(FixAllScope.Project)]
+    [InlineData(FixAllScope.Solution)]
+    public async Task RedundantAuthorizationFixAll(FixAllScope scope)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle).RequireAuthorization().RequireAuthorization();
+                var existing = builder.MapPost(builder.Route, Handle);
+                existing.RequireAuthorization();
+                existing.AllowAnonymous();
+            }
+            private static NoContent Handle() => TypedResults.NoContent();
+            """);
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+        diagnostics.Length.ShouldBe(3);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP016");
+
+        var single = (await HttpWorkspace.ActionsAsync(endpoint, diagnostics[0])).ShouldHaveSingleItem();
+        var action = await HttpWorkspace.FixAllAsync(endpoint, "PANHTTP016", single.EquivalenceKey!, scope);
+        var solution = await HttpWorkspace.ApplyAsync(action!);
+
+        var text = await TextAsync(solution, endpoint);
+        text.ShouldNotContain("RequireAuthorization");
+        text.ShouldContain("existing.AllowAnonymous();");
+        var fixedEndpoint = solution.GetDocument(endpoint.Id)!;
+        (await HttpWorkspace.AnalyzeAsync(fixedEndpoint.Project)).ShouldBeEmpty();
+        (await HttpWorkspace.FixAllAsync(fixedEndpoint, "PANHTTP016", single.EquivalenceKey!, scope)).ShouldBeNull();
+    }
+
+    private static async Task<Solution> ApplyAsync(Document document, Diagnostic diagnostic)
+    {
+        var action = (await HttpWorkspace.ActionsAsync(document, diagnostic)).ShouldHaveSingleItem();
+        return await HttpWorkspace.ApplyAsync(action);
+    }
+
+    private static async Task<string> TextAsync(Solution solution, Document document)
+    {
+        return (await solution.GetDocument(document.Id)!.GetTextAsync(HttpWorkspace.Token)).ToString();
+    }
+}
