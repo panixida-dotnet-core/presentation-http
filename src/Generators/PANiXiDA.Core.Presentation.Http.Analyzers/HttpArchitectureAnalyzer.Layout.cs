@@ -9,10 +9,11 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
-    private static readonly Regex s_routeSegment = new(@"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
-    private static readonly Regex s_routeParameter = new(@"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$", RegexOptions.CultureInvariant);
-    private static readonly Regex s_name = new(@"^[A-Z][A-Za-z0-9]*$", RegexOptions.CultureInvariant);
-    private static readonly Regex s_summary = new(@"^[A-Z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*$", RegexOptions.CultureInvariant);
+    private static readonly TimeSpan s_matchTimeout = TimeSpan.FromSeconds(1);
+    private static readonly Regex s_routeSegment = new(@"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_routeParameter = new(@"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$", RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_name = new(@"^[A-Z][A-Za-z0-9]*$", RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_summary = new(@"^[A-Z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*$", RegexOptions.CultureInvariant, s_matchTimeout);
 
     private static void AnalyzeGroup(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions, INamedTypeSymbol type, Location location)
     {
@@ -108,7 +109,7 @@ public sealed partial class HttpArchitectureAnalyzer
         Location fallback, bool includeSummary)
     {
         Check("Route", "a lowercase kebab-case route with lowercase parameter names", value =>
-            !string.IsNullOrWhiteSpace(value) && value!.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
+            !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
                 .All(segment => s_routeSegment.IsMatch(segment) || s_routeParameter.IsMatch(segment)));
         Check("Name", "one PascalCase identifier", value => s_name.IsMatch(value));
         if (includeSummary)

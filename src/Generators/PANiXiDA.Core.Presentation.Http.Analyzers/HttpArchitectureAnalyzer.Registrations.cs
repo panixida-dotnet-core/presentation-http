@@ -40,19 +40,17 @@ public sealed partial class HttpArchitectureAnalyzer
 
         var mappers = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var visited = new HashSet<(SyntaxTree, TextSpan)>();
-        foreach (var call in methods.SelectMany(method => HttpOperations.Invocations(method, context.Compilation, context.CancellationToken)))
+        var calls = methods.SelectMany(method => HttpOperations.Invocations(method, context.Compilation, context.CancellationToken));
+        foreach (var call in calls.Where(call => visited.Add((call.Syntax.SyntaxTree, call.Syntax.Span))))
         {
-            if (visited.Add((call.Syntax.SyntaxTree, call.Syntax.Span)))
+            var owner = call.TargetMethod.ContainingType;
+            if (HttpSymbols.Same(owner.ContainingAssembly, endpoint.ContainingAssembly)
+                && (symbols.IsMapper(owner) || owner.Name.EndsWith("Mapper", StringComparison.Ordinal)))
             {
-                var owner = call.TargetMethod.ContainingType;
-                if (HttpSymbols.Same(owner.ContainingAssembly, endpoint.ContainingAssembly)
-                    && (symbols.IsMapper(owner) || owner.Name.EndsWith("Mapper", StringComparison.Ordinal)))
-                {
-                    mappers.Add(owner);
-                }
-
-                AnalyzeBehavior(context, symbols, endpoint, call);
+                mappers.Add(owner);
             }
+
+            AnalyzeBehavior(context, symbols, endpoint, call);
         }
 
         AnalyzeSuffixes(context, inputs, HttpRules.RequestSuffix, "Request");

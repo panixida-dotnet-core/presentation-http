@@ -38,14 +38,14 @@ internal static partial class HttpEdits
             case HttpDiagnosticIds.GroupTypeName:
             case HttpDiagnosticIds.EndpointSuffix:
             case HttpDiagnosticIds.MapperSuffix:
-                if (string.IsNullOrEmpty(target) || target == type.Name || !SyntaxFacts.IsValidIdentifier(target!)
-                    || type.ContainingNamespace.GetMembers(target!).Any()
+                if (target is not { Length: > 0 } || target == type.Name || !SyntaxFacts.IsValidIdentifier(target)
+                    || type.ContainingNamespace.GetMembers(target).Any()
                     || await UsesNameOfAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
                 {
                     return null;
                 }
 
-                return await Renamer.RenameSymbolAsync(document.Project.Solution, type, new SymbolRenameOptions(), target!, cancellationToken)
+                return await Renamer.RenameSymbolAsync(document.Project.Solution, type, new SymbolRenameOptions(), target, cancellationToken)
                     .ConfigureAwait(false);
 
             case HttpDiagnosticIds.GroupLayout:

@@ -124,6 +124,8 @@ internal static class HttpPagination
                 HttpOperations.Unwrap(HttpOperations.Argument(call, "onSuccess")?.Value) switch
                 {
                     IAnonymousFunctionOperation callback => Returns(callback.Body, symbols, cancellationToken, visited),
+                    IMethodReferenceOperation callback when callback.Method.Name == "Ok"
+                        && HttpSymbols.Same(callback.Method.ContainingType, symbols.TypedResults) => [callback.Method],
                     IMethodReferenceOperation callback => SuccessValues(callback.Method, callback, symbols, cancellationToken, visited),
                     _ => []
                 },

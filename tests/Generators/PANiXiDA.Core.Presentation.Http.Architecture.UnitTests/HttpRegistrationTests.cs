@@ -107,6 +107,30 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Explicit body binding takes precedence over an inferred service")]
+    public async Task ExplicitRequestBindingBeforeServices()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed record Input(string Name);
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services) => services.AddScoped<Input>();
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
+            private static NoContent Handle([Microsoft.AspNetCore.Mvc.FromBody] Input input) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+    }
+
     [Fact(DisplayName = "An inline handler produces one diagnostic per violating invocation")]
     public async Task InlineHandlerDiagnostics()
     {
@@ -221,10 +245,14 @@ public sealed class HttpRegistrationTests
             {
                 builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
                 builder.MapPost(builder.Route, HandleUnion).Produces<PaginationResult<ItemResponse>>();
+                builder.MapPatch(builder.Route, HandleMethodGroup).Produces<PaginationResult<ItemResponse>>();
             }
 
             private static IResult Handle([AsParameters] PaginationParameters parameters) =>
                 ReadPage().ToHttpResult(onSuccess: page => TypedResults.Ok(page));
+
+            private static IResult HandleMethodGroup([AsParameters] PaginationParameters parameters) =>
+                ReadPage().ToHttpResult(onSuccess: TypedResults.Ok);
 
             private static Results<Ok<PaginationResult<ItemResponse>>, NotFound> HandleUnion([AsParameters] PaginationParameters parameters) =>
                 TypedResults.Ok(ReadPage().Value);

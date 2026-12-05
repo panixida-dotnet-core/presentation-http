@@ -65,8 +65,8 @@ internal sealed class HttpConventions
         }
 
         var folders = directory.Split('/');
-        var features = ProjectDirectory is null ? Array.IndexOf(folders, Features) : folders[0] == Features ? 0 : -1;
-        return features >= 0 && features + 1 < folders.Length
+        var features = Array.IndexOf(folders, Features);
+        return features >= 0 && (ProjectDirectory is null || features == 0) && features + 1 < folders.Length
             ? RootNamespace + "." + string.Join(".", folders.Skip(features))
             : null;
     }

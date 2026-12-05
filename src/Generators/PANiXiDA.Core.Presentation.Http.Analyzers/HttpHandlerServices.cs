@@ -8,11 +8,26 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken cancellationToken)
 {
+    private static readonly string[] s_requestMetadata =
+    [
+        "IFromBodyMetadata", "IFromFormMetadata", "IFromHeaderMetadata", "IFromQueryMetadata", "IFromRouteMetadata"
+    ];
+
+    private readonly INamedTypeSymbol?[] requestMetadata = [.. s_requestMetadata.Select(name =>
+        symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.Metadata." + name))];
+    private readonly INamedTypeSymbol? parameterObject = symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.AsParametersAttribute");
     private readonly Lazy<HashSet<ITypeSymbol>> registered = new(() => FindRegistrations(symbols.Compilation, cancellationToken));
 
     internal bool IsService(IParameterSymbol parameter)
     {
-        if (parameter.GetAttributes().Any(attribute => attribute.AttributeClass is { } type
+        var attributes = parameter.GetAttributes();
+        if (attributes.Any(attribute => attribute.AttributeClass is { } type
+            && (HttpSymbols.Same(type, parameterObject) || requestMetadata.Any(metadata => HttpSymbols.Implements(type, metadata)))))
+        {
+            return false;
+        }
+
+        if (attributes.Any(attribute => attribute.AttributeClass is { } type
             && (HttpSymbols.Implements(type, symbols.FromServiceMetadata) || HttpSymbols.Same(type, symbols.FromKeyedServices))))
         {
             return true;
