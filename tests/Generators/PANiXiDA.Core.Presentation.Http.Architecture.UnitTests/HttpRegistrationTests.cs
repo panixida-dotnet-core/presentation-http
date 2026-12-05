@@ -303,6 +303,41 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP017");
     }
 
+    [Fact(DisplayName = "Generic success callbacks use the payload types bound at the call site")]
+    public async Task ConstructedGenericSuccessCallback()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+                builder.MapPost(builder.Route, Wrap).Produces<WrappedResponse<ItemResponse>>();
+            }
+
+            private static IResult Handle([AsParameters] PaginationParameters parameters) =>
+                ReadPage().ToHttpResult(onSuccess: PassThrough);
+
+            private static IResult Wrap([AsParameters] PaginationParameters parameters) =>
+                ReadPage().ToHttpResult(onSuccess: PageMapper<ItemResponse>.Wrap);
+
+            private static IResult PassThrough<T>(T value) => TypedResults.Ok(value);
+
+            private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/Contracts.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            internal sealed record WrappedResponse<T>(PaginationResult<T> Page);
+            internal static class PageMapper<T>
+            {
+                internal static IResult Wrap(PaginationResult<T> page) => TypedResults.Ok(new WrappedResponse<T>(page));
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     [Fact(DisplayName = "Typed unions and the HTTP success callback expose the paginated response")]
     public async Task SuccessCallbackAndTypedUnion()
     {

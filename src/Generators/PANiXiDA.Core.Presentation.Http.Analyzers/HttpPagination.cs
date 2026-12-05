@@ -25,8 +25,7 @@ internal static class HttpPagination
             .ToArray();
         var declared = declaredPages.Where(page => page.IsOk).Select(page => page.Type).ToArray();
         var returned = SuccessValues(handler, registration.Handler, symbols, context.CancellationToken, []).ToArray();
-        var pages = returned.Where(call => call.TypeArguments.Length == 1 && IsPage(call.TypeArguments[0], symbols))
-            .Select(call => call.TypeArguments[0]).ToArray();
+        var pages = returned.OfType<ITypeSymbol>().Where(type => IsPage(type, symbols)).ToArray();
 
         if (hasParameters
             ? declared.Length == 0 || declared.Length != declaredPages.Length || pages.Length == 0 || pages.Length != returned.Length
@@ -69,15 +68,15 @@ internal static class HttpPagination
         return HttpSymbols.Same(type.OriginalDefinition, symbols.PageResult);
     }
 
-    private static IEnumerable<IMethodSymbol> SuccessValues(IMethodSymbol method, IOperation? handler, HttpSymbols symbols,
-        CancellationToken cancellationToken, IEnumerable<IMethodSymbol> visited)
+    private static IEnumerable<ITypeSymbol?> SuccessValues(IMethodSymbol method, IOperation? handler, HttpSymbols symbols,
+        CancellationToken cancellationToken, IReadOnlyList<IMethodSymbol> visited)
     {
         if (visited.Any(previous => HttpSymbols.Same(previous.OriginalDefinition, method.OriginalDefinition)))
         {
             return [];
         }
 
-        var path = visited.Concat([method]);
+        IMethodSymbol[] path = [.. visited, method];
         if (handler is IAnonymousFunctionOperation lambda)
         {
             return Returns(lambda.Body, symbols, cancellationToken, path);
@@ -96,7 +95,7 @@ internal static class HttpPagination
         });
     }
 
-    private static IEnumerable<IMethodSymbol> Returns(IOperation? operation, HttpSymbols symbols, CancellationToken cancellationToken, IEnumerable<IMethodSymbol> visited)
+    private static IEnumerable<ITypeSymbol?> Returns(IOperation? operation, HttpSymbols symbols, CancellationToken cancellationToken, IReadOnlyList<IMethodSymbol> visited)
     {
         return operation switch
         {
@@ -106,7 +105,7 @@ internal static class HttpPagination
         };
     }
 
-    private static IEnumerable<IMethodSymbol> Success(IOperation? operation, HttpSymbols symbols, CancellationToken cancellationToken, IEnumerable<IMethodSymbol> visited)
+    private static IEnumerable<ITypeSymbol?> Success(IOperation? operation, HttpSymbols symbols, CancellationToken cancellationToken, IReadOnlyList<IMethodSymbol> visited)
     {
         return HttpOperations.Unwrap(operation) switch
         {
@@ -123,13 +122,14 @@ internal static class HttpPagination
                 symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1")) =>
                 Success(creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "result")?.Value, symbols, cancellationToken, visited),
             IInvocationOperation call when call.TargetMethod.Name == "Ok" && HttpOperations.IsDeclaredBy(call, symbols.TypedResults) =>
-                [call.TargetMethod],
+                [Payload(call.TargetMethod, symbols.Compilation, visited)],
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
                 HttpOperations.Unwrap(HttpOperations.Argument(call, "onSuccess")?.Value) switch
                 {
                     IAnonymousFunctionOperation callback => Returns(callback.Body, symbols, cancellationToken, visited),
                     IMethodReferenceOperation callback when callback.Method.Name == "Ok"
-                        && HttpSymbols.Same(callback.Method.ContainingType, symbols.TypedResults) => [callback.Method],
+                        && HttpSymbols.Same(callback.Method.ContainingType, symbols.TypedResults) =>
+                        [Payload(callback.Method, symbols.Compilation, visited)],
                     IMethodReferenceOperation callback => SuccessValues(callback.Method, callback, symbols, cancellationToken, visited),
                     _ => []
                 },
@@ -140,5 +140,61 @@ internal static class HttpPagination
             ILocalReferenceOperation local => Success(HttpOperations.LocalValue(local, cancellationToken), symbols, cancellationToken, visited),
             _ => []
         };
+    }
+
+    private static ITypeSymbol? Payload(IMethodSymbol ok, Compilation compilation, IReadOnlyList<IMethodSymbol> path)
+    {
+        return ok.TypeArguments.Length == 1 ? Substitute(ok.TypeArguments[0], compilation, path, path.Count - 1) : null;
+    }
+
+    private static ITypeSymbol Substitute(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path, int scope)
+    {
+        if (type is ITypeParameterSymbol parameter)
+        {
+            for (var index = scope; index >= 0; index--)
+            {
+                var method = path[index];
+                if (HttpSymbols.Same(method.OriginalDefinition, parameter.DeclaringMethod?.OriginalDefinition))
+                {
+                    return Substitute(method.TypeArguments[parameter.Ordinal], compilation, path, index - 1);
+                }
+
+                for (var owner = method.ContainingType; owner is not null; owner = owner.ContainingType)
+                {
+                    if (HttpSymbols.Same(owner.OriginalDefinition, parameter.DeclaringType?.OriginalDefinition))
+                    {
+                        return Substitute(owner.TypeArguments[parameter.Ordinal], compilation, path, index - 1);
+                    }
+                }
+            }
+        }
+
+        if (type is IArrayTypeSymbol array)
+        {
+            var element = Substitute(array.ElementType, compilation, path, scope);
+            return HttpSymbols.Same(element, array.ElementType) ? type : compilation.CreateArrayTypeSymbol(element, array.Rank);
+        }
+
+        if (type is not INamedTypeSymbol named || scope < 0)
+        {
+            return type;
+        }
+
+        var definition = named.ConstructedFrom;
+        if (named.ContainingType is { } container && Substitute(container, compilation, path, scope) is INamedTypeSymbol bound
+            && !HttpSymbols.Same(container, bound))
+        {
+            definition = bound.GetTypeMembers(named.Name, named.Arity)
+                .FirstOrDefault(member => HttpSymbols.Same(member.OriginalDefinition, named.OriginalDefinition)) ?? definition;
+        }
+
+        if (named.Arity == 0)
+        {
+            return definition;
+        }
+
+        var arguments = named.TypeArguments.Select(argument => Substitute(argument, compilation, path, scope)).ToArray();
+        return HttpSymbols.Same(definition, named.ConstructedFrom) && arguments.SequenceEqual(named.TypeArguments, SymbolEqualityComparer.Default)
+            ? named : definition.Construct(arguments);
     }
 }
