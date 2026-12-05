@@ -107,6 +107,42 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Open-generic service registrations cover closed handler parameters")]
+    public async Task OpenGenericServiceRegistration()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class OpenRepository<T>;
+            internal sealed class ClosedRepository<T>;
+            internal sealed class Item;
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services)
+                {
+                    services.AddScoped(typeof(OpenRepository<>));
+                    services.AddScoped<ClosedRepository<string>>();
+                }
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle);
+                builder.MapPost(builder.Route, HandleRequest);
+            }
+            private static NoContent Handle(OpenRepository<Item> service) => TypedResults.NoContent();
+            private static NoContent HandleRequest(ClosedRepository<int> input) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("ClosedRepository"));
+    }
+
     [Fact(DisplayName = "Explicit body binding takes precedence over an inferred service")]
     public async Task ExplicitRequestBindingBeforeServices()
     {

@@ -35,7 +35,8 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
 
         return parameter.Type is INamedTypeSymbol named
             && (named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
-                || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly) && registered.Value.Contains(named));
+                || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly)
+                    && (registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition)));
     }
 
     private static HashSet<ITypeSymbol> FindRegistrations(Compilation compilation, CancellationToken cancellationToken)
@@ -66,7 +67,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
                     ?? (HttpOperations.Unwrap(HttpOperations.Argument(call, "serviceType")?.Value) as ITypeOfOperation)?.TypeOperand;
                 if (service is not null)
                 {
-                    registered.Add(service);
+                    registered.Add(service is INamedTypeSymbol { IsUnboundGenericType: true } open ? open.OriginalDefinition : service);
                 }
             }
         }
