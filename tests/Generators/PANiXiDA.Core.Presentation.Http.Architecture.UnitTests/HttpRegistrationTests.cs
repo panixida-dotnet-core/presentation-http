@@ -193,6 +193,38 @@ public sealed class HttpRegistrationTests
         diagnostic.GetMessage().ShouldContain("Invalid");
     }
 
+    [Fact(DisplayName = "Struct groups and endpoints follow the same registration and layout rules")]
+    public async Task StructEndpointsAndGroups()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.Add("Features/Widgets/WidgetsEndpoints.cs", """
+            namespace Sample.Presentation.Features.Widgets;
+            internal readonly struct WidgetsEndpoints : IEndpointGroup
+            {
+                public string Route => "widgets";
+                public string Name => "Widgets";
+                public ApiVersion ApiVersion => new(1, 0);
+                public void Map(IEndpointRouteBuilder endpoints) => EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListEndpoint.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal readonly struct ListEndpoint : IEndpoint<WidgetsEndpoints>
+            {
+                public string Route => "/";
+                public string Name => "List";
+                public string Summary => "List widgets";
+                public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+        workspace.AddEndpoint("CreateEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle).AllowAnonymous();
+            private static IResult Handle() => TypedResults.CreatedAtRoute(routeName: new Sample.Presentation.Features.Widgets.Read.List.ListEndpoint().Name);
+            """, scenario: "Create", side: "Write");
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
+    }
+
     [Fact(DisplayName = "Pagination follows the mapped handler and matches returned 200 response types")]
     public async Task PaginationChecksEachRegistration()
     {
@@ -246,6 +278,8 @@ public sealed class HttpRegistrationTests
                 builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
                 builder.MapPost(builder.Route, HandleUnion).Produces<PaginationResult<ItemResponse>>();
                 builder.MapPatch(builder.Route, HandleMethodGroup).Produces<PaginationResult<ItemResponse>>();
+                builder.MapPut(builder.Route, HandleValueTask).Produces<PaginationResult<ItemResponse>>();
+                builder.MapDelete(builder.Route, HandleValueTaskConstructor).Produces<PaginationResult<ItemResponse>>();
             }
 
             private static IResult Handle([AsParameters] PaginationParameters parameters) =>
@@ -256,6 +290,12 @@ public sealed class HttpRegistrationTests
 
             private static Results<Ok<PaginationResult<ItemResponse>>, NotFound> HandleUnion([AsParameters] PaginationParameters parameters) =>
                 TypedResults.Ok(ReadPage().Value);
+
+            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTask([AsParameters] PaginationParameters parameters) =>
+                ValueTask.FromResult(TypedResults.Ok(ReadPage().Value));
+
+            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTaskConstructor([AsParameters] PaginationParameters parameters) =>
+                new(TypedResults.Ok(ReadPage().Value));
 
             private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
             """);

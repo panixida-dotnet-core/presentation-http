@@ -70,16 +70,16 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
     {
         internal static readonly ConventionFixAll Instance = new();
 
-        public override async Task<CodeAction?> GetFixAsync(FixAllContext context)
+        public override async Task<CodeAction?> GetFixAsync(FixAllContext fixAllContext)
         {
-            var cancellationToken = context.CancellationToken;
-            var diagnostics = await GetDiagnosticsAsync(context).ConfigureAwait(false);
+            var cancellationToken = fixAllContext.CancellationToken;
+            var diagnostics = await GetDiagnosticsAsync(fixAllContext).ConfigureAwait(false);
             var edits = new List<(DocumentId Document, SyntaxAnnotation Annotation, Diagnostic Diagnostic)>();
-            var solution = context.Solution;
+            var solution = fixAllContext.Solution;
             foreach (var group in diagnostics.Where(diagnostic => diagnostic.Location.SourceTree is not null)
                 .GroupBy(diagnostic => diagnostic.Location.SourceTree))
             {
-                if (context.Solution.GetDocument(group.Key!) is not { } document
+                if (fixAllContext.Solution.GetDocument(group.Key!) is not { } document
                     || await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
                 {
                     continue;

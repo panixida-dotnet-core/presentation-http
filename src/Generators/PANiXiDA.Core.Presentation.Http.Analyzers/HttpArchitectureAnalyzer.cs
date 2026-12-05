@@ -55,7 +55,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!type.IsSealed)
+        if (type.TypeKind == TypeKind.Class && !type.IsSealed)
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, type.Name));
         }

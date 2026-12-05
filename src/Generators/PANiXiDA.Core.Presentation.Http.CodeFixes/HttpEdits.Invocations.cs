@@ -128,7 +128,7 @@ internal static partial class HttpEdits
     {
         if (type.Arity != 0 || type.IsFileLocal || !type.Name.EndsWith("Endpoint", StringComparison.Ordinal)
             || !symbols.Compilation.IsSymbolAccessibleWithin(type, within)
-            || type.BaseType?.SpecialType != SpecialType.System_Object
+            || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType)
             || !type.InstanceConstructors.Any(constructor => constructor.IsImplicitlyDeclared && constructor.Parameters.Length == 0
                 && symbols.Compilation.IsSymbolAccessibleWithin(constructor, within))
             || type.GetMembers().Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))

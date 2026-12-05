@@ -116,8 +116,12 @@ internal static class HttpPagination
                     "Microsoft.AspNetCore.Http.HttpResults." + union.MetadataName)) =>
                 Success(conversion.Operand, symbols, cancellationToken, visited),
             IInvocationOperation call when call.TargetMethod.Name == "FromResult"
-                && HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task")) =>
+                && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task"))
+                    || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask"))) =>
                 Success(HttpOperations.Argument(call, "result")?.Value, symbols, cancellationToken, visited),
+            IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition,
+                symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1")) =>
+                Success(creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "result")?.Value, symbols, cancellationToken, visited),
             IInvocationOperation call when call.TargetMethod.Name == "Ok" && HttpOperations.IsDeclaredBy(call, symbols.TypedResults) =>
                 [call.TargetMethod],
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>

@@ -41,7 +41,7 @@ internal sealed class HttpSymbols(Compilation compilation)
 
     internal static bool IsConcrete(INamedTypeSymbol type)
     {
-        return type is { TypeKind: TypeKind.Class, IsAbstract: false };
+        return type is { TypeKind: TypeKind.Class, IsAbstract: false } or { TypeKind: TypeKind.Struct, IsRefLikeType: false };
     }
 
     internal static bool IsMapperMethod(IMethodSymbol method, INamedTypeSymbol endpoint)
