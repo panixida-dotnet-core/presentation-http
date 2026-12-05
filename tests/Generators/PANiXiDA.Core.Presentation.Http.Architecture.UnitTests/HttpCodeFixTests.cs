@@ -171,6 +171,41 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "The mapper fix preserves disposal of message locals")]
+    [InlineData("using")]
+    [InlineData("await using")]
+    public async Task MapperFixPreservesDisposal(string disposal)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(IMediator bus, CancellationToken cancellationToken)
+            {
+                {{disposal}} var query = ListMapper.ToQuery();
+                await bus.QueryAsync(query: query, cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed class ListQuery : IQuery<Result>, IDisposable, IAsyncDisposable
+            {
+                public void Dispose() { }
+                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+            }
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery() => new();
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
     [Fact(DisplayName = "The mediator fix recognizes equivalent property mapping in an existing mapper")]
     public async Task EquivalentRequestProperties()
     {

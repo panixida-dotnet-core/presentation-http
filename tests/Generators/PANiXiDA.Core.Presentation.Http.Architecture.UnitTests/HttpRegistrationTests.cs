@@ -107,6 +107,68 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "An inline handler produces one diagnostic per violating invocation")]
+    public async Task InlineHandlerDiagnostics()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, async (IMediator bus, CancellationToken cancellationToken) =>
+                {
+                    await bus.QueryAsync(new ListQuery(), cancellationToken);
+                    return TypedResults.CreatedAtRoute(routeName: "List");
+                });
+            """);
+        workspace.Add("ListQuery.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery : IQuery<Result>;
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP012", "PANHTTP013"]);
+    }
+
+    [Fact(DisplayName = "An inherited page property counts toward the single public page property")]
+    public async Task InheritedPageProperty()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Valid).Produces<InheritedResponse>();
+                builder.MapPost(builder.Route, Invalid).Produces<TwoPagesResponse>();
+                builder.MapPatch(builder.Route, Hidden).Produces<HidesPageResponse>();
+            }
+            private static IResult Valid([AsParameters] PaginationParameters paging) => TypedResults.Ok(new InheritedResponse());
+            private static IResult Invalid([AsParameters] PaginationParameters paging) => TypedResults.Ok(new TwoPagesResponse());
+            private static IResult Hidden([AsParameters] PaginationParameters paging) => TypedResults.Ok(new HidesPageResponse());
+            """);
+        workspace.Add("Features/Widgets/Read/List/Contracts.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal record BaseResponse
+            {
+                public PaginationResult<string> Page { get; } = null!;
+            }
+            internal sealed record InheritedResponse : BaseResponse;
+            internal sealed record TwoPagesResponse : BaseResponse
+            {
+                public PaginationResult<string> AnotherPage { get; } = null!;
+            }
+            internal sealed record HidesPageResponse : BaseResponse
+            {
+                public new PaginationResult<string> Page { get; } = null!;
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP017");
+        diagnostic.GetMessage().ShouldContain("Invalid");
+    }
+
     [Fact(DisplayName = "Pagination follows the mapped handler and matches returned 200 response types")]
     public async Task PaginationChecksEachRegistration()
     {

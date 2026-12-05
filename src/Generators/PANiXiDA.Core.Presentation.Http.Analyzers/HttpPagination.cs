@@ -40,9 +40,28 @@ internal static class HttpPagination
 
     private static bool IsPage(ITypeSymbol type, HttpSymbols symbols)
     {
-        return IsPageResult(type, symbols) || type.GetMembers().OfType<IPropertySymbol>().Count(property =>
-            !property.IsStatic && !property.IsIndexer && property.GetMethod?.DeclaredAccessibility == Accessibility.Public
-                && IsPageResult(property.Type, symbols)) == 1;
+        if (IsPageResult(type, symbols))
+        {
+            return true;
+        }
+
+        IPropertySymbol? page = null;
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var property in current.GetMembers().OfType<IPropertySymbol>().Where(property =>
+                !property.IsStatic && !property.IsIndexer && property.GetMethod?.DeclaredAccessibility == Accessibility.Public
+                    && IsPageResult(property.Type, symbols)))
+            {
+                if (page is not null && (page.Name != property.Name || !HttpSymbols.Same(page.Type, property.Type)))
+                {
+                    return false;
+                }
+
+                page ??= property;
+            }
+        }
+
+        return page is not null;
     }
 
     private static bool IsPageResult(ITypeSymbol type, HttpSymbols symbols)

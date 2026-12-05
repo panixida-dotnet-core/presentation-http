@@ -629,7 +629,7 @@ Run coverage:
 dotnet test --configuration Release -- --coverage --coverage-output coverage.xml --coverage-output-format xml
 ```
 
-The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators.
+The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators. The architecture test project runs in the same CI matrix and retains the existing coverage gate scope for the runtime and endpoint registration generator.
 
 ### Continuous integration
 

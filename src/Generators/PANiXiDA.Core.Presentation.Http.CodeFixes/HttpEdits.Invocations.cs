@@ -186,6 +186,7 @@ internal static partial class HttpEdits
             || mapper.Syntax is not ExpressionSyntax mapperExpression
             || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
             { Parent: VariableDeclarationSyntax { Variables.Count: 1, Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration } }
+            || declaration.UsingKeyword.RawKind != 0
             || HighLevelInvocationStatement((ExpressionSyntax)send.Syntax) is not { } statement || statement.Parent != block
             || block.Statements.IndexOf(statement) != block.Statements.IndexOf(declaration) + 1
             || declaration.DescendantTrivia().Any(trivia => !mapper.Syntax.FullSpan.Contains(trivia.Span)

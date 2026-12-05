@@ -1,0 +1,9 @@
+<Configuration>
+    <CodeCoverage>
+        <ModulePaths>
+            <Include>
+                <ModulePath>.*[\\/]PANiXiDA\.Core\.Presentation\.Http(\.Generators)?\.dll$</ModulePath>
+            </Include>
+        </ModulePaths>
+    </CodeCoverage>
+</Configuration>

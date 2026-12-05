@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Shared;
 
@@ -38,9 +39,10 @@ public sealed partial class HttpArchitectureAnalyzer
         }
 
         var mappers = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        foreach (var method in methods)
+        var visited = new HashSet<(SyntaxTree, TextSpan)>();
+        foreach (var call in methods.SelectMany(method => HttpOperations.Invocations(method, context.Compilation, context.CancellationToken)))
         {
-            foreach (var call in HttpOperations.Invocations(method, context.Compilation, context.CancellationToken))
+            if (visited.Add((call.Syntax.SyntaxTree, call.Syntax.Span)))
             {
                 var owner = call.TargetMethod.ContainingType;
                 if (HttpSymbols.Same(owner.ContainingAssembly, endpoint.ContainingAssembly)
