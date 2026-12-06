@@ -124,7 +124,7 @@ internal static class HttpPagination
             IInvocationOperation call when call.TargetMethod.Name == "Ok" && HttpOperations.IsDeclaredBy(call, symbols.TypedResults) =>
                 [Payload(call.TargetMethod, symbols.Compilation, visited)],
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
-                HttpOperations.Unwrap(HttpOperations.Argument(call, "onSuccess")?.Value) switch
+                HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "onSuccess")?.Value, cancellationToken) switch
                 {
                     IAnonymousFunctionOperation callback => Returns(callback.Body, symbols, visited, cancellationToken),
                     IMethodReferenceOperation callback when callback.Method.Name == "Ok"

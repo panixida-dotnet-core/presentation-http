@@ -16,6 +16,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
     private readonly INamedTypeSymbol?[] requestMetadata = [.. s_requestMetadata.Select(name =>
         symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.Metadata." + name))];
     private readonly INamedTypeSymbol? parameterObject = symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.AsParametersAttribute");
+    private readonly INamedTypeSymbol enumerable = symbols.Compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T);
     private readonly Lazy<HashSet<ITypeSymbol>> registered = new(() => FindRegistrations(symbols.Compilation, cancellationToken));
 
     internal bool IsService(IParameterSymbol parameter)
@@ -33,10 +34,19 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
             return true;
         }
 
-        return parameter.Type is INamedTypeSymbol named
-            && (named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
-                || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly)
-                    && (registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition)));
+        if (parameter.Type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        if (HttpSymbols.Same(named.OriginalDefinition, enumerable) && named.TypeArguments[0] is INamedTypeSymbol element)
+        {
+            named = element;
+        }
+
+        return named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
+            || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly)
+                && (registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition));
     }
 
     private static HashSet<ITypeSymbol> FindRegistrations(Compilation compilation, CancellationToken cancellationToken)

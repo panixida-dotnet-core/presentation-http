@@ -43,6 +43,17 @@ internal static class HttpOperations
         }
     }
 
+    internal static IOperation? ResolveLocalValue(IOperation? operation, CancellationToken cancellationToken)
+    {
+        var value = Unwrap(operation);
+        while (value is ILocalReferenceOperation local)
+        {
+            value = Unwrap(LocalValue(local, cancellationToken));
+        }
+
+        return value;
+    }
+
     internal static IArgumentOperation? Argument(IInvocationOperation invocation, string name)
     {
         return invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == name);

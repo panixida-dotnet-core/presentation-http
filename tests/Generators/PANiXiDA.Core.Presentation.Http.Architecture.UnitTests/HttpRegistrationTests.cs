@@ -143,6 +143,36 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("ClosedRepository"));
     }
 
+    [Fact(DisplayName = "The handler can take a collection of registered services or explicitly bind a collection from the body")]
+    public async Task RegisteredServiceCollection()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class WidgetService;
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services) => services.AddScoped<WidgetService>();
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle);
+                builder.MapPost(builder.Route, HandleBody);
+            }
+            private static NoContent Handle(System.Collections.Generic.IEnumerable<WidgetService> services) => TypedResults.NoContent();
+            private static NoContent HandleBody(
+                [Microsoft.AspNetCore.Mvc.FromBody] System.Collections.Generic.IEnumerable<WidgetService> body) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+    }
+
     [Fact(DisplayName = "Explicit body binding takes precedence over an inferred service")]
     public async Task ExplicitRequestBindingBeforeServices()
     {
@@ -301,6 +331,43 @@ public sealed class HttpRegistrationTests
 
         diagnostics.Length.ShouldBe(4);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP017");
+    }
+
+    [Theory(DisplayName = "Pagination resolves unchanged callback aliases and checks reassigned ones conservatively")]
+    [InlineData("", false)]
+    [InlineData("map = _ => TypedResults.Ok(0);", true)]
+    public async Task LocalSuccessCallback(string reassignment, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+
+            private static IResult Handle([AsParameters] PaginationParameters parameters)
+            {
+                Func<PaginationResult<ItemResponse>, IResult> map = page => TypedResults.Ok(page);
+                {{reassignment}}
+                var success = map;
+                return ReadPage().ToHttpResult(onSuccess: success);
+            }
+
+            private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        if (hasDiagnostic)
+        {
+            diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP017");
+        }
+        else
+        {
+            diagnostics.ShouldBeEmpty();
+        }
     }
 
     [Fact(DisplayName = "Generic success callbacks use the payload types bound at the call site")]

@@ -18,12 +18,8 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
         foreach (var call in calls.Where(IsRegistration))
         {
-            var handler = HttpOperations.Unwrap(HttpOperations.Argument(call, "handler")?.Value
-                ?? HttpOperations.Argument(call, "requestDelegate")?.Value);
-            while (handler is ILocalReferenceOperation local)
-            {
-                handler = HttpOperations.Unwrap(HttpOperations.LocalValue(local, cancellationToken));
-            }
+            var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "handler")?.Value
+                ?? HttpOperations.Argument(call, "requestDelegate")?.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
             var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
                 && Origin(HttpOperations.Receiver(convention)) is IPropertyReferenceOperation property
