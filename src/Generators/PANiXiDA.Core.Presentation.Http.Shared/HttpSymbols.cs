@@ -16,6 +16,7 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? MapBuilder { get; } = compilation.GetTypeByMetadataName(Endpoints + "EndpointMapBuilder");
     internal INamedTypeSymbol? EndpointMapper { get; } = compilation.GetTypeByMetadataName(Endpoints + "EndpointMapper");
     internal INamedTypeSymbol? RouteExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "EndpointRouteBuilderExtensions");
+    internal INamedTypeSymbol? EndpointFilters { get; } = compilation.GetTypeByMetadataName(Http + "EndpointFilterExtensions");
     internal INamedTypeSymbol? OpenApiExtensions { get; } = compilation.GetTypeByMetadataName(Http + "OpenApiRouteHandlerBuilderExtensions");
     internal INamedTypeSymbol? ConventionExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "RoutingEndpointConventionBuilderExtensions");
     internal INamedTypeSymbol? VersioningExtensions { get; } = compilation.GetTypeByMetadataName("Asp.Versioning.Builder.ApiVersionSet")?.ContainingAssembly

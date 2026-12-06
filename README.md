@@ -587,6 +587,8 @@ By default the layout is `<project>/Features/<Feature>/{Read,Write}/<Scenario>` 
 
 Diagnostics use the actual ASP.NET Core map, handler and metadata symbols. The analyzer recognizes direct registrations, supported fluent metadata and local aliases, and the two `EndpointMapper.MapGroupEndpoints<TGroup>` overloads. Response checks include identifiable payloads from framework results returned by the mapped handler or a `ResultHttpMapper.ToHttpResult` success callback. A page can be a `PaginationResult<T>` or a response with exactly one public readable page property.
 
+`PANHTTP015` requires a `RequireAuthorization` or `AllowAnonymous` declaration on each registration or its group. ASP.NET Core also uses handler attributes to compose runtime authorization policy.
+
 Use the IDE or run `dotnet format analyzers --diagnostics PANHTTP012 PANHTTP013 PANHTTP016` to apply available fixes. Fixes preserve route names, contract metadata and authorization intent. Source-only renames and namespace fixes update references when the workspace can resolve them. Physical moves, published endpoint metadata and schema changes, new authorization decisions, and pagination contract edits require author review.
 
 Keep application tests for computed group names and computed route, name and summary values (94 and 106), plus routing or authorization composed dynamically at runtime. Service parameters inferred by dependency injection outside the analyzed project may require explicit `[FromServices]` to distinguish them from request DTOs. The package upgrade requires no runtime or database migration.

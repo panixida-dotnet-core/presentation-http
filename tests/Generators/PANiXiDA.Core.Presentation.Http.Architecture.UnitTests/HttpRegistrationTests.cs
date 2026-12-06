@@ -145,6 +145,50 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP015");
     }
 
+    [Theory(DisplayName = "Authorization and pagination metadata stay attached after adding an endpoint filter")]
+    [InlineData(".AddEndpointFilter<PassThroughFilter>()")]
+    [InlineData(".AddEndpointFilter((context, next) => next(context))")]
+    [InlineData(".AddEndpointFilterFactory((_, next) => next)")]
+    public async Task FilteredRouteConventions(string filter)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
+                {{filter}}.RequireAuthorization().Produces<PaginationResult<ItemResponse>>();
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            private sealed class PassThroughFilter : IEndpointFilter
+            {
+                public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) => next(context);
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Authorization intent is declared on the route registration or its group")]
+    [InlineData("Authorize")]
+    [InlineData("AllowAnonymous")]
+    public async Task HandlerAttributesDoNotDeclareRegistrationIntent(string attribute)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            [Microsoft.AspNetCore.Authorization.{{attribute}}]
+            private static NoContent Handle() => TypedResults.NoContent();
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP015");
+    }
+
     [Fact(DisplayName = "An inferred service and a FromServices parameter are excluded from request contracts")]
     public async Task ServiceParameters()
     {
