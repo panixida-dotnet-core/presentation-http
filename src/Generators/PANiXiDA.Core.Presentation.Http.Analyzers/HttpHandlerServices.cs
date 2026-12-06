@@ -41,8 +41,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
 
         return HttpSymbols.Same(named.OriginalDefinition, enumerable)
             || named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
-            || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly)
-                && (registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition));
+            || registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition);
     }
 
     private static HashSet<ITypeSymbol> FindRegistrations(Compilation compilation, CancellationToken cancellationToken)
