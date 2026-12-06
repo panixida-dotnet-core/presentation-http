@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
 
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
@@ -78,6 +78,8 @@ public sealed partial class HttpCodeFixTests
     }
 
     [Theory(DisplayName = "Authorization compares known attributes and leaves policy expressions to the author")]
+    [InlineData("""[new Microsoft.AspNetCore.Authorization.AuthorizeAttribute("work") { Roles = "Editor" }]""", true)]
+    [InlineData("""new Microsoft.AspNetCore.Authorization.AuthorizeAttribute("work") { Roles = Environment.MachineName }""", false)]
     [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Editor\" }", true)]
     [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Publisher\" }", false)]
     [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(Environment.MachineName)", false)]

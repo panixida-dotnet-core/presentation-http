@@ -4,6 +4,9 @@ namespace PANiXiDA.Core.Presentation.Http.Shared;
 
 internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, CancellationToken token)
 {
+    private const string HandlerArgument = "handler";
+    private const string RequestDelegateArgument = "requestDelegate";
+
     private readonly HttpSymbols symbols = httpSymbols;
     private readonly CancellationToken cancellationToken = token;
     internal IEnumerable<Registration> ForEndpoint(INamedTypeSymbol endpoint)
@@ -17,8 +20,8 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
         foreach (var call in calls.Where(IsRegistration))
         {
-            var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "handler")?.Value
-                ?? HttpOperations.Argument(call, "requestDelegate")?.Value, cancellationToken);
+            var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, HandlerArgument)?.Value
+                ?? HttpOperations.Argument(call, RequestDelegateArgument)?.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
             var receiver = HttpOperations.Receiver(call);
             var routeGroups = MappedGroups(receiver).ToArray();

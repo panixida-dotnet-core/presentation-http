@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
@@ -44,6 +44,44 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Length.ShouldBe(4);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP015");
+    }
+
+    [Theory(DisplayName = "Short-circuit and conditional-access authorization cannot cover an unconditional route")]
+    [InlineData("route?.AllowAnonymous();")]
+    [InlineData("_ = Environment.TickCount > 0 && route.AllowAnonymous() is not null;")]
+    [InlineData("_ = Environment.TickCount > 0 || route.AllowAnonymous() is not null;")]
+    [InlineData("_ = maybe ?? route.AllowAnonymous();")]
+    public async Task ConditionalAuthorizationExpressions(string statement)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                RouteHandlerBuilder? maybe = null;
+                {{statement}}
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP015");
+    }
+
+    [Fact(DisplayName = "A handler obtained at runtime still requires authorization on its registration")]
+    public async Task AuthorizationWithRuntimeHandler()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", """
+            private static RequestDelegate Handler => _ => Task.CompletedTask;
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handler);
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP015");
     }
 
     [Theory(DisplayName = "Fallback RequestDelegate registrations require authorization intent")]

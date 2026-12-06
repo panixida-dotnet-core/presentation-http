@@ -7,33 +7,34 @@ using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers;
 
-namespace PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 internal sealed partial class HttpWorkspace : IDisposable
 {
+    private const string TrustedAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
+    private const string TestAssembly = "Sample.Presentation";
+    private const string ProjectPath = "/project/";
+    private const string EditorConfigName = ".editorconfig";
+    private const string EditorConfigHeader = "root = true\n[*.cs]\n";
+    private const string EnabledArchitecture = "panixida_http.architecture = true";
+
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .. ((string)AppContext.GetData(TrustedAssemblies)!).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path))
     ];
 
     private readonly AdhocWorkspace workspace = new();
     private readonly ProjectId projectId = ProjectId.CreateNewId();
 
-    internal HttpWorkspace(string config = "panixida_http.architecture = true", string? projectDirectory = null)
+    internal HttpWorkspace()
     {
-        var project = ProjectInfo.Create(projectId, VersionStamp.Create(), "Sample.Presentation", "Sample.Presentation", LanguageNames.CSharp,
+        var project = ProjectInfo.Create(projectId, VersionStamp.Create(), TestAssembly, TestAssembly, LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             parseOptions: new CSharpParseOptions(LanguageVersion.Latest), metadataReferences: s_references);
         var solution = workspace.CurrentSolution.AddProject(project)
-            .AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), ".editorconfig", SourceText.From(
-                "root = true\n[*.cs]\n" + config), filePath: "/project/.editorconfig");
-        if (projectDirectory is not null)
-        {
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), ".globalconfig",
-                SourceText.From($"is_global = true\nbuild_property.ProjectDir = {projectDirectory}"), filePath: "/project/.globalconfig");
-        }
-
+            .AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), EditorConfigName, SourceText.From(
+                EditorConfigHeader + EnabledArchitecture), filePath: ProjectPath + EditorConfigName);
         workspace.TryApplyChanges(solution).ShouldBeTrue();
         Add("Imports.cs", """
             global using System;
@@ -59,7 +60,7 @@ internal sealed partial class HttpWorkspace : IDisposable
     internal Document Add(string path, string source)
     {
         return workspace.AddDocument(DocumentInfo.Create(DocumentId.CreateNewId(projectId), Path.GetFileName(path),
-            filePath: "/project/" + path, loader: TextLoader.From(TextAndVersion.Create(SourceText.From(source), VersionStamp.Create()))));
+            filePath: ProjectPath + path, loader: TextLoader.From(TextAndVersion.Create(SourceText.From(source), VersionStamp.Create()))));
     }
 
     internal Document AddGroup(string mapping = "EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();",

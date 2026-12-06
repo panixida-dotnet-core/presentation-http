@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
@@ -69,6 +69,33 @@ public sealed partial class HttpRegistrationTests
             """);
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Pagination follows a local function that returns the registered response")]
+    [InlineData("PaginationResult<ItemResponse>", false)]
+    [InlineData("string", true)]
+    public async Task PaginationThroughMappedLocalFunction(string resultType, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+                static IResult Handle([AsParameters] PaginationParameters parameters) =>
+                    TypedResults.Ok(Read<{{resultType}}>());
+            }
+
+            private static T Read<T>() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PANHTTP017"] : []);
     }
 
     [Theory(DisplayName = "Pagination resolves typed result unions returned through properties")]

@@ -11,14 +11,19 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 
 internal static partial class HttpEdits
 {
+    private const string EmptyConstructorCall = "()";
+    private const string ObjectCreationPrefix = "new ";
+    private const string WithName = "WithName";
+    private const string EndpointNameArgument = "endpointName";
+
     private static Solution? UseRouteName(Document document, SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {
         var symbols = new HttpSymbols(model.Compilation);
         var invocation = node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
         if (invocation is null || model.GetOperation(invocation, cancellationToken) is not IInvocationOperation call
-            || call.TargetMethod.Name != "CreatedAtRoute"
+            || call.TargetMethod.Name != HttpMemberNames.CreatedAtRoute
             || !(HttpOperations.IsDeclaredBy(call, symbols.TypedResults) || HttpOperations.IsDeclaredBy(call, symbols.Results))
-            || HttpOperations.Argument(call, "routeName") is not { IsImplicit: false, Syntax: ArgumentSyntax argument } route
+            || HttpOperations.Argument(call, HttpMemberNames.RouteNameParameter) is not { IsImplicit: false, Syntax: ArgumentSyntax argument } route
             || route.Value.ConstantValue is not { HasValue: true, Value: string name } || HasSignificantTrivia(argument.Expression))
         {
             return null;
@@ -31,10 +36,10 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var expression = SyntaxFactory.ParseExpression("new " + destination.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "().Name")
+        var expression = SyntaxFactory.ParseExpression(ObjectCreationPrefix + destination.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + EmptyConstructorCall + HttpMetadataNames.NamespaceSeparator + HttpMemberNames.Name)
             .WithTriviaFrom(argument.Expression).WithAdditionalAnnotations(Simplifier.Annotation, Simplifier.AddImportsAnnotation);
         var symbol = model.GetSpeculativeSymbolInfo(argument.Expression.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol;
-        if (!HttpSymbols.Same(symbol, HttpSymbols.ContractProperty(destination, symbols.Endpoint, "Name")))
+        if (!HttpSymbols.Same(symbol, HttpSymbols.ContractProperty(destination, symbols.Endpoint, HttpMemberNames.Name)))
         {
             return null;
         }
@@ -42,7 +47,7 @@ internal static partial class HttpEdits
         var updated = argument.WithExpression(expression);
         if (updated.NameColon is null)
         {
-            updated = updated.WithNameColon(SyntaxFactory.NameColon("routeName"));
+            updated = updated.WithNameColon(SyntaxFactory.NameColon(HttpMemberNames.RouteNameParameter));
         }
 
         return Replace(document, argument, updated, cancellationToken);
@@ -56,7 +61,7 @@ internal static partial class HttpEdits
         INamedTypeSymbol? destination = null;
         foreach (var endpoint in endpoints)
         {
-            var property = HttpSymbols.ContractProperty(endpoint, symbols.Endpoint, "Name");
+            var property = HttpSymbols.ContractProperty(endpoint, symbols.Endpoint, HttpMemberNames.Name);
             var nameKnown = HttpMetadata.TryGetString(symbols.Compilation, property, cancellationToken, out var name, out _);
             foreach (var registration in registrations.ForEndpoint(endpoint))
             {
@@ -85,7 +90,7 @@ internal static partial class HttpEdits
     private static bool TryGetRegistrationName(HttpRegistrations registrations, HttpRegistrations.Registration registration,
         bool nameKnown, string? name, out string? registeredName)
     {
-        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, "WithName")).ToArray();
+        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, WithName)).ToArray();
         if (explicitNames.Length == 0)
         {
             registeredName = name;
@@ -93,7 +98,7 @@ internal static partial class HttpEdits
         }
 
         if (explicitNames.Length == 1
-            && HttpOperations.Argument(explicitNames[0], "endpointName")?.Value.ConstantValue is { HasValue: true } constant)
+            && HttpOperations.Argument(explicitNames[0], EndpointNameArgument)?.Value.ConstantValue is { HasValue: true } constant)
         {
             registeredName = constant.Value as string;
             return true;
@@ -110,7 +115,7 @@ internal static partial class HttpEdits
 
     private static bool CanConstruct(INamedTypeSymbol type, INamedTypeSymbol within, HttpSymbols symbols, CancellationToken cancellationToken)
     {
-        if (type.Arity != 0 || type.IsFileLocal || !type.Name.EndsWith("Endpoint", StringComparison.Ordinal)
+        if (type.Arity != 0 || type.IsFileLocal || !type.Name.EndsWith(HttpConventions.EndpointSuffix, StringComparison.Ordinal)
             || !symbols.Compilation.IsSymbolAccessibleWithin(type, within)
             || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType)
             || !type.StaticConstructors.IsEmpty

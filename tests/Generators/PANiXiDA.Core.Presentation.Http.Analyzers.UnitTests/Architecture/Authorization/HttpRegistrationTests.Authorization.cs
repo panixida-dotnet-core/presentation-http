@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 

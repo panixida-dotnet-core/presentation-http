@@ -6,18 +6,20 @@ using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Rename;
 using Microsoft.CodeAnalysis.Simplification;
 
+using PANiXiDA.Core.Presentation.Http.Shared;
+
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 
 internal static partial class HttpEdits
 {
-    private const string GlobalAlias = "global::";
+    private const string TemporaryFolder = "Temporary";
 
     private static async Task<Solution?> MatchNamespaceAsync(Document document, TypeDeclarationSyntax declaration,
         INamedTypeSymbol type, string? target, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(target) || target == type.ContainingNamespace.ToDisplayString()
-            || target!.Split('.').Any(segment => !SyntaxFacts.IsValidIdentifier(segment))
-            || type.DeclaringSyntaxReferences.Count(part => !part.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)) != 1
+            || target!.Split(HttpMetadataNames.NamespaceSeparatorChar).Any(segment => !SyntaxFacts.IsValidIdentifier(segment))
+            || type.DeclaringSyntaxReferences.Count(part => !part.SyntaxTree.FilePath.EndsWith(HttpConventions.GeneratedFileSuffix, StringComparison.OrdinalIgnoreCase)) != 1
             || declaration.Parent is not BaseNamespaceDeclarationSyntax { Members.Count: 1, Parent: CompilationUnitSyntax { Members.Count: 1 } })
         {
             return null;
@@ -27,7 +29,7 @@ internal static partial class HttpEdits
         var project = document.Project;
         var folders = document.Folders;
         var temporary = solution.WithProjectDefaultNamespace(project.Id, target)
-            .WithDocumentFolders(document.Id, ["Temporary"]).GetDocument(document.Id)!;
+            .WithDocumentFolders(document.Id, [TemporaryFolder]).GetDocument(document.Id)!;
         var actions = await Renamer.RenameDocumentAsync(temporary, default, newDocumentName: null, newDocumentFolders: [],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (actions.ApplicableActions.IsEmpty)
@@ -43,6 +45,7 @@ internal static partial class HttpEdits
         if (movedRoot?.DescendantNodes().OfType<TypeDeclarationSyntax>().FirstOrDefault() is not { } movedDeclaration
             || movedModel?.GetDeclaredSymbol(movedDeclaration, cancellationToken) is not INamedTypeSymbol movedType
             || movedType.ContainingNamespace.ToDisplayString() != target
+            || movedType.DeclaringSyntaxReferences.Length != type.DeclaringSyntaxReferences.Length
             || movedType.ContainingNamespace.GetTypeMembers(type.Name, type.Arity).Length != 1)
         {
             return null;
@@ -93,9 +96,9 @@ internal static partial class HttpEdits
             {
                 var replacement = updated switch
                 {
-                    QualifiedNameSyntax qualified => qualified.WithLeft(SyntaxFactory.ParseName(GlobalAlias + target)),
-                    MemberAccessExpressionSyntax access => (SyntaxNode)access.WithExpression(SyntaxFactory.ParseExpression(GlobalAlias + target)),
-                    SimpleNameSyntax simple => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName(GlobalAlias + target), simple.WithoutTrivia()),
+                    QualifiedNameSyntax qualified => qualified.WithLeft(SyntaxFactory.ParseName(HttpMetadataNames.GlobalNamespacePrefix + target)),
+                    MemberAccessExpressionSyntax access => (SyntaxNode)access.WithExpression(SyntaxFactory.ParseExpression(HttpMetadataNames.GlobalNamespacePrefix + target)),
+                    SimpleNameSyntax simple => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName(HttpMetadataNames.GlobalNamespacePrefix + target), simple.WithoutTrivia()),
                     _ => updated
                 };
                 return replacement.WithTriviaFrom(updated).WithAdditionalAnnotations(Formatter.Annotation, Simplifier.Annotation);
@@ -115,7 +118,7 @@ internal static partial class HttpEdits
             var model = (await candidate.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
             var missing = root.DescendantNodes().OfType<UsingDirectiveSyntax>().Where(directive =>
                 directive.Alias is null && directive.StaticKeyword == default && directive.Name is { } name
-                && (name.ToString() == previousNamespace || name.ToString() == GlobalAlias + previousNamespace)
+                && (name.ToString() == previousNamespace || name.ToString() == HttpMetadataNames.GlobalNamespacePrefix + previousNamespace)
                 && model.GetSymbolInfo(name, cancellationToken).Symbol is not INamespaceSymbol && !HasSignificantTrivia(directive));
             moved = moved.WithDocumentSyntaxRoot(id, root.RemoveNodes(missing, SyntaxRemoveOptions.KeepExteriorTrivia)!);
         }

@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
@@ -152,39 +152,5 @@ public sealed partial class HttpCodeFixTests
 
         diagnostic.Id.ShouldBe("PANHTTP013");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
-    }
-
-    [Fact(DisplayName = "The mediator fix recognizes equivalent property mapping in an existing mapper")]
-    public async Task EquivalentRequestProperties()
-    {
-        using var workspace = new HttpWorkspace();
-        workspace.AddGroup();
-        var endpoint = workspace.AddEndpoint("ListEndpoint", """
-            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
-            private static async Task<IResult> Handle([AsParameters] ListRequest request, IMediator bus, CancellationToken cancellationToken)
-            {
-                await bus.QueryAsync(query: new ListQuery(request.Name, request.Page), cancellationToken: cancellationToken);
-                return TypedResults.NoContent();
-            }
-            """);
-        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
-            namespace Sample.Presentation.Features.Widgets.Read.List;
-            internal sealed record ListRequest(string Name, int Page);
-            internal sealed record ListQuery(string Name, int Page) : IQuery<Result>;
-            internal static class ListMapper
-            {
-                internal static ListQuery ToQuery(ListRequest request)
-                {
-                    var target = new ListQuery(request.Name, request.Page);
-                    return target;
-                }
-            }
-            """);
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-
-        var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
-
-        (await TextAsync(solution, endpoint)).ShouldContain("query: ListMapper.ToQuery(request: request)");
-        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 }

@@ -7,6 +7,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
+    private const string GeneratedSourceSuffix = ".generated.cs";
+
     private static void AnalyzeGroup(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions, INamedTypeSymbol type, Location location)
     {
         var feature = conventions.GroupFeature(type.ContainingNamespace);
@@ -19,13 +21,13 @@ public sealed partial class HttpArchitectureAnalyzer
 
         if (feature is not null)
         {
-            var expected = feature + "Endpoints";
+            var expected = feature + HttpConventions.GroupSuffix;
             if (type.Name != expected)
             {
                 ReportTarget(context, HttpRules.GroupTypeName, location, expected, type.Name, expected);
             }
 
-            var name = HttpSymbols.ContractProperty(type, symbols.Group, "Name");
+            var name = HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.Name);
             if (HttpMetadata.TryGetString(context.Compilation, name, context.CancellationToken, out var value, out var source)
                 && value != feature)
             {
@@ -33,7 +35,7 @@ public sealed partial class HttpArchitectureAnalyzer
             }
         }
 
-        foreach (var name in new[] { "Route", "Name", "ApiVersion" })
+        foreach (var name in new[] { HttpMemberNames.Route, HttpMemberNames.Name, HttpMemberNames.ApiVersion })
         {
             var property = HttpSymbols.ContractProperty(type, symbols.Group, name);
             if (property?.GetMethod?.DeclaredAccessibility != Accessibility.Public || property.SetMethod is not null)
@@ -48,9 +50,9 @@ public sealed partial class HttpArchitectureAnalyzer
     private static void AnalyzeEndpoint(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions,
         HttpHandlerServices services, INamedTypeSymbol type, Location location)
     {
-        if (!type.Name.EndsWith("Endpoint", StringComparison.Ordinal))
+        if (!type.Name.EndsWith(HttpConventions.EndpointSuffix, StringComparison.Ordinal))
         {
-            ReportTarget(context, HttpRules.EndpointSuffix, location, type.Name + "Endpoint", type.Name);
+            ReportTarget(context, HttpRules.EndpointSuffix, location, type.Name + HttpConventions.EndpointSuffix, type.Name);
         }
 
         var group = symbols.EndpointGroup(type);
@@ -69,8 +71,8 @@ public sealed partial class HttpArchitectureAnalyzer
 
     private static bool IsGroupPath(string pathNamespace, HttpConventions conventions)
     {
-        var prefix = conventions.RootNamespace + "." + conventions.Features + ".";
-        return pathNamespace.StartsWith(prefix, StringComparison.Ordinal) && pathNamespace.IndexOf('.', prefix.Length) < 0;
+        var prefix = conventions.RootNamespace + HttpMetadataNames.NamespaceSeparator + conventions.Features + HttpMetadataNames.NamespaceSeparator;
+        return pathNamespace.StartsWith(prefix, StringComparison.Ordinal) && pathNamespace.IndexOf(HttpMetadataNames.NamespaceSeparatorChar, prefix.Length) < 0;
     }
 
     private static bool IsSlicePath(string pathNamespace, INamespaceSymbol groupNamespace, HttpConventions conventions)
@@ -78,7 +80,7 @@ public sealed partial class HttpArchitectureAnalyzer
         var group = groupNamespace.ToDisplayString();
         return new[] { conventions.Read, conventions.Write }.Any(side =>
         {
-            var prefix = group + "." + side + ".";
+            var prefix = group + HttpMetadataNames.NamespaceSeparator + side + HttpMetadataNames.NamespaceSeparator;
             return pathNamespace.StartsWith(prefix, StringComparison.Ordinal) && pathNamespace.Length > prefix.Length;
         });
     }
@@ -93,7 +95,7 @@ public sealed partial class HttpArchitectureAnalyzer
 
     internal static bool IsGeneratedPath(string path)
     {
-        return path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
-            || path.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase);
+        return path.EndsWith(HttpConventions.GeneratedFileSuffix, StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(GeneratedSourceSuffix, StringComparison.OrdinalIgnoreCase);
     }
 }

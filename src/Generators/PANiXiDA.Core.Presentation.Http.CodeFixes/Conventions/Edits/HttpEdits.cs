@@ -15,10 +15,10 @@ internal static partial class HttpEdits
             return null;
         }
 
-        diagnostic.Properties.TryGetValue(HttpDiagnosticIds.Target, out var target);
+        diagnostic.Properties.TryGetValue(HttpDiagnosticProperties.Target, out var target);
         return diagnostic.Id switch
         {
-            HttpDiagnosticIds.DuplicateAuthorization when diagnostic.Properties.ContainsKey(HttpDiagnosticIds.Fix) =>
+            HttpDiagnosticIds.DuplicateAuthorization when diagnostic.Properties.ContainsKey(HttpDiagnosticProperties.Fix) =>
                 RemoveAuthorization(document, model, node, cancellationToken),
             HttpDiagnosticIds.CreatedRoute => UseRouteName(document, model, node, cancellationToken),
             HttpDiagnosticIds.MediatorMapping => InlineMapper(document, model, node, cancellationToken),
@@ -43,7 +43,7 @@ internal static partial class HttpEdits
     {
         return type.ContainingType is null && type.DeclaredAccessibility == Accessibility.Internal && !type.IsFileLocal
             && type.ContainingAssembly.GetAttributes().Where(attribute =>
-                attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InternalsVisibleToAttribute")
+                attribute.AttributeClass?.ToDisplayString() == HttpMetadataNames.InternalsVisibleToAttribute)
             .All(attribute => attribute.ConstructorArguments.FirstOrDefault().Value is string name
                 && solution.Projects.Any(project => string.Equals(project.AssemblyName, name.Split(',')[0], StringComparison.OrdinalIgnoreCase)));
     }

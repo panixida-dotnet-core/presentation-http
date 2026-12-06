@@ -11,6 +11,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
+    private const string FixAvailable = "true";
+
     private static void AnalyzeAuthorization(SymbolAnalysisContext context, HttpRegistrations registrations,
         HttpRegistrations.Registration registration, IInvocationOperation[][] groupAuthorization)
     {
@@ -29,7 +31,7 @@ public sealed partial class HttpArchitectureAnalyzer
                 && groupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key))))
             {
                 var properties = HttpAuthorization.CanRemove(call)
-                    ? ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticIds.Fix, "true")
+                    ? ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticProperties.Fix, FixAvailable)
                     : null;
                 var location = call.Syntax is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access }
                     ? access.Name.GetLocation() : call.Syntax.GetLocation();

@@ -11,6 +11,8 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 
 internal static partial class HttpEdits
 {
+    private const string NameOfKeyword = "nameof";
+
     private static async Task<Solution?> RenameTypeAsync(Solution solution, Compilation compilation, INamedTypeSymbol type,
         string? target, CancellationToken cancellationToken)
     {
@@ -36,12 +38,12 @@ internal static partial class HttpEdits
         var symbols = new HttpSymbols(compilation);
         if (HttpSymbols.Implements(type, symbols.Group))
         {
-            return HasStaticStrings(type, symbols.Group, compilation, ["Name", "Route"], cancellationToken)
-                && HasStaticVersion(HttpSymbols.ContractProperty(type, symbols.Group, "ApiVersion"), compilation, cancellationToken);
+            return HasStaticStrings(type, symbols.Group, compilation, [HttpMemberNames.Name, HttpMemberNames.Route], cancellationToken)
+                && HasStaticVersion(HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.ApiVersion), compilation, cancellationToken);
         }
 
         return !HttpSymbols.Implements(type, symbols.Endpoint)
-            || HasStaticStrings(type, symbols.Endpoint, compilation, ["Name", "Route", "Summary"], cancellationToken);
+            || HasStaticStrings(type, symbols.Endpoint, compilation, [HttpMemberNames.Name, HttpMemberNames.Route, HttpMemberNames.Summary], cancellationToken);
     }
 
     private static bool HasStaticStrings(INamedTypeSymbol type, INamedTypeSymbol? contract, Compilation compilation,
@@ -67,7 +69,7 @@ internal static partial class HttpEdits
             var root = await reference.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
             var node = root?.FindNode(reference.Location.SourceSpan, getInnermostNodeForTie: true);
             if (node?.AncestorsAndSelf().Any(parent => parent is TypeOfExpressionSyntax
-                or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }) == true)
+                or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: NameOfKeyword } }) == true)
             {
                 return true;
             }

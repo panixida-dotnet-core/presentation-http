@@ -1,10 +1,28 @@
+using System.Globalization;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+
+using PANiXiDA.Core.Presentation.Http.Shared;
 
 namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
 
 internal static class ConstructorFactoryBuilder
 {
+    private const string ConstructorCall = "new {0}({1})";
+    private const string KeyedService = "GetKeyedService(services, typeof({0}), {1})";
+    private const string RequiredKeyedService = "GetRequiredKeyedService<{0}>(services, {1})";
+    private const string OptionalService = "services.GetService(typeof({0}))";
+    private const string RequiredService = "GetRequiredService<{0}>(services)";
+    private const string DefaultValue = "default({0})";
+    private const string TypedValue = "({0}){1}";
+    private const string ServiceWithDefault = "({0})({1} ?? (object?){2})!";
+    private const string ArgumentSeparator = ", ";
+    private const string ServiceProvider = HttpMetadataNames.GlobalNamespacePrefix
+        + HttpMetadataNames.DependencyInjectionNamespace + ".ServiceProviderServiceExtensions.";
+    private const string KeyedServiceProvider = HttpMetadataNames.GlobalNamespacePrefix
+        + HttpMetadataNames.DependencyInjectionNamespace + ".ServiceProviderKeyedServiceExtensions.";
+
     internal static string? Build(
         SourceProductionContext context,
         Compilation compilation,
@@ -16,7 +34,7 @@ internal static class ConstructorFactoryBuilder
             .Where(item => item.DeclaredAccessibility == Accessibility.Public)
             .ToArray();
         var attribute = compilation.GetTypeByMetadataName(
-            "Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructorAttribute");
+            HttpMetadataNames.ActivatorUtilitiesConstructorAttribute);
         var marked = constructors
             .Where(item => item.GetAttributes()
                 .Any(value => SymbolEqualityComparer.Default.Equals(value.AttributeClass, attribute)))
@@ -69,8 +87,8 @@ internal static class ConstructorFactoryBuilder
             arguments.Add(argument);
         }
 
-        return "new " + type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-            + "(" + string.Join(", ", arguments) + ")";
+        return string.Format(CultureInfo.InvariantCulture, ConstructorCall,
+            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), string.Join(ArgumentSeparator, arguments));
     }
 
     private static string? BuildArgument(
@@ -79,7 +97,7 @@ internal static class ConstructorFactoryBuilder
     {
         var typeName = parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var serviceKeyAttribute = compilation.GetTypeByMetadataName(
-            "Microsoft.Extensions.DependencyInjection.ServiceKeyAttribute");
+            HttpMetadataNames.ServiceKeyAttribute);
         if (parameter.GetAttributes()
             .Any(value => SymbolEqualityComparer.Default.Equals(value.AttributeClass, serviceKeyAttribute)))
         {
@@ -87,7 +105,7 @@ internal static class ConstructorFactoryBuilder
         }
 
         var keyedAttribute = compilation.GetTypeByMetadataName(
-            "Microsoft.Extensions.DependencyInjection.FromKeyedServicesAttribute");
+            HttpMetadataNames.FromKeyedServicesAttribute);
         var keyed = parameter
             .GetAttributes()
             .FirstOrDefault(value => SymbolEqualityComparer.Default.Equals(value.AttributeClass, keyedAttribute));
@@ -101,18 +119,13 @@ internal static class ConstructorFactoryBuilder
             }
 
             var key = keyed.ConstructorArguments[0].ToCSharpString();
-            resolve = parameter.HasExplicitDefaultValue
-                ? "global::Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions."
-                    + "GetKeyedService(services, typeof(" + typeName + "), " + key + ")"
-                : "global::Microsoft.Extensions.DependencyInjection.ServiceProviderKeyedServiceExtensions."
-                    + "GetRequiredKeyedService<" + typeName + ">(services, " + key + ")";
+            var format = parameter.HasExplicitDefaultValue ? KeyedService : RequiredKeyedService;
+            resolve = KeyedServiceProvider + string.Format(CultureInfo.InvariantCulture, format, typeName, key);
         }
         else
         {
-            resolve = parameter.HasExplicitDefaultValue
-                ? "services.GetService(typeof(" + typeName + "))"
-                : "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions."
-                    + "GetRequiredService<" + typeName + ">(services)";
+            var format = parameter.HasExplicitDefaultValue ? OptionalService : ServiceProvider + RequiredService;
+            resolve = string.Format(CultureInfo.InvariantCulture, format, typeName);
         }
 
         if (!parameter.HasExplicitDefaultValue)
@@ -121,12 +134,11 @@ internal static class ConstructorFactoryBuilder
         }
 
         var defaultValue = parameter.ExplicitDefaultValue is null
-            ? "default(" + typeName + ")"
-            : "(" + typeName + ")" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
-                parameter.ExplicitDefaultValue,
-                quoteStrings: true,
-                useHexadecimalNumbers: false);
-        return "(" + typeName + ")(" + resolve + " ?? (object?)" + defaultValue + ")!";
+            ? string.Format(CultureInfo.InvariantCulture, DefaultValue, typeName)
+            : string.Format(CultureInfo.InvariantCulture, TypedValue, typeName,
+                Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(parameter.ExplicitDefaultValue,
+                    quoteStrings: true, useHexadecimalNumbers: false));
+        return string.Format(CultureInfo.InvariantCulture, ServiceWithDefault, typeName, resolve, defaultValue);
     }
 
     private static bool HasUninitializedRequiredMembers(
@@ -135,7 +147,7 @@ internal static class ConstructorFactoryBuilder
         Compilation compilation)
     {
         var attribute = compilation.GetTypeByMetadataName(
-            "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute");
+            HttpMetadataNames.SetsRequiredMembersAttribute);
         if (constructor.GetAttributes()
             .Any(value => SymbolEqualityComparer.Default.Equals(value.AttributeClass, attribute)))
         {

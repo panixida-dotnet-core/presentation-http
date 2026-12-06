@@ -21,8 +21,8 @@ public sealed partial class HttpArchitectureAnalyzer
         foreach (var registration in registrations.ForEndpoint(endpoint))
         {
             AnalyzeAuthorization(context, registrations, registration, groupAuthorization);
-            var accepts = registration.Conventions.Where(call => registrations.IsMetadata(call, "Accepts"));
-            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, "Produces")).ToArray();
+            var accepts = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Accepts));
+            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces)).ToArray();
             AddContracts(accepts.SelectMany(MetadataTypes), inputs, endpoint);
             AddContracts(produces.SelectMany(MetadataTypes), outputs, endpoint);
 
@@ -43,7 +43,7 @@ public sealed partial class HttpArchitectureAnalyzer
         {
             var owner = call.TargetMethod.ContainingType;
             if (HttpSymbols.Same(owner.ContainingAssembly, endpoint.ContainingAssembly)
-                && (symbols.IsMapper(owner) || owner.Name.EndsWith("Mapper", StringComparison.Ordinal)))
+                && (symbols.IsMapper(owner) || owner.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal)))
             {
                 mappers.Add(owner);
             }
@@ -51,8 +51,8 @@ public sealed partial class HttpArchitectureAnalyzer
             AnalyzeBehavior(context, symbols, endpoint, call);
         }
 
-        AnalyzeSuffixes(context, inputs, HttpRules.RequestSuffix, "Request");
-        AnalyzeSuffixes(context, outputs, HttpRules.ResponseSuffix, "Response");
+        AnalyzeSuffixes(context, inputs, HttpRules.RequestSuffix, HttpConventions.RequestSuffix);
+        AnalyzeSuffixes(context, outputs, HttpRules.ResponseSuffix, HttpConventions.ResponseSuffix);
         foreach (var component in inputs.Concat(outputs).Concat(mappers).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
         {
             AnalyzeColocation(context, endpoint, component);

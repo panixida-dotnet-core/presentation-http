@@ -15,7 +15,7 @@ internal static partial class HttpEdits
         var argument = node.FirstAncestorOrSelf<ArgumentSyntax>();
         if (argument is null || argument.Parent?.Parent is not InvocationExpressionSyntax syntax
             || model.GetOperation(syntax, cancellationToken) is not IInvocationOperation send
-            || send.TargetMethod.Name is not ("SendAsync" or "QueryAsync")
+            || send.TargetMethod.Name is not (HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync)
             || !HttpOperations.IsDeclaredBy(send, new HttpSymbols(model.Compilation).Mediator)
             || send.Arguments.FirstOrDefault(value => value.Parameter?.Ordinal == 0
                 && value.Value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>() == argument) is not { } message

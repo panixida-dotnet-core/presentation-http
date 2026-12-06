@@ -18,10 +18,10 @@ internal static class HttpPagination
 
         var hasParameters = handler.Parameters.Any(parameter => HttpSymbols.Same(parameter.Type, symbols.PageParameters));
         var declaredPages = produces.SelectMany(call => call.TargetMethod.TypeArguments.Concat(
-                call.Arguments.Where(argument => argument.Parameter?.Name == "responseType").Select(argument => HttpOperations.Unwrap(argument.Value))
+                call.Arguments.Where(argument => argument.Parameter?.Name == HttpMemberNames.ResponseTypeParameter).Select(argument => HttpOperations.Unwrap(argument.Value))
                     .OfType<ITypeOfOperation>().Select(typeOf => typeOf.TypeOperand))
             .Where(type => IsPage(type, symbols))
-            .Select(type => new { Type = type, IsOk = HttpOperations.Argument(call, "statusCode")?.Value.ConstantValue is { HasValue: true, Value: 200 } }))
+            .Select(type => new { Type = type, IsOk = HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter)?.Value.ConstantValue is { HasValue: true, Value: HttpConventions.OkStatusCode } }))
             .ToArray();
         var declared = declaredPages.Where(page => page.IsOk).Select(page => page.Type).ToArray();
         var ok = payloads.Where(payload => payload.IsHttpOk).ToArray();

@@ -7,6 +7,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 internal sealed partial class HttpResultPayloads
 {
+    private const string ResultUnionPrefix = "Results`";
+
     private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)
     {
         if (result?.Type is not { } type || result.ConstantValue is { HasValue: true, Value: null })
@@ -31,9 +33,9 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsResultUnion(INamedTypeSymbol type)
     {
-        return type.MetadataName.StartsWith("Results`", StringComparison.Ordinal)
+        return type.MetadataName.StartsWith(ResultUnionPrefix, StringComparison.Ordinal)
             && HttpSymbols.Same(type.OriginalDefinition, symbols.Compilation.GetTypeByMetadataName(
-                "Microsoft.AspNetCore.Http.HttpResults." + type.MetadataName));
+                HttpMetadataNames.AspNetHttpResultsNamespace + HttpMetadataNames.NamespaceSeparator + type.MetadataName));
     }
 
     private ITypeSymbol? ResultValueType(ITypeSymbol type)
@@ -44,7 +46,7 @@ internal sealed partial class HttpResultPayloads
     private IOperation? AwaitedValue(IOperation operation)
     {
         var value = HttpOperations.ResolveLocalValue(operation, cancellationToken);
-        if (value is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait" } call)
+        if (value is not IInvocationOperation { TargetMethod.Name: nameof(Task.ConfigureAwait) } call)
         {
             return value;
         }

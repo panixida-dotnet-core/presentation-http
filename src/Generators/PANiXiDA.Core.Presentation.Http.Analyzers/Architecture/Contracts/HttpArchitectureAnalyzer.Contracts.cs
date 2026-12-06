@@ -11,6 +11,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
+    private const string RequestTypeArgument = "requestType";
+
     private static IEnumerable<ITypeSymbol> MetadataTypes(IInvocationOperation call)
     {
         foreach (var type in call.TargetMethod.TypeArguments)
@@ -20,7 +22,7 @@ public sealed partial class HttpArchitectureAnalyzer
 
         foreach (var argument in call.Arguments)
         {
-            if (argument.Parameter?.Name is "requestType" or "responseType"
+            if (argument.Parameter?.Name is RequestTypeArgument or HttpMemberNames.ResponseTypeParameter
                 && HttpOperations.Unwrap(argument.Value) is ITypeOfOperation typeOf)
             {
                 yield return typeOf.TypeOperand;

@@ -19,6 +19,4 @@ internal static class HttpDiagnosticIds
     internal const string Authorization = "PANHTTP015";
     internal const string DuplicateAuthorization = "PANHTTP016";
     internal const string Pagination = "PANHTTP017";
-    internal const string Target = "Target";
-    internal const string Fix = "Fix";
 }

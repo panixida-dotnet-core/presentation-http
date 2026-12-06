@@ -9,22 +9,30 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
+    private const string RouteSegmentPattern = @"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$";
+    private const string RouteParameterPattern = @"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$";
+    private const string NamePattern = @"^[A-Z][A-Za-z0-9]*$";
+    private const string SummaryPattern = @"^[A-Z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*$";
+    private const string RouteFormat = "a lowercase kebab-case route with lowercase parameter names";
+    private const string NameFormat = "one PascalCase identifier";
+    private const string SummaryFormat = "sentence case with single spaces";
+
     private static readonly TimeSpan s_matchTimeout = TimeSpan.FromSeconds(1);
-    private static readonly Regex s_routeSegment = new(@"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant, s_matchTimeout);
-    private static readonly Regex s_routeParameter = new(@"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$", RegexOptions.CultureInvariant, s_matchTimeout);
-    private static readonly Regex s_name = new(@"^[A-Z][A-Za-z0-9]*$", RegexOptions.CultureInvariant, s_matchTimeout);
-    private static readonly Regex s_summary = new(@"^[A-Z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*$", RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_routeSegment = new(RouteSegmentPattern, RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_routeParameter = new(RouteParameterPattern, RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_name = new(NamePattern, RegexOptions.CultureInvariant, s_matchTimeout);
+    private static readonly Regex s_summary = new(SummaryPattern, RegexOptions.CultureInvariant, s_matchTimeout);
 
     private static void AnalyzeMetadata(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
         Location fallback, bool includeSummary)
     {
-        Check("Route", "a lowercase kebab-case route with lowercase parameter names", value =>
+        Check(HttpMemberNames.Route, RouteFormat, value =>
             !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
                 .All(segment => s_routeSegment.IsMatch(segment) || s_routeParameter.IsMatch(segment)));
-        Check("Name", "one PascalCase identifier", value => s_name.IsMatch(value));
+        Check(HttpMemberNames.Name, NameFormat, value => s_name.IsMatch(value));
         if (includeSummary)
         {
-            Check("Summary", "sentence case with single spaces", value => s_summary.IsMatch(value));
+            Check(HttpMemberNames.Summary, SummaryFormat, value => s_summary.IsMatch(value));
         }
 
         void Check(string name, string format, Func<string, bool> valid)

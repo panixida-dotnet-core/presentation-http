@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
@@ -76,6 +76,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Text(\"other\")", true)]
     [InlineData("TypedResults.StatusCode(200)", true)]
     [InlineData("TypedResults.StatusCode(404)", false)]
+    [InlineData("""Results.Content("other", statusCode: 200)""", true)]
+    [InlineData("""TypedResults.Content("other", statusCode: 201)""", false)]
+    [InlineData("TypedResults.Bytes(new byte[] { 1 })", true)]
+    [InlineData("TypedResults.File(new byte[] { 1 })", true)]
+    [InlineData("""TypedResults.PhysicalFile("/export")""", true)]
+    [InlineData("TypedResults.Stream(new System.IO.MemoryStream())", true)]
+    [InlineData("TypedResults.StatusCode(Environment.TickCount)", false)]
     public async Task PaginationChecksAlternateStatus(string alternate, bool invalid)
     {
         using var workspace = new HttpWorkspace();

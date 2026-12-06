@@ -1,15 +1,16 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
 public sealed partial class HttpCodeFixTests
 {
     [Theory(DisplayName = "CreatedAtRoute uses a typed name only for a unique destination that can be constructed safely")]
-    [InlineData(false, "")]
-    [InlineData(true, "")]
-    [InlineData(false, "static ListEndpoint() => throw new InvalidOperationException();")]
-    [InlineData(false, "private State Value { get; } = 1; private sealed class State { public static implicit operator State(int value) => throw new InvalidOperationException(); }")]
-    public async Task TypedRouteFix(bool duplicate, string initializer)
+    [InlineData(false, "", "TypedResults")]
+    [InlineData(false, "", "Results")]
+    [InlineData(true, "", "TypedResults")]
+    [InlineData(false, "static ListEndpoint() => throw new InvalidOperationException();", "TypedResults")]
+    [InlineData(false, "private State Value { get; } = 1; private sealed class State { public static implicit operator State(int value) => throw new InvalidOperationException(); }", "TypedResults")]
+    public async Task TypedRouteFix(bool duplicate, string initializer, string results)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
@@ -19,9 +20,9 @@ public sealed partial class HttpCodeFixTests
             workspace.AddEndpoint("ListEndpoint", SimpleMap, scenario: "Second");
         }
 
-        var creator = workspace.AddEndpoint("CreateEndpoint", """
+        var creator = workspace.AddEndpoint("CreateEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
-            private static IResult Handle() => TypedResults.CreatedAtRoute(routeName: "List");
+            private static IResult Handle() => {{results}}.CreatedAtRoute(routeName: "List");
             """, scenario: "Create", side: "Write");
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
         var actions = await HttpWorkspace.ActionsAsync(creator, diagnostic);

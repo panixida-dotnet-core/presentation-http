@@ -2,9 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 
-using PANiXiDA.Core.Presentation.Http.CodeFixes;
-
-namespace PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 internal sealed partial class HttpWorkspace
 {

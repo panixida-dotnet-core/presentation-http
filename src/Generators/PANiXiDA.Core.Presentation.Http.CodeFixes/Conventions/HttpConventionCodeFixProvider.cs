@@ -15,6 +15,14 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(HttpConventionCodeFixProvider)), Shared]
 public sealed partial class HttpConventionCodeFixProvider : CodeFixProvider
 {
+    private const string SealTitle = "Seal HTTP type";
+    private const string GetOnlyTitle = "Make metadata get-only";
+    private const string RouteNameTitle = "Use the registered endpoint name";
+    private const string MapperTitle = "Pass the existing mapper call directly";
+    private const string AuthorizationTitle = "Remove redundant authorization";
+    private const string NamespaceTitle = "Match the namespace to the HTTP feature folder";
+    private const string RenameTitle = "Rename HTTP type";
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } =
     [
@@ -54,13 +62,13 @@ public sealed partial class HttpConventionCodeFixProvider : CodeFixProvider
     {
         return id switch
         {
-            HttpDiagnosticIds.Sealed => "Seal HTTP type",
-            HttpDiagnosticIds.GroupProperty => "Make metadata get-only",
-            HttpDiagnosticIds.CreatedRoute => "Use the registered endpoint name",
-            HttpDiagnosticIds.MediatorMapping => "Pass the existing mapper call directly",
-            HttpDiagnosticIds.DuplicateAuthorization => "Remove redundant authorization",
-            HttpDiagnosticIds.GroupLayout or HttpDiagnosticIds.EndpointLayout or HttpDiagnosticIds.Colocation => "Match the namespace to the HTTP feature folder",
-            _ => "Rename HTTP type"
+            HttpDiagnosticIds.Sealed => SealTitle,
+            HttpDiagnosticIds.GroupProperty => GetOnlyTitle,
+            HttpDiagnosticIds.CreatedRoute => RouteNameTitle,
+            HttpDiagnosticIds.MediatorMapping => MapperTitle,
+            HttpDiagnosticIds.DuplicateAuthorization => AuthorizationTitle,
+            HttpDiagnosticIds.GroupLayout or HttpDiagnosticIds.EndpointLayout or HttpDiagnosticIds.Colocation => NamespaceTitle,
+            _ => RenameTitle
         };
     }
 }

@@ -5,6 +5,8 @@ using Microsoft.CodeAnalysis.Text;
 using System.Collections.Immutable;
 using System.Text;
 
+using PANiXiDA.Core.Presentation.Http.Shared;
+
 namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
 
 /// <summary>
@@ -13,8 +15,8 @@ namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
 [Generator(LanguageNames.CSharp)]
 public sealed partial class EndpointRegistrationGenerator : IIncrementalGenerator
 {
-    private const string RegistryName = "PANiXiDA.Core.Presentation.Http.Endpoints.EndpointRegistry";
-    private const string ContractsNamespace = "PANiXiDA.Core.Presentation.Http.Endpoints.";
+    private const string HintName = "EndpointRegistrations" + HttpConventions.GeneratedFileSuffix;
+    private const string NestedTypeSeparator = "+";
 
     /// <summary>
     /// Registers semantic discovery of concrete endpoint and group implementations.
@@ -41,9 +43,9 @@ public sealed partial class EndpointRegistrationGenerator : IIncrementalGenerato
         ImmutableArray<INamedTypeSymbol?> candidates,
         Compilation compilation)
     {
-        var registry = compilation.GetTypeByMetadataName(RegistryName);
-        var groupContract = compilation.GetTypeByMetadataName(ContractsNamespace + "IEndpointGroup");
-        var endpointContract = compilation.GetTypeByMetadataName(ContractsNamespace + "IEndpoint`1");
+        var registry = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointRegistry);
+        var groupContract = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
+        var endpointContract = compilation.GetTypeByMetadataName(HttpMetadataNames.GenericEndpoint);
         if (registry is null || groupContract is null || endpointContract is null)
         {
             return;
@@ -101,7 +103,7 @@ public sealed partial class EndpointRegistrationGenerator : IIncrementalGenerato
         }
 
         context.AddSource(
-            "EndpointRegistrations.g.cs",
+            HintName,
             SourceText.From(BuildSource(groups, endpoints, factories), Encoding.UTF8));
     }
 
@@ -159,11 +161,11 @@ public sealed partial class EndpointRegistrationGenerator : IIncrementalGenerato
     {
         if (type.ContainingType is not null)
         {
-            return GetRuntimeName(type.ContainingType) + "+" + type.MetadataName;
+            return GetRuntimeName(type.ContainingType) + NestedTypeSeparator + type.MetadataName;
         }
 
         return type.ContainingNamespace.IsGlobalNamespace
             ? type.MetadataName
-            : type.ContainingNamespace.ToDisplayString() + "." + type.MetadataName;
+            : type.ContainingNamespace.ToDisplayString() + HttpMetadataNames.NamespaceSeparator + type.MetadataName;
     }
 }

@@ -11,21 +11,21 @@ public sealed partial class HttpArchitectureAnalyzer
     private static void AnalyzeBehavior(SymbolAnalysisContext context, HttpSymbols symbols, INamedTypeSymbol endpoint, IInvocationOperation call)
     {
         var name = call.TargetMethod.Name;
-        if (name == "CreatedAtRoute" && (HttpOperations.IsDeclaredBy(call, symbols.TypedResults) || HttpOperations.IsDeclaredBy(call, symbols.Results)))
+        if (name == HttpMemberNames.CreatedAtRoute && (HttpOperations.IsDeclaredBy(call, symbols.TypedResults) || HttpOperations.IsDeclaredBy(call, symbols.Results)))
         {
-            var argument = HttpOperations.Argument(call, "routeName");
+            var argument = HttpOperations.Argument(call, HttpMemberNames.RouteNameParameter);
             if (HttpOperations.Unwrap(argument?.Value) is not IPropertyReferenceOperation property
                 || HttpOperations.Unwrap(property.Instance) is not IObjectCreationOperation creation
                 || creation.Type is not INamedTypeSymbol target || !HttpSymbols.IsConcrete(target)
-                || !target.Name.EndsWith("Endpoint", StringComparison.Ordinal)
-                || !HttpSymbols.Same(property.Property, HttpSymbols.ContractProperty(target, symbols.Endpoint, "Name")))
+                || !target.Name.EndsWith(HttpConventions.EndpointSuffix, StringComparison.Ordinal)
+                || !HttpSymbols.Same(property.Property, HttpSymbols.ContractProperty(target, symbols.Endpoint, HttpMemberNames.Name)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.CreatedRoute,
                     argument is { IsImplicit: false } ? argument.Value.Syntax.GetLocation() : call.Syntax.GetLocation()));
             }
         }
 
-        if (name is "SendAsync" or "QueryAsync" && HttpOperations.IsDeclaredBy(call, symbols.Mediator)
+        if (name is HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync && HttpOperations.IsDeclaredBy(call, symbols.Mediator)
             && call.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0) is { } message
             && (HttpOperations.Unwrap(message.Value) is not IInvocationOperation mapped
                 || !HttpSymbols.IsMapperMethod(mapped.TargetMethod, endpoint)))

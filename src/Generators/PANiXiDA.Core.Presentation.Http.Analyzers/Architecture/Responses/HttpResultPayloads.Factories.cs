@@ -7,6 +7,26 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 internal sealed partial class HttpResultPayloads
 {
+    private const string ValueArgument = "value";
+    private const string FileResult = "File";
+    private const string PhysicalFileResult = "PhysicalFile";
+    private const string BytesResult = "Bytes";
+    private const string StreamResult = "Stream";
+    private const string ServerSentEventsResult = "ServerSentEvents";
+    private const string StatusCodeResult = "StatusCode";
+    private const string JsonResult = "Json";
+    private const string TextResult = "Text";
+    private const string ContentResult = "Content";
+
+    private static readonly HashSet<string> s_okFactories = new(StringComparer.Ordinal)
+    {
+        HttpMemberNames.Ok, FileResult, PhysicalFileResult, BytesResult, StreamResult, ServerSentEventsResult
+    };
+    private static readonly HashSet<string> s_optionalStatusFactories = new(StringComparer.Ordinal)
+    {
+        JsonResult, TextResult, ContentResult
+    };
+
     private bool IsResultHelper(IMethodSymbol method)
     {
         if (method.DeclaringSyntaxReferences.Length == 0
@@ -30,10 +50,10 @@ internal sealed partial class HttpResultPayloads
         var type = isTyped ? ResultValueType(method.ReturnType) : method.TypeArguments.FirstOrDefault();
         if (type is null && !isTyped && call is not null)
         {
-            type = HttpOperations.Unwrap(HttpOperations.Argument(call, "value")?.Value)?.Type;
+            type = HttpOperations.Unwrap(HttpOperations.Argument(call, ValueArgument)?.Value)?.Type;
         }
 
-        return Payloads(type, ReturnsHttpOk(method.Name, call), isTyped && method.Name == "Ok", path);
+        return Payloads(type, ReturnsHttpOk(method.Name, call), isTyped && method.Name == HttpMemberNames.Ok, path);
     }
 
     private IEnumerable<Payload> Payloads(ITypeSymbol? type, bool isHttpOk, bool isTypedOk, IReadOnlyList<IMethodSymbol> path)
@@ -49,15 +69,20 @@ internal sealed partial class HttpResultPayloads
 
     private static bool ReturnsHttpOk(string name, IInvocationOperation? call)
     {
-        var argument = call is null ? null : HttpOperations.Argument(call, "statusCode");
-        var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue;
-        return name switch
+        if (s_okFactories.Contains(name))
         {
-            "Ok" or "File" or "PhysicalFile" or "Bytes" or "Stream" or "ServerSentEvents" => true,
-            "StatusCode" => status is { HasValue: true, Value: 200 },
-            "Json" or "Text" or "Content" => argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
-                || status is { HasValue: true, Value: null or 200 },
-            _ => false
-        };
+            return true;
+        }
+
+        var argument = call is null ? null : HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter);
+        var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue;
+        if (name == StatusCodeResult)
+        {
+            return status is { HasValue: true, Value: HttpConventions.OkStatusCode };
+        }
+
+        return s_optionalStatusFactories.Contains(name)
+            && (argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
+                || status is { HasValue: true, Value: null or HttpConventions.OkStatusCode });
     }
 }

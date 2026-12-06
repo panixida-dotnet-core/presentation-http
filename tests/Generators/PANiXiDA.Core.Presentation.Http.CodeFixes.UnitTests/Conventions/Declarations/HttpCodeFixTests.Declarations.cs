@@ -1,4 +1,4 @@
-using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
@@ -101,10 +101,45 @@ public sealed partial class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(group.Project.Id)!)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "Renaming a group requires statically preserved API version metadata")]
+    [InlineData("new(1, 0)", true)]
+    [InlineData("new(Environment.TickCount, 0)", false)]
+    [InlineData("ApiVersion.Default", false)]
+    public async Task GroupRenamePreservesVersion(string version, bool canFix)
+    {
+        using var workspace = new HttpWorkspace();
+        var endpoint = workspace.Add("Features/Widgets/WidgetGroup.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets;
+
+            internal sealed class WidgetGroup : IEndpointGroup
+            {
+                public string Route => "/widgets";
+                public string Name => "Widgets";
+                public ApiVersion ApiVersion => {{version}};
+                public void Map(IEndpointRouteBuilder endpoints) { }
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PANHTTP002");
+
+        var actions = await HttpWorkspace.ActionsAsync(endpoint, diagnostic);
+
+        if (!canFix)
+        {
+            actions.ShouldBeEmpty();
+            return;
+        }
+
+        var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
+        (await TextAsync(solution, endpoint)).ShouldContain($"ApiVersion => {version}");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Visibility and inheritance prevent unsafe sealing")]
-    [InlineData("public", false)]
-    [InlineData("internal", true)]
-    public async Task SealRequiresSafeAccessibility(string accessibility, bool addDerivedType)
+    [InlineData("public", false, false)]
+    [InlineData("internal", true, false)]
+    [InlineData("internal", false, true)]
+    public async Task SealRequiresSafeAccessibility(string accessibility, bool addDerivedType, bool exposeToFriend)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(accessibility: accessibility);
@@ -114,6 +149,13 @@ public sealed partial class HttpCodeFixTests
             workspace.Add("Derived.cs", """
                 using Sample.Presentation.Features.Widgets.Read.List;
                 internal abstract class Derived : ListEndpoint;
+                """);
+        }
+
+        if (exposeToFriend)
+        {
+            workspace.Add("AssemblyInfo.cs", """
+                [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("External.Consumer")]
                 """);
         }
 

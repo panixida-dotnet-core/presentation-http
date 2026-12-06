@@ -4,46 +4,41 @@ namespace PANiXiDA.Core.Presentation.Http.Shared;
 
 internal sealed class HttpSymbols(Compilation compilation)
 {
-    private const string Endpoints = "PANiXiDA.Core.Presentation.Http.Endpoints.";
-    private const string Pagination = "PANiXiDA.Core.Application.Querying.Pagination.";
-    private const string Builder = "Microsoft.AspNetCore.Builder.";
-    private const string Http = "Microsoft.AspNetCore.Http.";
-
     internal Compilation Compilation { get; } = compilation;
-    internal INamedTypeSymbol? Endpoint { get; } = compilation.GetTypeByMetadataName(Endpoints + "IEndpoint");
-    internal INamedTypeSymbol? GenericEndpoint { get; } = compilation.GetTypeByMetadataName(Endpoints + "IEndpoint`1");
-    internal INamedTypeSymbol? Group { get; } = compilation.GetTypeByMetadataName(Endpoints + "IEndpointGroup");
-    internal INamedTypeSymbol? MapBuilder { get; } = compilation.GetTypeByMetadataName(Endpoints + "EndpointMapBuilder");
-    internal INamedTypeSymbol? EndpointMapper { get; } = compilation.GetTypeByMetadataName(Endpoints + "EndpointMapper");
-    internal INamedTypeSymbol? RouteExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "EndpointRouteBuilderExtensions");
-    internal INamedTypeSymbol? FallbackExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "FallbackEndpointRouteBuilderExtensions");
-    internal INamedTypeSymbol? EndpointFilters { get; } = compilation.GetTypeByMetadataName(Http + "EndpointFilterExtensions");
-    internal INamedTypeSymbol? OpenApiExtensions { get; } = compilation.GetTypeByMetadataName(Http + "OpenApiRouteHandlerBuilderExtensions");
-    internal INamedTypeSymbol? ConventionExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "RoutingEndpointConventionBuilderExtensions");
-    internal INamedTypeSymbol? VersioningExtensions { get; } = compilation.GetTypeByMetadataName("Asp.Versioning.Builder.ApiVersionSet")?.ContainingAssembly
-        .GetTypeByMetadataName(Builder + "IEndpointConventionBuilderExtensions");
-    internal INamedTypeSymbol? AuthorizationExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "AuthorizationEndpointConventionBuilderExtensions");
+    internal INamedTypeSymbol? Endpoint { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.Endpoint);
+    internal INamedTypeSymbol? GenericEndpoint { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.GenericEndpoint);
+    internal INamedTypeSymbol? Group { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
+    internal INamedTypeSymbol? MapBuilder { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointMapBuilder);
+    internal INamedTypeSymbol? EndpointMapper { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointMapper);
+    internal INamedTypeSymbol? RouteExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointRouteBuilderExtensions);
+    internal INamedTypeSymbol? FallbackExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FallbackEndpointRouteBuilderExtensions);
+    internal INamedTypeSymbol? EndpointFilters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointFilterExtensions);
+    internal INamedTypeSymbol? OpenApiExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.OpenApiRouteHandlerBuilderExtensions);
+    internal INamedTypeSymbol? ConventionExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.RoutingEndpointConventionBuilderExtensions);
+    internal INamedTypeSymbol? VersioningExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.ApiVersionSet)?.ContainingAssembly
+        .GetTypeByMetadataName(HttpMetadataNames.IEndpointConventionBuilderExtensions);
+    internal INamedTypeSymbol? AuthorizationExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.AuthorizationEndpointConventionBuilderExtensions);
     internal INamedTypeSymbol?[] MiddlewareConventionExtensions { get; } =
     [
-        compilation.GetTypeByMetadataName(Builder + "CookieRedirectEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "CorsEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "HttpLoggingEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "HttpMetricsEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "RateLimiterEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "RequestTimeoutsIEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "RouteShortCircuitEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName(Builder + "ValidationEndpointConventionBuilderExtensions"),
-        compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.OutputCacheConventionBuilderExtensions")
+        compilation.GetTypeByMetadataName(HttpMetadataNames.CookieRedirectEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.CorsEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.HttpLoggingEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.HttpMetricsEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.RateLimiterEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.RequestTimeoutsIEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.RouteShortCircuitEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.ValidationEndpointConventionBuilderExtensions),
+        compilation.GetTypeByMetadataName(HttpMetadataNames.OutputCacheConventionBuilderExtensions)
     ];
-    internal INamedTypeSymbol? TypedResults { get; } = compilation.GetTypeByMetadataName(Http + "TypedResults");
-    internal INamedTypeSymbol? Results { get; } = compilation.GetTypeByMetadataName(Http + "Results");
-    internal INamedTypeSymbol? ResultMapper { get; } = compilation.GetTypeByMetadataName("PANiXiDA.Core.Presentation.Http.Helpers.ResultHttpMapper");
-    internal INamedTypeSymbol? MapperAttribute { get; } = compilation.GetTypeByMetadataName("Riok.Mapperly.Abstractions.MapperAttribute");
-    internal INamedTypeSymbol? Mediator { get; } = compilation.GetTypeByMetadataName("PANiXiDA.Core.Application.Messaging.Mediator.IMediator");
-    internal INamedTypeSymbol? FromServiceMetadata { get; } = compilation.GetTypeByMetadataName(Http + "Metadata.IFromServiceMetadata");
-    internal INamedTypeSymbol? FromKeyedServices { get; } = compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.FromKeyedServicesAttribute");
-    internal INamedTypeSymbol? PageParameters { get; } = compilation.GetTypeByMetadataName(Pagination + "PaginationParameters");
-    internal INamedTypeSymbol? PageResult { get; } = compilation.GetTypeByMetadataName(Pagination + "PaginationResult`1");
+    internal INamedTypeSymbol? TypedResults { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.TypedResults);
+    internal INamedTypeSymbol? Results { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.Results);
+    internal INamedTypeSymbol? ResultMapper { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.ResultHttpMapper);
+    internal INamedTypeSymbol? MapperAttribute { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
+    internal INamedTypeSymbol? Mediator { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.Mediator);
+    internal INamedTypeSymbol? FromServiceMetadata { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromServiceMetadata);
+    internal INamedTypeSymbol? FromKeyedServices { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromKeyedServicesAttribute);
+    internal INamedTypeSymbol? PageParameters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.PaginationParameters);
+    internal INamedTypeSymbol? PageResult { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.PaginationResult);
 
     internal static bool Same(ISymbol? left, ISymbol? right)
     {
@@ -63,7 +58,7 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal static bool IsMapperMethod(IMethodSymbol method, INamedTypeSymbol endpoint)
     {
         var mapper = method.ContainingType;
-        return mapper.Name.EndsWith("Mapper", StringComparison.Ordinal)
+        return mapper.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal)
             && Same(mapper.ContainingAssembly, endpoint.ContainingAssembly)
             && Same(mapper.ContainingNamespace, endpoint.ContainingNamespace)
             && mapper.DeclaringSyntaxReferences.Any(part => endpoint.DeclaringSyntaxReferences.Any(owner =>
@@ -89,7 +84,7 @@ internal sealed class HttpSymbols(Compilation compilation)
 
     internal static IMethodSymbol? ContractMap(INamedTypeSymbol type, INamedTypeSymbol? contract)
     {
-        var method = contract?.GetMembers("Map").OfType<IMethodSymbol>().FirstOrDefault();
+        var method = contract?.GetMembers(HttpMemberNames.Map).OfType<IMethodSymbol>().FirstOrDefault();
         return method is null ? null : type.FindImplementationForInterfaceMember(method) as IMethodSymbol;
     }
 

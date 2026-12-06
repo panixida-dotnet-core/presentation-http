@@ -31,16 +31,17 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services)
     {
-        if (context.Symbol is not INamedTypeSymbol type || type.Locations.FirstOrDefault(location =>
+        var type = (INamedTypeSymbol)context.Symbol;
+        if (type.Locations.FirstOrDefault(location =>
             location.SourceTree is { } tree && HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, tree, context.Compilation).Enabled) is not { } location)
         {
             return;
         }
 
         var conventions = HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, location.SourceTree!, context.Compilation);
-        if (symbols.IsMapper(type) && !type.Name.EndsWith("Mapper", StringComparison.Ordinal))
+        if (symbols.IsMapper(type) && !type.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal))
         {
-            ReportTarget(context, HttpRules.MapperSuffix, location, type.Name + "Mapper", type.Name);
+            ReportTarget(context, HttpRules.MapperSuffix, location, type.Name + HttpConventions.MapperSuffix, type.Name);
         }
 
         if (!HttpSymbols.IsConcrete(type))
@@ -74,6 +75,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     private static void ReportTarget(SymbolAnalysisContext context, DiagnosticDescriptor rule, Location location, string target, params object[] arguments)
     {
         context.ReportDiagnostic(Diagnostic.Create(rule, location,
-            ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticIds.Target, target), arguments));
+            ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticProperties.Target, target), arguments));
     }
 }

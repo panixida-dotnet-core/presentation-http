@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared;
@@ -34,7 +35,7 @@ internal static class HttpMetadata
             return null;
         }
 
-        var getter = syntax.AccessorList?.Accessors.FirstOrDefault(accessor => accessor.Keyword.ValueText == "get");
+        var getter = syntax.AccessorList?.Accessors.FirstOrDefault(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration));
         var expression = syntax.ExpressionBody?.Expression ?? getter?.ExpressionBody?.Expression
             ?? (getter?.Body is { Statements.Count: 1 } block && block.Statements[0] is ReturnStatementSyntax statement ? statement.Expression : null);
 

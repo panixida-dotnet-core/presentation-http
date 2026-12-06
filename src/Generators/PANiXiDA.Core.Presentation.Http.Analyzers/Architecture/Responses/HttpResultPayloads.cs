@@ -7,15 +7,20 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token)
 {
+    private const string ResultArgument = "result";
+    private const string TaskArgument = "task";
+    private const string ToHttpResult = "ToHttpResult";
+    private const string SuccessCallbackArgument = "onSuccess";
+
     private readonly HttpSymbols symbols = httpSymbols;
     private readonly CancellationToken cancellationToken = token;
     private readonly INamedTypeSymbol? valueResult =
-        httpSymbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IValueHttpResult`1");
-    private readonly INamedTypeSymbol? httpResult = httpSymbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IResult");
-    private readonly INamedTypeSymbol? typedOk = httpSymbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.HttpResults.Ok");
-    private readonly INamedTypeSymbol? typedOkOfValue = httpSymbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.HttpResults.Ok`1");
-    private readonly INamedTypeSymbol? task = httpSymbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
-    private readonly INamedTypeSymbol? valueTask = httpSymbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1");
+        httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ValueHttpResult);
+    private readonly INamedTypeSymbol? httpResult = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.HttpResult);
+    private readonly INamedTypeSymbol? typedOk = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TypedOk);
+    private readonly INamedTypeSymbol? typedOkOfValue = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TypedOkOfValue);
+    private readonly INamedTypeSymbol? task = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue);
+    private readonly INamedTypeSymbol? valueTask = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTaskOfValue);
 
     internal IEnumerable<Payload> ForHandler(IMethodSymbol method, IOperation? handler)
     {
@@ -66,16 +71,16 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
                 ReadPayloads(conversion.Operand, visited),
             IConversionOperation conversion when conversion.Type is INamedTypeSymbol union && IsResultUnion(union) =>
                 ReadPayloads(conversion.Operand, visited),
-            IInvocationOperation call when call.TargetMethod.Name == "FromResult"
-                && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task"))
-                    || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask"))) =>
-                ReadPayloads(HttpOperations.Argument(call, "result")?.Value, visited),
+            IInvocationOperation call when call.TargetMethod.Name == nameof(Task.FromResult)
+                && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task))
+                    || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTask))) =>
+                ReadPayloads(HttpOperations.Argument(call, ResultArgument)?.Value, visited),
             IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition, valueTask) =>
                 ValueTaskPayloads(creation, visited),
             IInvocationOperation call when IsResultFactory(call.TargetMethod) =>
                 FactoryPayloads(call.TargetMethod, call, visited),
-            IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
-                HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "onSuccess")?.Value, cancellationToken) switch
+            IInvocationOperation call when call.TargetMethod.Name == ToHttpResult && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
+                HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, SuccessCallbackArgument)?.Value, cancellationToken) switch
                 {
                     IAnonymousFunctionOperation callback => Returns(callback.Body, visited),
                     IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
@@ -97,7 +102,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, IReadOnlyList<IMethodSymbol> visited)
     {
-        if (creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name is "result" or "task") is { } wrapped)
+        if (creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name is ResultArgument or TaskArgument) is { } wrapped)
         {
             return ReadPayloads(wrapped.Value, visited);
         }

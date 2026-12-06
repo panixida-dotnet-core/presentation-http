@@ -38,7 +38,7 @@ internal static partial class HttpEdits
 
         var mapper = match.Method;
         var expression = SyntaxFactory.InvocationExpression(
-            SyntaxFactory.ParseExpression(mapper.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "." + mapper.Name)
+            SyntaxFactory.ParseExpression(mapper.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + HttpMetadataNames.NamespaceSeparator + mapper.Name)
                 .WithAdditionalAnnotations(Simplifier.Annotation),
             SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(match.Arguments)));
         if (!HttpSymbols.Same(model.GetSpeculativeSymbolInfo(creation.Syntax.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol, mapper))
