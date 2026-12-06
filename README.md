@@ -585,7 +585,7 @@ By default the layout is `<project>/Features/<Feature>/{Read,Write}/<Scenario>` 
 | `PANHTTP015`, `PANHTTP016` | Authorization intent and duplicate declarations | 121, 131 |
 | `PANHTTP017` | Pagination input, HTTP 200 metadata and the returned `TypedResults.Ok` payload | 151 |
 
-Diagnostics use the actual ASP.NET Core map, handler and metadata symbols. The analyzer recognizes direct registrations, supported fluent metadata and local aliases, the two `EndpointMapper.MapGroupEndpoints<TGroup>` overloads, and `ResultHttpMapper.ToHttpResult` success callbacks. A page can be a `PaginationResult<T>` or a response with exactly one public readable page property.
+Diagnostics use the actual ASP.NET Core map, handler and metadata symbols. The analyzer recognizes direct registrations, supported fluent metadata and local aliases, and the two `EndpointMapper.MapGroupEndpoints<TGroup>` overloads. Response checks include identifiable payloads from framework results returned by the mapped handler or a `ResultHttpMapper.ToHttpResult` success callback. A page can be a `PaginationResult<T>` or a response with exactly one public readable page property.
 
 Use the IDE or run `dotnet format analyzers --diagnostics PANHTTP012 PANHTTP013 PANHTTP016` to apply available fixes. Fixes preserve route names, contract metadata and authorization intent. Source-only renames and namespace fixes update references when the workspace can resolve them. Physical moves, published endpoint metadata and schema changes, new authorization decisions, and pagination contract edits require author review.
 

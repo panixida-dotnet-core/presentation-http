@@ -16,6 +16,7 @@ public sealed partial class HttpArchitectureAnalyzer
         INamedTypeSymbol endpoint, INamedTypeSymbol? group)
     {
         var registrations = new HttpRegistrations(symbols, context.CancellationToken);
+        var resultPayloads = new HttpResultPayloads(symbols, context.CancellationToken);
         var groupAuthorization = group is null ? [] : registrations.GroupAuthorization(group).ToArray();
         var inputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var outputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
@@ -33,8 +34,9 @@ public sealed partial class HttpArchitectureAnalyzer
             {
                 methods.Add(handler);
                 AddContracts(handler.Parameters.Where(parameter => !services.IsService(parameter)).Select(parameter => parameter.Type), inputs, endpoint);
-                AddContracts([handler.ReturnType], outputs, endpoint);
-                HttpPagination.Analyze(context, symbols, registration, handler, produces);
+                var payloads = resultPayloads.ForHandler(handler, registration.Handler).ToArray();
+                AddContracts(payloads.Select(payload => payload.Type).OfType<ITypeSymbol>().Prepend(handler.ReturnType), outputs, endpoint);
+                HttpPagination.Analyze(context, symbols, registration, handler, produces, payloads);
             }
         }
 

@@ -403,6 +403,32 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
     }
 
+    [Theory(DisplayName = "IResult handlers enforce response conventions on their returned payloads")]
+    [InlineData("TypedResults.Ok(new Payload())")]
+    [InlineData("Results.Ok(new Payload())")]
+    [InlineData("Read().ToHttpResult(onSuccess: _ => TypedResults.CreatedAtRoute(routeName: new ListEndpoint().Name, value: new Payload()))")]
+    [InlineData("Read().ToHttpResult(onSuccess: CreateResult)")]
+    public async Task ResponsePayloadFromMappedHandler(string result)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Payload.cs", """
+            namespace Sample.Presentation;
+            internal sealed record Payload;
+            """);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static IResult Handle() => {{result}};
+            private static Result<int> Read() => throw new NotImplementedException();
+            private static IResult CreateResult(int value) => TypedResults.Ok(new Payload());
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP010", "PANHTTP011"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("Payload"));
+    }
+
     [Fact(DisplayName = "Pagination follows the mapped handler and matches returned 200 response types")]
     public async Task PaginationChecksEachRegistration()
     {
