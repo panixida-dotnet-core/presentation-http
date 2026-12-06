@@ -129,7 +129,12 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
         var isTyped = HttpSymbols.Same(method.ContainingType, symbols.TypedResults);
         var type = isTyped
             ? method.ReturnType.AllInterfaces.FirstOrDefault(contract => HttpSymbols.Same(contract.OriginalDefinition, valueResult))?.TypeArguments[0]
-            : method.TypeArguments.FirstOrDefault() ?? (call is null ? null : HttpOperations.Unwrap(HttpOperations.Argument(call, "value")?.Value)?.Type);
+            : method.TypeArguments.FirstOrDefault();
+        if (type is null && !isTyped && call is not null)
+        {
+            type = HttpOperations.Unwrap(HttpOperations.Argument(call, "value")?.Value)?.Type;
+        }
+
         var isHttpOk = ReturnsHttpOk(method.Name, call);
         if (type is null && !isHttpOk)
         {
