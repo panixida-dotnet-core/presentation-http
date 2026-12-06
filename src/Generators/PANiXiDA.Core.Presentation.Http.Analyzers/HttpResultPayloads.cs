@@ -69,7 +69,7 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
                     || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask"))) =>
                 ReadPayloads(HttpOperations.Argument(call, "result")?.Value, visited),
             IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition, valueTask) =>
-                ReadPayloads(creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "result")?.Value, visited),
+                ValueTaskPayloads(creation, visited),
             IInvocationOperation call when IsResultFactory(call.TargetMethod) =>
                 FactoryPayloads(call.TargetMethod, call, visited),
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
@@ -91,6 +91,16 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
                 ReadPayloads(initializer, visited),
             var result => TypedResultPayloads(result, visited)
         };
+    }
+
+    private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, IReadOnlyList<IMethodSymbol> visited)
+    {
+        if (creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name is "result" or "task") is { } wrapped)
+        {
+            return ReadPayloads(wrapped.Value, visited);
+        }
+
+        return creation.Arguments.IsEmpty ? [] : TypedResultPayloads(creation, visited);
     }
 
     private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)

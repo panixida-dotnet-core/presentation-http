@@ -93,21 +93,31 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
             return false;
         }
 
-        if (declaration == mapping)
-        {
-            return true;
-        }
+        return declaration == mapping || StatementsRunWith(declaration, mapping);
+    }
 
-        if (declaration?.Parent is not BlockSyntax block || mapping?.Parent != block)
+    private bool StatementsRunWith(StatementSyntax? declaration, StatementSyntax? mapping)
+    {
+        if (declaration?.Parent is not BlockSyntax block
+            || mapping?.AncestorsAndSelf().OfType<StatementSyntax>().FirstOrDefault(statement => statement.Parent == block) is not { } containingMapping)
         {
             return false;
         }
 
-        var first = Math.Min(block.Statements.IndexOf(declaration), block.Statements.IndexOf(mapping));
-        var last = Math.Max(block.Statements.IndexOf(declaration), block.Statements.IndexOf(mapping));
+        var declarationIndex = block.Statements.IndexOf(declaration);
+        var mappingIndex = block.Statements.IndexOf(containingMapping);
+        var nested = containingMapping != mapping;
+        if (nested && declarationIndex >= mappingIndex)
+        {
+            return false;
+        }
+
+        var first = Math.Min(declarationIndex, mappingIndex);
+        var last = Math.Max(declarationIndex, mappingIndex);
         var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
         var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last]);
-        return flow is { Succeeded: true, EndPointIsReachable: true, EntryPoints.IsEmpty: true, ExitPoints.IsEmpty: true };
+        return flow is { Succeeded: true, EntryPoints.IsEmpty: true }
+            && (nested || flow is { EndPointIsReachable: true, ExitPoints.IsEmpty: true });
     }
 
     private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, StatementSyntax? statement)

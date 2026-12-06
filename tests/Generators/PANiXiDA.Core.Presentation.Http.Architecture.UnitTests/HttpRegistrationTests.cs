@@ -104,12 +104,15 @@ public sealed class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Registrations through nested endpoint subgroups retain the originating builder")]
-    [InlineData("", true)]
-    [InlineData("parent.RequireAuthorization();", false)]
-    public async Task NestedEndpointRegistration(string authorization, bool missing)
+    [InlineData("", false, true)]
+    [InlineData("parent.RequireAuthorization();", false, false)]
+    [InlineData("parent.RequireAuthorization();", true, false)]
+    [InlineData("if (Environment.TickCount > 0) { parent.RequireAuthorization(); }", true, true)]
+    public async Task NestedEndpointRegistration(string authorization, bool nestedBlock, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        const string mapping = "leaf.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();";
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
@@ -117,7 +120,7 @@ public sealed class HttpRegistrationTests
                 var leaf = parent.MapGroup("/leaf");
                 builder.MapGroup("/unrelated").RequireAuthorization();
                 {{authorization}}
-                leaf.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+                {{(nestedBlock ? "{ " + mapping + " }" : mapping)}}
             }
             private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
@@ -833,6 +836,7 @@ public sealed class HttpRegistrationTests
     [Theory(DisplayName = "Pagination reads payload types through framework awaitables")]
     [InlineData("Task<Ok<PaginationResult<ItemResponse>>>", "Task.Run(() => TypedResults.Ok(Page()))")]
     [InlineData("ValueTask<Ok<PaginationResult<ItemResponse>>>", "Cached")]
+    [InlineData("ValueTask<Ok<PaginationResult<ItemResponse>>>", "new(Task.FromResult(TypedResults.Ok(Page())))")]
     public async Task PaginationThroughTypedAwaitables(string resultType, string result)
     {
         using var workspace = new HttpWorkspace();
