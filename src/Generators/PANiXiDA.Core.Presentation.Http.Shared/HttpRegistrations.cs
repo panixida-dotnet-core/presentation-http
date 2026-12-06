@@ -167,6 +167,7 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
     {
         return IsAuthorization(invocation) || HttpOperations.IsDeclaredBy(invocation, symbols.ConventionExtensions)
             || HttpOperations.IsDeclaredBy(invocation, symbols.OpenApiExtensions)
+            || HttpOperations.IsDeclaredBy(invocation, symbols.VersioningExtensions)
             || HttpOperations.IsDeclaredBy(invocation, symbols.RouteExtensions) && invocation.TargetMethod.Name is "Accepts" or "Produces";
     }
 

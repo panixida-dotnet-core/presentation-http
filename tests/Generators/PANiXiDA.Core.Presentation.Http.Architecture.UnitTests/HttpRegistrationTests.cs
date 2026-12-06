@@ -143,6 +143,43 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("ClosedRepository"));
     }
 
+    [Fact(DisplayName = "A non-null service key does not suppress diagnostics for implicitly bound requests")]
+    public async Task KeyedServiceBinding()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class KeyedWidget;
+            internal sealed class DefaultWidget;
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services)
+                {
+                    services.AddKeyedScoped<KeyedWidget>("special");
+                    services.AddKeyedScoped<DefaultWidget>(null);
+                }
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, HandleServices);
+                builder.MapPost(builder.Route, HandleRequest);
+            }
+            private static NoContent HandleServices(
+                [Microsoft.Extensions.DependencyInjection.FromKeyedServices("special")] KeyedWidget service,
+                DefaultWidget defaultService) => TypedResults.NoContent();
+            private static NoContent HandleRequest(KeyedWidget body) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("KeyedWidget"));
+    }
+
     [Fact(DisplayName = "The handler can take a collection of registered services or explicitly bind a collection from the body")]
     public async Task RegisteredServiceCollection()
     {
@@ -440,6 +477,27 @@ public sealed class HttpRegistrationTests
 
         diagnostic.Id.ShouldBe("PANHTTP017");
         diagnostic.GetMessage().ShouldContain("HandleEmpty");
+    }
+
+    [Theory(DisplayName = "API versioning conventions keep authorization and response metadata on the same route")]
+    [InlineData("MapToApiVersion(new ApiVersion(1, 0))")]
+    [InlineData("IsApiVersionNeutral()")]
+    public async Task VersionedRouteConventions(string versioning)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
+                .{{versioning}}.RequireAuthorization().Produces<PaginationResult<ItemResponse>>();
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "An endpoint group declaration applies to registrations through the same builder alias")]

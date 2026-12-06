@@ -349,6 +349,40 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A mapper that disposes its result cannot replace a message constructor")]
+    public async Task MapperFixRejectsDisposingMapper()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(string name, IMediator bus, CancellationToken cancellationToken)
+            {
+                await bus.QueryAsync(query: new ListQuery(name), cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery(string Name) : IQuery<Result>, IDisposable
+            {
+                public void Dispose() { }
+            }
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery(string name)
+                {
+                    using var query = new ListQuery(name);
+                    return query;
+                }
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
     [Fact(DisplayName = "The mediator fix recognizes equivalent property mapping in an existing mapper")]
     public async Task EquivalentRequestProperties()
     {

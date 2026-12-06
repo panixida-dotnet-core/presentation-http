@@ -73,7 +73,8 @@ internal static class HttpOperations
 
     internal static bool IsDeclaredBy(IInvocationOperation call, INamedTypeSymbol? type)
     {
-        return HttpSymbols.Same((call.TargetMethod.ReducedFrom ?? call.TargetMethod).ContainingType, type);
+        var declaration = (call.TargetMethod.ReducedFrom ?? call.TargetMethod).ContainingType;
+        return HttpSymbols.Same(declaration.IsExtension ? declaration.ContainingType : declaration, type);
     }
 
     internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken)

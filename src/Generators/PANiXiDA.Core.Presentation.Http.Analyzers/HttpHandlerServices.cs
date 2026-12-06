@@ -61,7 +61,8 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
             {
                 if (!HasRegistrationName(invocation.Expression)
                     || model.GetOperation(invocation, cancellationToken) is not IInvocationOperation call
-                    || !(HttpOperations.IsDeclaredBy(call, services) || HttpOperations.IsDeclaredBy(call, tryServices)))
+                    || !(HttpOperations.IsDeclaredBy(call, services) || HttpOperations.IsDeclaredBy(call, tryServices))
+                    || HasServiceKey(call))
                 {
                     continue;
                 }
@@ -76,6 +77,12 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
         }
 
         return registered;
+    }
+
+    private static bool HasServiceKey(IInvocationOperation call)
+    {
+        return HttpOperations.Argument(call, "serviceKey") is { } key
+            && key.Value.ConstantValue is not { HasValue: true, Value: null };
     }
 
     private static bool HasRegistrationName(ExpressionSyntax expression)

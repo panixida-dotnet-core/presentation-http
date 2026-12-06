@@ -18,6 +18,8 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? RouteExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "EndpointRouteBuilderExtensions");
     internal INamedTypeSymbol? OpenApiExtensions { get; } = compilation.GetTypeByMetadataName(Http + "OpenApiRouteHandlerBuilderExtensions");
     internal INamedTypeSymbol? ConventionExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "RoutingEndpointConventionBuilderExtensions");
+    internal INamedTypeSymbol? VersioningExtensions { get; } = compilation.GetTypeByMetadataName("Asp.Versioning.Builder.ApiVersionSet")?.ContainingAssembly
+        .GetTypeByMetadataName(Builder + "IEndpointConventionBuilderExtensions");
     internal INamedTypeSymbol? AuthorizationExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "AuthorizationEndpointConventionBuilderExtensions");
     internal INamedTypeSymbol? TypedResults { get; } = compilation.GetTypeByMetadataName(Http + "TypedResults");
     internal INamedTypeSymbol? Results { get; } = compilation.GetTypeByMetadataName(Http + "Results");
