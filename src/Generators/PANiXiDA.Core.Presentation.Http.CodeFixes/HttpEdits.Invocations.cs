@@ -197,10 +197,10 @@ internal static partial class HttpEdits
         ILocalReferenceOperation local, INamedTypeSymbol endpoint, CancellationToken cancellationToken)
     {
         if (argument.Parent is not ArgumentListSyntax arguments || arguments.Arguments[0] != argument
-            || HttpOperations.Unwrap(send.Instance) is not (ILocalReferenceOperation or IParameterReferenceOperation or IInstanceReferenceOperation)
             || HttpOperations.Unwrap(HttpOperations.LocalValue(local, cancellationToken)) is not IInvocationOperation mapper
             || !HttpSymbols.IsMapperMethod(mapper.TargetMethod, endpoint) || !HttpSymbols.Same(mapper.Type, local.Type)
             || mapper.Syntax is not ExpressionSyntax mapperExpression
+            || !HasStableReceiver(HttpOperations.Unwrap(send.Instance), mapperExpression, model, cancellationToken)
             || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
             { Parent: VariableDeclarationSyntax { Variables.Count: 1, Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration } }
             || declaration.UsingKeyword.RawKind != 0
@@ -224,6 +224,52 @@ internal static partial class HttpEdits
         var updated = block.ReplaceNode(send.Syntax, rewritten.WithAdditionalAnnotations(Formatter.Annotation));
         updated = updated.WithStatements(updated.Statements.RemoveAt(block.Statements.IndexOf(declaration)));
         return document.WithSyntaxRoot(root.ReplaceNode(block, updated)).Project.Solution;
+    }
+
+    private static bool HasStableReceiver(IOperation? receiver, ExpressionSyntax mapper, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (receiver is IInstanceReferenceOperation instance)
+        {
+            return instance.Type?.IsReferenceType == true;
+        }
+
+        ISymbol? symbol = receiver switch
+        {
+            ILocalReferenceOperation { Local.RefKind: RefKind.None } local => local.Local,
+            IParameterReferenceOperation { Parameter.RefKind: RefKind.None } parameter => parameter.Parameter,
+            _ => null
+        };
+        var method = model.GetEnclosingSymbol(mapper.SpanStart, cancellationToken);
+        if (symbol is null || method is null || !HttpSymbols.Same(symbol.ContainingSymbol, method))
+        {
+            return false;
+        }
+
+        var flow = model.AnalyzeDataFlow(mapper);
+        return flow is { Succeeded: true }
+            && !flow.Captured.Contains(symbol, SymbolEqualityComparer.Default)
+            && !flow.WrittenInside.Contains(symbol, SymbolEqualityComparer.Default)
+            && !flow.UnsafeAddressTaken.Contains(symbol, SymbolEqualityComparer.Default)
+            && !method.DeclaringSyntaxReferences.SelectMany(reference => reference.GetSyntax(cancellationToken)
+                .DescendantNodes().OfType<IdentifierNameSyntax>()).Any(identifier => identifier.Identifier.ValueText == symbol.Name
+                    && HttpSymbols.Same(model.GetSymbolInfo(identifier, cancellationToken).Symbol, symbol)
+                    && IsReferenceUse(identifier, model, cancellationToken));
+    }
+
+    private static bool IsReferenceUse(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken)
+    {
+        while (expression.Parent is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized;
+        }
+
+        return expression.Parent switch
+        {
+            RefExpressionSyntax => true,
+            ArgumentSyntax argument => model.GetOperation(argument, cancellationToken) is IArgumentOperation { Parameter.RefKind: not RefKind.None },
+            { RawKind: (int)SyntaxKind.MakeRefExpression or (int)SyntaxKind.AddressOfExpression } => true,
+            _ => false
+        };
     }
 
     private static StatementSyntax? HighLevelInvocationStatement(ExpressionSyntax expression)

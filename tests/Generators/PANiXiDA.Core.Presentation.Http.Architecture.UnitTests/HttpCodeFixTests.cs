@@ -314,6 +314,40 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "The mapper fix preserves evaluation order for a mutable mediator receiver")]
+    [InlineData("", "ListMapper.ToQuery(ref bus)")]
+    [InlineData("Action replace = () => bus = null!;", "ListMapper.ToQuery(replace)")]
+    [InlineData("ref var alias = ref bus;", "ListMapper.ToQuery(ref alias)")]
+    public async Task MapperFixPreservesMediatorReceiver(string before, string mapper)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(IMediator bus, CancellationToken cancellationToken)
+            {
+                {{before}}
+                var query = {{mapper}};
+                await bus.QueryAsync(query, cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery : IQuery<Result>;
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery(ref IMediator bus) { bus = null!; return new(); }
+                internal static ListQuery ToQuery(Action replace) { replace(); return new(); }
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "The mapper fix preserves disposal of message locals")]
     [InlineData("using")]
     [InlineData("await using")]

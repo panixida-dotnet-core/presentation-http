@@ -109,6 +109,8 @@ internal static class HttpPagination
     {
         return HttpOperations.Unwrap(operation) switch
         {
+            IConversionOperation { Conversion: { IsReference: true, IsImplicit: true } } conversion =>
+                Success(conversion.Operand, symbols, visited, cancellationToken),
             IConversionOperation conversion when conversion.Type is INamedTypeSymbol union
                 && union.MetadataName.StartsWith("Results`", StringComparison.Ordinal)
                 && HttpSymbols.Same(union.OriginalDefinition, symbols.Compilation.GetTypeByMetadataName(

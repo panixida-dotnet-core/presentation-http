@@ -66,9 +66,7 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
         var mapping = registration.FirstAncestorOrSelf<StatementSyntax>();
         if (convention.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() != registration.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>()
             || convention.FirstAncestorOrSelf<LocalFunctionStatementSyntax>() != registration.FirstAncestorOrSelf<LocalFunctionStatementSyntax>()
-            || convention.Ancestors().TakeWhile(node => node != declaration).Any(node =>
-                node is ConditionalExpressionSyntax or ConditionalAccessExpressionSyntax or SwitchExpressionArmSyntax
-                || node is BinaryExpressionSyntax binary && binary.OperatorToken.ValueText is "&&" or "||" or "??"))
+            || ConditionalBranches(convention, declaration).Except(ConditionalBranches(registration, mapping)).Any())
         {
             return false;
         }
@@ -88,6 +86,25 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
         var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
         var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last]);
         return flow is { Succeeded: true, EndPointIsReachable: true, EntryPoints.IsEmpty: true, ExitPoints.IsEmpty: true };
+    }
+
+    private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, StatementSyntax? statement)
+    {
+        for (var node = expression; node != statement && node.Parent is { } parent; node = parent)
+        {
+            if (parent switch
+            {
+                ConditionalExpressionSyntax condition => condition.Condition != node,
+                ConditionalAccessExpressionSyntax access => access.WhenNotNull == node,
+                SwitchExpressionArmSyntax => true,
+                BinaryExpressionSyntax binary when binary.Kind() is
+                    SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => binary.Right == node,
+                _ => false
+            })
+            {
+                yield return node;
+            }
+        }
     }
 
     private static bool SameBuilder(IOperation? left, IOperation? right)
