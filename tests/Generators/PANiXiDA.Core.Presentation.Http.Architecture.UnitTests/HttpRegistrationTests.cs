@@ -798,16 +798,22 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
-    [Theory(DisplayName = "API versioning conventions keep authorization and response metadata on the same route")]
-    [InlineData("MapToApiVersion(new ApiVersion(1, 0))")]
-    [InlineData("IsApiVersionNeutral()")]
-    public async Task VersionedRouteConventions(string versioning)
+    [Theory(DisplayName = "Framework conventions keep authorization and response metadata on the same route")]
+    [InlineData("MapToApiVersion(new ApiVersion(1, 0))", false)]
+    [InlineData("IsApiVersionNeutral()", false)]
+    [InlineData("RequireCors(\"Browser\")", false)]
+    [InlineData("RequireRateLimiting(\"Browser\")", false)]
+    [InlineData("CacheOutput()", false)]
+    [InlineData("WithRequestTimeout(TimeSpan.FromSeconds(1))", true)]
+    public async Task FluentRouteConventions(string convention, bool producesFirst)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.Add("DependencyInjection.cs", "global using Microsoft.Extensions.DependencyInjection;");
+        const string produces = ".Produces<PaginationResult<ItemResponse>>()";
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
-                .{{versioning}}.RequireAuthorization().Produces<PaginationResult<ItemResponse>>();
+                {{(producesFirst ? produces : "")}}.{{convention}}.RequireAuthorization(){{(producesFirst ? "" : produces)}};
             private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);

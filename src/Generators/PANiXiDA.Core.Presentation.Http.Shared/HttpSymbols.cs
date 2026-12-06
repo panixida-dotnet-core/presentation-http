@@ -22,6 +22,18 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? VersioningExtensions { get; } = compilation.GetTypeByMetadataName("Asp.Versioning.Builder.ApiVersionSet")?.ContainingAssembly
         .GetTypeByMetadataName(Builder + "IEndpointConventionBuilderExtensions");
     internal INamedTypeSymbol? AuthorizationExtensions { get; } = compilation.GetTypeByMetadataName(Builder + "AuthorizationEndpointConventionBuilderExtensions");
+    internal INamedTypeSymbol?[] MiddlewareConventionExtensions { get; } =
+    [
+        compilation.GetTypeByMetadataName(Builder + "CookieRedirectEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "CorsEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "HttpLoggingEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "HttpMetricsEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "RateLimiterEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "RequestTimeoutsIEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "RouteShortCircuitEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName(Builder + "ValidationEndpointConventionBuilderExtensions"),
+        compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.OutputCacheConventionBuilderExtensions")
+    ];
     internal INamedTypeSymbol? TypedResults { get; } = compilation.GetTypeByMetadataName(Http + "TypedResults");
     internal INamedTypeSymbol? Results { get; } = compilation.GetTypeByMetadataName(Http + "Results");
     internal INamedTypeSymbol? ResultMapper { get; } = compilation.GetTypeByMetadataName("PANiXiDA.Core.Presentation.Http.Helpers.ResultHttpMapper");
