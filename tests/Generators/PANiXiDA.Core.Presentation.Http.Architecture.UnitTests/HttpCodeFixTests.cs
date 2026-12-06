@@ -47,8 +47,10 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "A namespace-only mismatch preserves qualified and imported references")]
-    public async Task NamespaceFix()
+    [Theory(DisplayName = "A namespace-only mismatch preserves qualified and imported references")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamespaceFix(bool namespaceStillUsed)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
@@ -63,12 +65,22 @@ public sealed class HttpCodeFixTests
                 {{SimpleMap}}
             }
             """);
-        var consumer = workspace.Add("Uses.cs", """
+        if (namespaceStillUsed)
+        {
+            workspace.Add("LegacyMarker.cs", """
+                namespace Sample.Presentation.Legacy;
+                internal sealed class LegacyMarker;
+                """);
+        }
+
+        var markerReference = namespaceStillUsed ? "internal static LegacyMarker Other => new();" : string.Empty;
+        var consumer = workspace.Add("Uses.cs", $$"""
             using Sample.Presentation.Legacy;
             internal static class Uses
             {
                 internal static string Name => new ListEndpoint().Name;
                 internal static string Route => new Sample.Presentation.Legacy.ListEndpoint().Route;
+                {{markerReference}}
             }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
@@ -77,7 +89,9 @@ public sealed class HttpCodeFixTests
         var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
 
         (await TextAsync(solution, endpoint)).ShouldContain("namespace Sample.Presentation.Features.Widgets.Read.List;");
-        (await TextAsync(solution, consumer)).ShouldNotContain("Sample.Presentation.Legacy");
+        var consumerText = await TextAsync(solution, consumer);
+        consumerText.Contains("using Sample.Presentation.Legacy;", StringComparison.Ordinal).ShouldBe(namespaceStillUsed);
+        consumerText.ShouldNotContain("new Sample.Presentation.Legacy.ListEndpoint()");
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 
@@ -97,6 +111,57 @@ public sealed class HttpCodeFixTests
         var writableGroup = writable.AddGroup(metadata: """public string Name { get; set; } = "Widgets";""");
         var violation = (await HttpWorkspace.AnalyzeAsync(writable.Project)).ShouldHaveSingleItem();
         (await HttpWorkspace.ActionsAsync(writableGroup, violation)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "The get-only fix preserves explicit assignments to group metadata")]
+    public async Task GetOnlyFixPreservesWrites()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.AddGroup(metadata: """
+            public string Name { get; private init; } = "Widgets";
+            public WidgetsEndpoints() => Name = "Widgets";
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP004");
+        (await HttpWorkspace.ActionsAsync(group, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Renaming a group preserves its metadata and updates its registrations")]
+    public async Task RenameGroupKeepsReferences()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.Add("Features/Widgets/WidgetGroup.cs", """
+            namespace Sample.Presentation.Features.Widgets;
+            internal sealed class WidgetGroup : IEndpointGroup
+            {
+                public string Route => "/widgets";
+                public string Name => "Widgets";
+                public ApiVersion ApiVersion => new(1, 0);
+                public void Map(IEndpointRouteBuilder endpoints) =>
+                    EndpointMapper.MapGroupEndpoints<WidgetGroup>(endpoints).RequireAuthorization();
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP002");
+        var solution = await ApplyAsync(group, diagnostic);
+
+        (await TextAsync(solution, group)).ShouldContain("MapGroupEndpoints<WidgetsEndpoints>");
+        (await TextAsync(solution, group)).ShouldContain("Name => \"Widgets\";");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(group.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A misplaced endpoint needs a file move before its namespace can be fixed")]
+    public async Task FolderFixRequiresMatchingPhysicalLocation()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", SimpleMap, side: "Common");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP005");
+        (await HttpWorkspace.ActionsAsync(endpoint, diagnostic)).ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "CreatedAtRoute uses a typed name only for a unique registered destination")]
@@ -131,10 +196,88 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(creator.Project.Id)!)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "The route fix preserves the effective registration name")]
+    [InlineData(".WithName(\"List\")", true)]
+    [InlineData(".WithName(\"Other\")", false)]
+    [InlineData(".WithName(\"List\").WithName(\"List\")", false)]
+    [InlineData(".WithName(Environment.GetEnvironmentVariable(\"ROUTE\")!)", false)]
+    public async Task TypedRouteWithExplicitName(string conventions, bool canFix)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", SimpleMap.Replace("Handler);", $"Handler){conventions};", StringComparison.Ordinal));
+        var creator = workspace.AddEndpoint("CreateEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
+            private static IResult Handle() => TypedResults.CreatedAtRoute(0, "List");
+            """, scenario: "Create", side: "Write");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP012");
+        var actions = await HttpWorkspace.ActionsAsync(creator, diagnostic);
+
+        if (canFix)
+        {
+            var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
+            var updated = await TextAsync(solution, creator);
+            updated.ShouldContain("routeName: new ");
+            updated.ShouldContain("ListEndpoint().Name");
+            (await HttpWorkspace.AnalyzeAsync(solution.GetProject(creator.Project.Id)!)).ShouldBeEmpty();
+        }
+        else
+        {
+            actions.ShouldBeEmpty();
+        }
+    }
+
+    [Theory(DisplayName = "The route fix is withheld when destination construction or naming cannot be proven safe")]
+    [InlineData("public ListEndpoint() { }", ".WithName(\"List\")")]
+    [InlineData("private readonly string name = Environment.MachineName;", "")]
+    [InlineData("", ".WithName(\"Create\")")]
+    public async Task UnknownOrEffectfulRouteDestination(string member, string conventions)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint",
+            member + "\n" + SimpleMap.Replace("Handler);", $"Handler){conventions};", StringComparison.Ordinal));
+        var routeName = conventions.Contains("Create", StringComparison.Ordinal) ? "Create" : "List";
+        var creator = workspace.AddEndpoint("CreateEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) { }
+            private static IResult Handle() => TypedResults.CreatedAtRoute(routeName: "{{routeName}}");
+            """, scenario: "Create", side: "Write");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP012");
+        (await HttpWorkspace.ActionsAsync(creator, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Visibility and inheritance prevent unsafe sealing")]
+    [InlineData("public", false)]
+    [InlineData("internal", true)]
+    public async Task SealRequiresSafeAccessibility(string accessibility, bool addDerivedType)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(accessibility: accessibility);
+        var endpoint = workspace.AddEndpoint("ListEndpoint", SimpleMap, modifiers: accessibility);
+        if (addDerivedType)
+        {
+            workspace.Add("Derived.cs", """
+                using Sample.Presentation.Features.Widgets.Read.List;
+                internal abstract class Derived : ListEndpoint;
+                """);
+        }
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP007");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "The mediator fix reuses a proven mapper and preserves mediator argument binding")]
     [InlineData("var query = ListMapper.ToQuery(name: name);", "query", true)]
     [InlineData("", "new ListQuery(name)", true)]
     [InlineData("var query = ListMapper.ToQuery(name: name); _ = query;", "query", false)]
+    [InlineData("var query = ListMapper.ToQuery(name: name); query = new ListQuery(name);", "query", false)]
+    [InlineData("", "new ListQuery(name) { Name = name }", false)]
     public async Task MediatorFix(string before, string argument, bool canFix)
     {
         using var workspace = new HttpWorkspace();

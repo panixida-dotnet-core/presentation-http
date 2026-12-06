@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverage-settings "$(MSBuildProjectDirectory)/CodeCoverage.config.xml"</TestingPlatformCommandLineArguments>
+        <TestingPlatformCommandLineArguments Condition="'$(IncludeArchitectureCoverage)' != 'true'">$(TestingPlatformCommandLineArguments) --coverage-settings "$(MSBuildProjectDirectory)/CodeCoverage.config.xml"</TestingPlatformCommandLineArguments>
     </PropertyGroup>
 
     <ItemGroup>

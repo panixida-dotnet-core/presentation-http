@@ -629,7 +629,7 @@ Run coverage:
 dotnet test --configuration Release -- --coverage --coverage-output coverage.xml --coverage-output-format xml
 ```
 
-The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators. The architecture test project runs in the same CI matrix and retains the existing coverage gate scope for the runtime and endpoint registration generator.
+The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators. The test matrix applies the existing coverage threshold to the runtime and endpoint registration generator. The SonarQube report combines that coverage with a dedicated Release run of the architecture tests, so its new-code gate also measures the analyzers, code fixes, and shared Roslyn code. Run the architecture project with `-p:IncludeArchitectureCoverage=true` to collect that coverage locally.
 
 ### Continuous integration
 

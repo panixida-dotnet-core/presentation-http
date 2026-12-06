@@ -10,6 +10,8 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 
 internal static partial class HttpEdits
 {
+    private const string GlobalAlias = "global::";
+
     private static async Task<Solution?> MatchNamespaceAsync(Document document, TypeDeclarationSyntax declaration,
         INamedTypeSymbol type, string? target, CancellationToken cancellationToken)
     {
@@ -21,26 +23,7 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var references = (await SymbolFinder.FindReferencesAsync(type, document.Project.Solution, cancellationToken).ConfigureAwait(false))
-            .SelectMany(group => group.Locations).Where(reference => !reference.IsImplicit).GroupBy(reference => reference.Document.Id).ToArray();
-        var solution = document.Project.Solution;
-        var tracked = new Dictionary<DocumentId, SyntaxAnnotation>();
-        foreach (var group in references)
-        {
-            var referenceDocument = solution.GetDocument(group.Key);
-            var root = referenceDocument is null ? null : await referenceDocument.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-            if (root is null)
-            {
-                continue;
-            }
-
-            var names = group.Select(reference => root.FindToken(reference.Location.SourceSpan.Start, findInsideTrivia: true).Parent)
-                .OfType<SimpleNameSyntax>().Distinct().ToArray();
-            var annotation = new SyntaxAnnotation();
-            tracked.Add(group.Key, annotation);
-            solution = solution.WithDocumentSyntaxRoot(group.Key, root.ReplaceNodes(names, (_, updated) => updated.WithAdditionalAnnotations(annotation)));
-        }
-
+        var (solution, tracked) = await TrackNamespaceReferencesAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false);
         var project = document.Project;
         var folders = document.Folders;
         var temporary = solution.WithProjectDefaultNamespace(project.Id, target)
@@ -65,6 +48,39 @@ internal static partial class HttpEdits
             return null;
         }
 
+        moved = await RepairNamespaceReferencesAsync(moved, tracked, movedType, target, cancellationToken).ConfigureAwait(false);
+        return await RemoveObsoleteUsingsAsync(moved, tracked.Keys.Append(document.Id).Distinct(),
+            type.ContainingNamespace.ToDisplayString(), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<(Solution Solution, Dictionary<DocumentId, SyntaxAnnotation> Tracked)> TrackNamespaceReferencesAsync(
+        Solution solution, INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        var references = (await SymbolFinder.FindReferencesAsync(type, solution, cancellationToken).ConfigureAwait(false))
+            .SelectMany(group => group.Locations).Where(reference => !reference.IsImplicit).GroupBy(reference => reference.Document.Id).ToArray();
+        var tracked = new Dictionary<DocumentId, SyntaxAnnotation>();
+        foreach (var group in references)
+        {
+            var referenceDocument = solution.GetDocument(group.Key);
+            var root = referenceDocument is null ? null : await referenceDocument.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+            if (root is null)
+            {
+                continue;
+            }
+
+            var names = group.Select(reference => root.FindToken(reference.Location.SourceSpan.Start, findInsideTrivia: true).Parent)
+                .OfType<SimpleNameSyntax>().Distinct().ToArray();
+            var annotation = new SyntaxAnnotation();
+            tracked.Add(group.Key, annotation);
+            solution = solution.WithDocumentSyntaxRoot(group.Key, root.ReplaceNodes(names, (_, updated) => updated.WithAdditionalAnnotations(annotation)));
+        }
+
+        return (solution, tracked);
+    }
+
+    private static async Task<Solution> RepairNamespaceReferencesAsync(Solution moved, Dictionary<DocumentId, SyntaxAnnotation> tracked,
+        INamedTypeSymbol movedType, string target, CancellationToken cancellationToken)
+    {
         foreach (var entry in tracked)
         {
             var referenceDocument = moved.GetDocument(entry.Key)!;
@@ -77,24 +93,29 @@ internal static partial class HttpEdits
             {
                 var replacement = updated switch
                 {
-                    QualifiedNameSyntax qualified => qualified.WithLeft(SyntaxFactory.ParseName("global::" + target)),
-                    MemberAccessExpressionSyntax access => (SyntaxNode)access.WithExpression(SyntaxFactory.ParseExpression("global::" + target)),
-                    SimpleNameSyntax simple => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName("global::" + target), simple.WithoutTrivia()),
+                    QualifiedNameSyntax qualified => qualified.WithLeft(SyntaxFactory.ParseName(GlobalAlias + target)),
+                    MemberAccessExpressionSyntax access => (SyntaxNode)access.WithExpression(SyntaxFactory.ParseExpression(GlobalAlias + target)),
+                    SimpleNameSyntax simple => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName(GlobalAlias + target), simple.WithoutTrivia()),
                     _ => updated
                 };
                 return replacement.WithTriviaFrom(updated).WithAdditionalAnnotations(Formatter.Annotation, Simplifier.Annotation);
             }));
         }
 
-        var previousNamespace = type.ContainingNamespace.ToDisplayString();
-        foreach (var id in tracked.Keys.Append(document.Id).Distinct())
+        return moved;
+    }
+
+    private static async Task<Solution> RemoveObsoleteUsingsAsync(Solution moved, IEnumerable<DocumentId> documents,
+        string previousNamespace, CancellationToken cancellationToken)
+    {
+        foreach (var id in documents)
         {
             var candidate = moved.GetDocument(id)!;
             var root = (await candidate.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
             var model = (await candidate.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
             var missing = root.DescendantNodes().OfType<UsingDirectiveSyntax>().Where(directive =>
                 directive.Alias is null && directive.StaticKeyword == default && directive.Name is { } name
-                && (name.ToString() == previousNamespace || name.ToString() == "global::" + previousNamespace)
+                && (name.ToString() == previousNamespace || name.ToString() == GlobalAlias + previousNamespace)
                 && model.GetSymbolInfo(name, cancellationToken).Symbol is not INamespaceSymbol && !HasSignificantTrivia(directive));
             moved = moved.WithDocumentSyntaxRoot(id, root.RemoveNodes(missing, SyntaxRemoveOptions.KeepExteriorTrivia)!);
         }

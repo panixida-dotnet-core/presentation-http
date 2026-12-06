@@ -57,55 +57,17 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var registrations = new HttpRegistrations(symbols, cancellationToken);
         var containingType = model.GetEnclosingSymbol(invocation.SpanStart, cancellationToken)?.ContainingType;
-        var matches = new List<INamedTypeSymbol>();
-        foreach (var endpoint in Types(model.Compilation.Assembly.GlobalNamespace)
-            .Where(type => HttpSymbols.IsConcrete(type) && HttpSymbols.Implements(type, symbols.Endpoint)))
-        {
-            var property = HttpSymbols.ContractProperty(endpoint, symbols.Endpoint, "Name");
-            var valueKnown = HttpMetadata.TryGetString(model.Compilation, property, cancellationToken, out var value, out _);
-            foreach (var registration in registrations.ForEndpoint(endpoint))
-            {
-                var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, "WithName")).ToArray();
-                if (explicitNames.Length > 1 || explicitNames.Any(convention =>
-                    HttpOperations.Argument(convention, "endpointName")?.Value.ConstantValue.HasValue != true))
-                {
-                    return null;
-                }
-
-                if (explicitNames.Length == 1)
-                {
-                    if (HttpOperations.Argument(explicitNames[0], "endpointName")?.Value.ConstantValue.Value is string overrideName && overrideName == name)
-                    {
-                        if (value != name)
-                        {
-                            return null;
-                        }
-
-                        matches.Add(endpoint);
-                    }
-                }
-                else if (!valueKnown)
-                {
-                    return null;
-                }
-                else if (value == name)
-                {
-                    matches.Add(endpoint);
-                }
-            }
-        }
-
-        if (matches.Count != 1 || containingType is null || !CanConstruct(matches[0], containingType, symbols, cancellationToken))
+        var destination = FindRouteDestination(symbols, name, cancellationToken);
+        if (destination is null || containingType is null || !CanConstruct(destination, containingType, symbols, cancellationToken))
         {
             return null;
         }
 
-        var expression = SyntaxFactory.ParseExpression("new " + matches[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "().Name")
+        var expression = SyntaxFactory.ParseExpression("new " + destination.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "().Name")
             .WithTriviaFrom(argument.Expression).WithAdditionalAnnotations(Simplifier.Annotation, Simplifier.AddImportsAnnotation);
         var symbol = model.GetSpeculativeSymbolInfo(argument.Expression.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol;
-        if (!HttpSymbols.Same(symbol, HttpSymbols.ContractProperty(matches[0], symbols.Endpoint, "Name")))
+        if (!HttpSymbols.Same(symbol, HttpSymbols.ContractProperty(destination, symbols.Endpoint, "Name")))
         {
             return null;
         }
@@ -117,6 +79,61 @@ internal static partial class HttpEdits
         }
 
         return Replace(document, argument, updated, cancellationToken);
+    }
+
+    private static INamedTypeSymbol? FindRouteDestination(HttpSymbols symbols, string routeName, CancellationToken cancellationToken)
+    {
+        var registrations = new HttpRegistrations(symbols, cancellationToken);
+        var endpoints = Types(symbols.Compilation.Assembly.GlobalNamespace)
+            .Where(type => HttpSymbols.IsConcrete(type) && HttpSymbols.Implements(type, symbols.Endpoint));
+        INamedTypeSymbol? destination = null;
+        foreach (var endpoint in endpoints)
+        {
+            var property = HttpSymbols.ContractProperty(endpoint, symbols.Endpoint, "Name");
+            var nameKnown = HttpMetadata.TryGetString(symbols.Compilation, property, cancellationToken, out var name, out _);
+            foreach (var registration in registrations.ForEndpoint(endpoint))
+            {
+                if (!TryGetRegistrationName(registrations, registration, nameKnown, name, out var registeredName))
+                {
+                    return null;
+                }
+
+                if (registeredName != routeName)
+                {
+                    continue;
+                }
+
+                if (destination is not null || name != routeName)
+                {
+                    return null;
+                }
+
+                destination = endpoint;
+            }
+        }
+
+        return destination;
+    }
+
+    private static bool TryGetRegistrationName(HttpRegistrations registrations, HttpRegistrations.Registration registration,
+        bool nameKnown, string? name, out string? registeredName)
+    {
+        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, "WithName")).ToArray();
+        if (explicitNames.Length == 0)
+        {
+            registeredName = name;
+            return nameKnown;
+        }
+
+        if (explicitNames.Length == 1
+            && HttpOperations.Argument(explicitNames[0], "endpointName")?.Value.ConstantValue is { HasValue: true } constant)
+        {
+            registeredName = constant.Value as string;
+            return true;
+        }
+
+        registeredName = null;
+        return false;
     }
 
     private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns)

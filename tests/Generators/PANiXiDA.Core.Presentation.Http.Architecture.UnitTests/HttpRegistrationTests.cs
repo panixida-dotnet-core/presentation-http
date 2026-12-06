@@ -338,6 +338,93 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "Pagination pairs the declared page with results through local and conditional returns")]
+    public async Task PaginationThroughReturnExpressions()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Handle).Produces(200, typeof(PaginationResult<ItemResponse>));
+                builder.MapPost(builder.Route, HandleEmpty).Produces(201, typeof(PaginationResult<ItemResponse>));
+            }
+
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, bool usePage)
+            {
+                var result = usePage ? TypedResults.Ok(Page()) : (IResult)TypedResults.NotFound();
+                return await Task.FromResult(result);
+            }
+
+            private static IResult HandleEmpty([AsParameters] PaginationParameters parameters, int mode) => mode switch
+            {
+                0 => TypedResults.Ok(),
+                _ => TypedResults.Ok(Page())
+            };
+
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP017");
+        diagnostic.GetMessage().ShouldContain("HandleEmpty");
+    }
+
+    [Fact(DisplayName = "An endpoint group declaration applies to registrations through the same builder alias")]
+    public async Task AuthorizationOnBuilderGroup()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var alias = builder;
+                alias.Group.AllowAnonymous();
+                alias.MapGet(alias.Route, TypedResults.NoContent).AllowAnonymous();
+                builder.MapPost(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP016");
+    }
+
+    [Theory(DisplayName = "Authorization compares known attributes and leaves policy expressions to the author")]
+    [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Editor\" }", true)]
+    [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Publisher\" }", false)]
+    [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(Environment.MachineName)", false)]
+    public async Task AuthorizationAttributePolicies(string policy, bool duplicates)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("""
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints)
+                .RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute("work") { Roles = "Editor" });
+            """);
+        var document = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent)
+                .RequireAuthorization({{policy}});
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        if (duplicates)
+        {
+            var diagnostic = diagnostics.ShouldHaveSingleItem();
+            diagnostic.Id.ShouldBe("PANHTTP016");
+            (await HttpWorkspace.ActionsAsync(document, diagnostic)).ShouldBeEmpty();
+        }
+        else
+        {
+            diagnostics.ShouldBeEmpty();
+        }
+    }
+
     [Fact(DisplayName = "Typed unions and the HTTP success callback expose the paginated response")]
     public async Task SuccessCallbackAndTypedUnion()
     {

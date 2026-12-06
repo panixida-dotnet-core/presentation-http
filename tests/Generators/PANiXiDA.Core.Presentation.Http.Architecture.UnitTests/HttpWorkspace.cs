@@ -60,12 +60,12 @@ internal sealed class HttpWorkspace : IDisposable
     }
 
     internal Document AddGroup(string mapping = "EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();",
-        string metadata = """public string Name { get; } = "Widgets";""")
+        string metadata = """public string Name { get; } = "Widgets";""", string accessibility = "internal")
     {
         return Add("Features/Widgets/WidgetsEndpoints.cs", $$"""
             namespace Sample.Presentation.Features.Widgets;
 
-            internal sealed class WidgetsEndpoints : IEndpointGroup
+            {{accessibility}} sealed class WidgetsEndpoints : IEndpointGroup
             {
                 public string Route => "/widgets";
                 {{metadata}}

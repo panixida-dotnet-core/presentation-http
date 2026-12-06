@@ -49,14 +49,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
             var model = compilation.GetSemanticModel(tree);
             foreach (var invocation in tree.GetRoot(cancellationToken).DescendantNodes().OfType<InvocationExpressionSyntax>())
             {
-                var name = invocation.Expression switch
-                {
-                    MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-                    SimpleNameSyntax simple => simple.Identifier.ValueText,
-                    _ => string.Empty
-                };
-                if (name is not ("AddSingleton" or "AddScoped" or "AddTransient" or "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient"
-                    or "TryAddSingleton" or "TryAddScoped" or "TryAddTransient" or "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient")
+                if (!HasRegistrationName(invocation.Expression)
                     || model.GetOperation(invocation, cancellationToken) is not IInvocationOperation call
                     || !(HttpOperations.IsDeclaredBy(call, services) || HttpOperations.IsDeclaredBy(call, tryServices)))
                 {
@@ -73,5 +66,18 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
         }
 
         return registered;
+    }
+
+    private static bool HasRegistrationName(ExpressionSyntax expression)
+    {
+        var name = expression switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => string.Empty
+        };
+
+        return name is "AddSingleton" or "AddScoped" or "AddTransient" or "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient"
+            or "TryAddSingleton" or "TryAddScoped" or "TryAddTransient" or "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient";
     }
 }
