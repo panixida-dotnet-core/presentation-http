@@ -123,15 +123,14 @@ internal static class HttpPagination
             IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition,
                 symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1")) =>
                 Success(creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "result")?.Value, symbols, visited, cancellationToken),
-            IInvocationOperation call when call.TargetMethod.Name == "Ok" && HttpOperations.IsDeclaredBy(call, symbols.TypedResults) =>
-                [Payload(call.TargetMethod, symbols.Compilation, visited)],
+            IInvocationOperation call when IsOk(call.TargetMethod, symbols) =>
+                [TypedPayload(call.TargetMethod, symbols, visited)],
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
                 HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "onSuccess")?.Value, cancellationToken) switch
                 {
                     IAnonymousFunctionOperation callback => Returns(callback.Body, symbols, visited, cancellationToken),
-                    IMethodReferenceOperation callback when callback.Method.Name == "Ok"
-                        && HttpSymbols.Same(callback.Method.ContainingType, symbols.TypedResults) =>
-                        [Payload(callback.Method, symbols.Compilation, visited)],
+                    IMethodReferenceOperation callback when IsOk(callback.Method, symbols) =>
+                        [TypedPayload(callback.Method, symbols, visited)],
                     IMethodReferenceOperation callback => SuccessValues(callback.Method, callback, symbols, visited, cancellationToken),
                     _ => []
                 },
@@ -144,9 +143,17 @@ internal static class HttpPagination
         };
     }
 
-    private static ITypeSymbol? Payload(IMethodSymbol ok, Compilation compilation, IReadOnlyList<IMethodSymbol> path)
+    private static bool IsOk(IMethodSymbol method, HttpSymbols symbols)
     {
-        return ok.TypeArguments.Length == 1 ? Substitute(ok.TypeArguments[0], compilation, path, path.Count - 1) : null;
+        return method.Name == "Ok" && (HttpSymbols.Same(method.ContainingType, symbols.TypedResults)
+            || HttpSymbols.Same(method.ContainingType, symbols.Results));
+    }
+
+    private static ITypeSymbol? TypedPayload(IMethodSymbol ok, HttpSymbols symbols, IReadOnlyList<IMethodSymbol> path)
+    {
+        return HttpSymbols.Same(ok.ContainingType, symbols.TypedResults) && ok.TypeArguments.Length == 1
+            ? Substitute(ok.TypeArguments[0], symbols.Compilation, path, path.Count - 1)
+            : null;
     }
 
     private static ITypeSymbol Substitute(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path, int scope)

@@ -491,6 +491,31 @@ public sealed class HttpRegistrationTests
         diagnostic.GetMessage().ShouldContain("HandleEmpty");
     }
 
+    [Theory(DisplayName = "An untyped HTTP 200 branch violates the typed pagination contract")]
+    [InlineData("Results.Ok(\"not a page\")")]
+    [InlineData("Results.Ok(Page())")]
+    [InlineData("ReadPage().ToHttpResult(onSuccess: Results.Ok)")]
+    public async Task PaginationWithUntypedSuccess(string untyped)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            private static IResult Handle([AsParameters] PaginationParameters parameters, bool useTyped) =>
+                useTyped ? TypedResults.Ok(Page()) : {{untyped}};
+            private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP017");
+    }
+
     [Theory(DisplayName = "Authorization and response conventions stay with their route in conditional expressions")]
     [InlineData("Environment.TickCount > 0 ? {0} : {1}")]
     [InlineData("Environment.TickCount switch {{ 0 => {0}, _ => {1} }}")]
