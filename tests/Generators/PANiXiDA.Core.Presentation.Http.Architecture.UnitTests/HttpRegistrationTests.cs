@@ -329,26 +329,29 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("BodyService"));
     }
 
-    [Theory(DisplayName = "Registered services from referenced assemblies keep their type arguments out of the request contract")]
-    [InlineData("", false)]
-    [InlineData("[Microsoft.AspNetCore.Mvc.FromBody]", true)]
-    public async Task ExternalGenericService(string binding, bool request)
+    [Theory(DisplayName = "Referenced generic services use DI unless explicitly bound to the request")]
+    [InlineData("System.Collections.Generic.IComparer", true, "", false)]
+    [InlineData("System.Collections.Generic.IComparer", true, "[Microsoft.AspNetCore.Mvc.FromBody]", true)]
+    [InlineData("Microsoft.Extensions.Logging.ILogger", false, "", false)]
+    [InlineData("Microsoft.Extensions.Logging.ILogger", false, "[Microsoft.AspNetCore.Mvc.FromBody]", true)]
+    public async Task ExternalGenericService(string service, bool register, string binding, bool request)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
-        workspace.Add("Services.cs", """
+        var serviceType = service + "<WidgetContract>";
+        var registration = register ? $"services.AddScoped<{serviceType}>();" : "";
+        workspace.Add("Services.cs", $$"""
             using Microsoft.Extensions.DependencyInjection;
-            using System.Collections.Generic;
             namespace Sample.Presentation;
             internal sealed class WidgetContract;
             internal static class Modules
             {
-                internal static void Add(IServiceCollection services) => services.AddScoped<IComparer<WidgetContract>>();
+                internal static void Add(IServiceCollection services) { {{registration}} }
             }
             """);
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
-            private static NoContent Handle({{binding}} System.Collections.Generic.IComparer<WidgetContract> value) => TypedResults.NoContent();
+            private static NoContent Handle({{binding}} {{serviceType}} value) => TypedResults.NoContent();
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

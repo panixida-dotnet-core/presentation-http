@@ -17,6 +17,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
         symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.Metadata." + name))];
     private readonly INamedTypeSymbol? parameterObject = symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.AsParametersAttribute");
     private readonly INamedTypeSymbol enumerable = symbols.Compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T);
+    private readonly INamedTypeSymbol? logger = symbols.Compilation.GetTypeByMetadataName("Microsoft.Extensions.Logging.ILogger`1");
     private readonly Lazy<HashSet<ITypeSymbol>> registered = new(() => FindRegistrations(symbols.Compilation, cancellationToken));
 
     internal bool IsService(IParameterSymbol parameter)
@@ -40,6 +41,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
         }
 
         return HttpSymbols.Same(named.OriginalDefinition, enumerable)
+            || HttpSymbols.Same(named.OriginalDefinition, logger)
             || named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
             || registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition);
     }
