@@ -137,10 +137,25 @@ internal static class HttpPagination
             IConditionalOperation conditional => Success(conditional.WhenTrue, symbols, visited, cancellationToken)
                 .Concat(Success(conditional.WhenFalse, symbols, visited, cancellationToken)),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => Success(arm.Value, symbols, visited, cancellationToken)),
-            IAwaitOperation awaited => Success(awaited.Operation, symbols, visited, cancellationToken),
+            IAwaitOperation awaited => Success(AwaitedValue(awaited.Operation, symbols, cancellationToken), symbols, visited, cancellationToken),
             ILocalReferenceOperation local => Success(HttpOperations.LocalValue(local, cancellationToken), symbols, visited, cancellationToken),
             _ => []
         };
+    }
+
+    private static IOperation? AwaitedValue(IOperation operation, HttpSymbols symbols, CancellationToken cancellationToken)
+    {
+        var value = HttpOperations.ResolveLocalValue(operation, cancellationToken);
+        if (value is not IInvocationOperation { TargetMethod.Name: "ConfigureAwait" } call)
+        {
+            return value;
+        }
+
+        var type = call.TargetMethod.ContainingType.OriginalDefinition;
+        return HttpSymbols.Same(type, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1"))
+            || HttpSymbols.Same(type, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1"))
+            ? call.Instance
+            : value;
     }
 
     private static bool IsOk(IMethodSymbol method, HttpSymbols symbols)

@@ -75,6 +75,34 @@ public sealed class HttpRegistrationTests
         diagnostic.Id.ShouldBe("PANHTTP016");
     }
 
+    [Theory(DisplayName = "Registrations mapped through the builder group retain authorization and pagination checks")]
+    [InlineData("", "PANHTTP015")]
+    [InlineData("group.RequireAuthorization();", "PANHTTP016")]
+    public async Task RegistrationThroughBuilderGroup(string authorization, string expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.Group;
+                {{authorization}}
+                builder.ApplyMetadata(group.MapGet(builder.Route, Handle)).Produces<PaginationResult<ItemResponse>>();
+                builder.ApplyMetadata(builder.Group.MapPost(builder.Route, Handle)).RequireAuthorization();
+            }
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe([expected, "PANHTTP017"]);
+    }
+
     [Fact(DisplayName = "A conditional authorization declaration cannot cover an earlier route")]
     public async Task ConditionalAuthorization()
     {
@@ -526,6 +554,30 @@ public sealed class HttpRegistrationTests
 
         diagnostic.Id.ShouldBe("PANHTTP017");
         diagnostic.GetMessage().ShouldContain("HandleEmpty");
+    }
+
+    [Theory(DisplayName = "Pagination follows results through configured framework awaitables")]
+    [InlineData("Task")]
+    [InlineData("ValueTask")]
+    public async Task PaginationThroughConfiguredAwaitable(string task)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters)
+            {
+                var configured = {{task}}.FromResult(TypedResults.Ok(Page())).ConfigureAwait(false);
+                return await configured;
+            }
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "An untyped HTTP 200 branch violates the typed pagination contract")]

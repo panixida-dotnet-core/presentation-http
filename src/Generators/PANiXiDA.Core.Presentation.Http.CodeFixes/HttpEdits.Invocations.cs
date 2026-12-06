@@ -381,7 +381,8 @@ internal static partial class HttpEdits
         if (body.Statements.Count == 2 && body.Statements[0] is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: 0, Declaration.Variables.Count: 1 } declaration
             && declaration.Declaration.Variables[0] is { Initializer.Value: { } value } variable
             && body.Statements[1] is ReturnStatementSyntax { Expression: IdentifierNameSyntax name }
-            && HttpSymbols.Same(model.GetDeclaredSymbol(variable, cancellationToken), model.GetSymbolInfo(name, cancellationToken).Symbol))
+            && HttpSymbols.Same(model.GetDeclaredSymbol(variable, cancellationToken), model.GetSymbolInfo(name, cancellationToken).Symbol)
+            && model.GetConversion(value, cancellationToken).IsIdentity && model.GetConversion(name, cancellationToken).IsIdentity)
         {
             return value;
         }

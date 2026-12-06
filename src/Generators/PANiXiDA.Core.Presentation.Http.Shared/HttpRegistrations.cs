@@ -22,9 +22,8 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
                 ?? HttpOperations.Argument(call, "requestDelegate")?.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
             var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
-                && Origin(HttpOperations.Receiver(convention)) is IPropertyReferenceOperation property
-                && property.Property.Name == "Group" && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder)
-                && SameBuilder(Origin(property.Instance), Origin(HttpOperations.Receiver(call))) && RunsWith(convention.Syntax, call.Syntax));
+                && Origin(HttpOperations.Receiver(convention)) is IPropertyReferenceOperation property && IsBuilderGroup(property)
+                && SameBuilder(Origin(property.Instance), BuilderOrigin(HttpOperations.Receiver(call))) && RunsWith(convention.Syntax, call.Syntax));
             yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);
         }
     }
@@ -142,7 +141,20 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
         return call.TargetMethod.Name is "Map" or "MapGet" or "MapPost" or "MapPut" or "MapDelete" or "MapPatch" or "MapMethods" or "MapFallback"
             && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
             && (HttpSymbols.Same(HttpOperations.Unwrap(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder)
-                || HttpSymbols.Same(Origin(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder));
+                || HttpSymbols.Same(BuilderOrigin(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder));
+    }
+
+    private bool IsBuilderGroup(IPropertyReferenceOperation property)
+    {
+        return property.Property.Name == "Group" && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder);
+    }
+
+    private IOperation? BuilderOrigin(IOperation? receiver)
+    {
+        var origin = Origin(receiver);
+        return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
+            ? Origin(property.Instance)
+            : origin;
     }
 
     private bool IsMapGroup(IInvocationOperation call)
