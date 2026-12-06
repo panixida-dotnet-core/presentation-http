@@ -50,6 +50,33 @@ public sealed partial class HttpCodeFixTests
         (await HttpWorkspace.FixAllAsync(fixedEndpoint, ids, single.EquivalenceKey!, scope)).ShouldBeNull();
     }
 
+    [Theory(DisplayName = "Removing redundant authorization preserves trivia inside the declaration")]
+    [InlineData("", true)]
+    [InlineData("/* policy */", false)]
+    public async Task RedundantAuthorizationWithTrivia(string trivia, bool canFix)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent)
+                .RequireAuthorization({{trivia}});
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PANHTTP016");
+        var actions = await HttpWorkspace.ActionsAsync(endpoint, diagnostic);
+
+        if (!canFix)
+        {
+            actions.ShouldBeEmpty();
+            return;
+        }
+
+        var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
+        (await TextAsync(solution, endpoint)).ShouldNotContain("RequireAuthorization");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Authorization compares known attributes and leaves policy expressions to the author")]
     [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Editor\" }", true)]
     [InlineData("new Microsoft.AspNetCore.Authorization.AuthorizeAttribute(\"work\") { Roles = \"Publisher\" }", false)]
