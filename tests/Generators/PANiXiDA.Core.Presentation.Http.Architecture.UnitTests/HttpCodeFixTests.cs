@@ -349,6 +349,43 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "Direct mapper calls preserve the original arithmetic overflow context")]
+    [InlineData("checked", false)]
+    [InlineData("unchecked", false)]
+    [InlineData("checked", true)]
+    [InlineData("unchecked", true)]
+    public async Task MediatorFixPreservesCheckedContext(string keyword, bool local)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var before = local ? $"var query = {keyword}(ListMapper.ToQuery(page: page + 1));" : "";
+        var input = local ? "query" : $"{keyword}(new ListQuery(page + 1))";
+        var endpoint = workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(int page, IMediator bus, CancellationToken cancellationToken)
+            {
+                {{before}}
+                await bus.QueryAsync(query: {{input}}, cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery(int Page) : IQuery<Result>;
+            internal static class ListMapper
+            {
+                internal static ListQuery ToQuery(int page) => new(page);
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        (await TextAsync(solution, endpoint)).ShouldContain($"query: {keyword}(ListMapper.ToQuery(page: page + 1))");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "The mapper fix preserves disposal of message locals")]
     [InlineData("using")]
     [InlineData("await using")]

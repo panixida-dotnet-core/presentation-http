@@ -145,6 +145,23 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP015");
     }
 
+    [Theory(DisplayName = "Fallback RequestDelegate registrations require authorization intent")]
+    [InlineData("builder.MapFallback((HttpContext context) => Task.CompletedTask);", true)]
+    [InlineData("builder.MapFallback(builder.Route, (HttpContext context) => Task.CompletedTask);", true)]
+    [InlineData("builder.MapFallback((HttpContext context) => Task.CompletedTask).AllowAnonymous();", false)]
+    public async Task FallbackAuthorization(string registration, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) { {{registration}} }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PANHTTP015"] : []);
+    }
+
     [Theory(DisplayName = "Authorization and pagination metadata stay attached after adding an endpoint filter")]
     [InlineData(".AddEndpointFilter<PassThroughFilter>()")]
     [InlineData(".AddEndpointFilter((context, next) => next(context))")]

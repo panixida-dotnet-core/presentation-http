@@ -110,6 +110,11 @@ internal static class HttpOperations
             }
         }
 
+        while (value is CheckedExpressionSyntax overflow)
+        {
+            value = overflow.Expression;
+        }
+
         return model.GetOperation(value, cancellationToken);
     }
 

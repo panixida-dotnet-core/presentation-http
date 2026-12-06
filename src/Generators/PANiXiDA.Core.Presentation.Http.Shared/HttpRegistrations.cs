@@ -139,7 +139,8 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
     private bool IsRegistration(IInvocationOperation call)
     {
         return call.TargetMethod.Name is "Map" or "MapGet" or "MapPost" or "MapPut" or "MapDelete" or "MapPatch" or "MapMethods" or "MapFallback"
-            && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+            && (HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+                || call.TargetMethod.Name == "MapFallback" && HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions))
             && (HttpSymbols.Same(HttpOperations.Unwrap(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder)
                 || HttpSymbols.Same(BuilderOrigin(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder));
     }

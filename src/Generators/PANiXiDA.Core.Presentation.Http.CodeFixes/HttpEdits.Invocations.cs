@@ -182,7 +182,8 @@ internal static partial class HttpEdits
             || model.GetOperation(syntax, cancellationToken) is not IInvocationOperation send
             || send.TargetMethod.Name is not ("SendAsync" or "QueryAsync")
             || !HttpOperations.IsDeclaredBy(send, new HttpSymbols(model.Compilation).Mediator)
-            || send.Arguments.FirstOrDefault(value => value.Parameter?.Ordinal == 0 && value.Syntax == argument) is not { } message
+            || send.Arguments.FirstOrDefault(value => value.Parameter?.Ordinal == 0
+                && value.Value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>() == argument) is not { } message
             || model.GetEnclosingSymbol(argument.SpanStart, cancellationToken)?.ContainingType is not { } endpoint)
         {
             return null;
@@ -191,7 +192,7 @@ internal static partial class HttpEdits
         return HttpOperations.Unwrap(message.Value) switch
         {
             ILocalReferenceOperation local => InlineLocal(document, model, argument, send, local, endpoint, cancellationToken),
-            IObjectCreationOperation creation => ReplaceEquivalentConstructor(document, model, argument, creation, endpoint, cancellationToken),
+            IObjectCreationOperation creation => ReplaceEquivalentConstructor(document, model, creation, endpoint, cancellationToken),
             _ => null
         };
     }
@@ -205,11 +206,14 @@ internal static partial class HttpEdits
             || mapper.Syntax is not ExpressionSyntax mapperExpression
             || !HasStableReceiver(HttpOperations.Unwrap(send.Instance), mapperExpression, model, cancellationToken)
             || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
-            { Parent: VariableDeclarationSyntax { Variables.Count: 1, Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration } }
+            {
+                Initializer.Value: { } initializer,
+                Parent: VariableDeclarationSyntax { Variables.Count: 1, Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration }
+            }
             || declaration.UsingKeyword.RawKind != 0
             || HighLevelInvocationStatement((ExpressionSyntax)send.Syntax) is not { } statement || statement.Parent != block
             || block.Statements.IndexOf(statement) != block.Statements.IndexOf(declaration) + 1
-            || declaration.DescendantTrivia().Any(trivia => !mapper.Syntax.FullSpan.Contains(trivia.Span)
+            || declaration.DescendantTrivia().Any(trivia => !initializer.FullSpan.Contains(trivia.Span)
                 && !trivia.IsKind(SyntaxKind.WhitespaceTrivia) && !trivia.IsKind(SyntaxKind.EndOfLineTrivia))
             || block.DescendantNodes().OfType<IdentifierNameSyntax>().Count(identifier =>
                 identifier.Identifier.ValueText == local.Local.Name && HttpSymbols.Same(model.GetSymbolInfo(identifier, cancellationToken).Symbol, local.Local)) != 1)
@@ -217,7 +221,7 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var rewritten = ((InvocationExpressionSyntax)send.Syntax).ReplaceNode(argument.Expression, mapperExpression.WithTriviaFrom(argument.Expression));
+        var rewritten = ((InvocationExpressionSyntax)send.Syntax).ReplaceNode(argument.Expression, initializer.WithTriviaFrom(argument.Expression));
         if (!HttpSymbols.Same(model.GetSpeculativeSymbolInfo(send.Syntax.SpanStart, rewritten, SpeculativeBindingOption.BindAsExpression).Symbol, send.TargetMethod))
         {
             return null;
@@ -291,8 +295,8 @@ internal static partial class HttpEdits
         };
     }
 
-    private static Solution? ReplaceEquivalentConstructor(Document document, SemanticModel model, ArgumentSyntax argument,
-        IObjectCreationOperation creation, INamedTypeSymbol endpoint, CancellationToken cancellationToken)
+    private static Solution? ReplaceEquivalentConstructor(Document document, SemanticModel model, IObjectCreationOperation creation,
+        INamedTypeSymbol endpoint, CancellationToken cancellationToken)
     {
         if (creation.Initializer is not null || creation.Constructor is null
             || creation.Syntax is not BaseObjectCreationExpressionSyntax { ArgumentList: not null }
@@ -324,7 +328,7 @@ internal static partial class HttpEdits
             return null;
         }
 
-        return Replace(document, argument.Expression, expression, cancellationToken);
+        return Replace(document, creation.Syntax, expression, cancellationToken);
     }
 
     private static MapperCall? ArgumentsForEquivalentMapper(IMethodSymbol mapper, IObjectCreationOperation actual,
