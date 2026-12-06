@@ -16,8 +16,18 @@
     <File Path="version.json" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/PANiXiDA.Core.Presentation.Http.Generators/PANiXiDA.Core.Presentation.Http.Generators.csproj" />
     <Project Path="src/PANiXiDA.Core.Presentation.Http/PANiXiDA.Core.Presentation.Http.csproj" />
+  </Folder>
+  <Folder Name="/src/Generators/">
+    <Project Path="src/Generators/PANiXiDA.Core.Presentation.Http.Analyzers/PANiXiDA.Core.Presentation.Http.Analyzers.csproj" />
+    <Project Path="src/Generators/PANiXiDA.Core.Presentation.Http.CodeFixes/PANiXiDA.Core.Presentation.Http.CodeFixes.csproj" />
+    <Project Path="src/Generators/PANiXiDA.Core.Presentation.Http.Shared/PANiXiDA.Core.Presentation.Http.Shared.csproj" />
+    <Project Path="src/Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators/PANiXiDA.Core.Presentation.Http.SourceGenerators.csproj" />
+  </Folder>
+  <Folder Name="/tests/Generators/">
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests/PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests/PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests/PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PANiXiDA.Core.Presentation.Http.UnitTests/PANiXiDA.Core.Presentation.Http.UnitTests.csproj" />

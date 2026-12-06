@@ -1,0 +1,40 @@
+using System.Collections.Immutable;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+using PANiXiDA.Core.Presentation.Http.Shared;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+
+public sealed partial class HttpArchitectureAnalyzer
+{
+    private static void AnalyzeAuthorization(SymbolAnalysisContext context, HttpRegistrations registrations,
+        HttpRegistrations.Registration registration, IInvocationOperation[][] groupAuthorization)
+    {
+        var local = registration.Conventions.Where(registrations.IsAuthorization).OrderBy(call => call.Syntax.Span.End).ToArray();
+        if (local.Length == 0 && registration.GroupAuthorization.Length == 0 && (groupAuthorization.Length == 0 || groupAuthorization.Any(calls => calls.Length == 0)))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(HttpRules.Authorization, registration.Call.Syntax.GetLocation()));
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var call in local)
+        {
+            var key = HttpAuthorization.Declaration(call);
+            if (key is not null && (!seen.Add(key) || registration.GroupAuthorization.Any(declaration => HttpAuthorization.Declaration(declaration) == key)
+                || groupAuthorization.Length > 0
+                && groupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key))))
+            {
+                var properties = HttpAuthorization.CanRemove(call)
+                    ? ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticIds.Fix, "true")
+                    : null;
+                var location = call.Syntax is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access }
+                    ? access.Name.GetLocation() : call.Syntax.GetLocation();
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.DuplicateAuthorization, location, properties, call.TargetMethod.Name));
+            }
+        }
+    }
+}

@@ -1,0 +1,139 @@
+using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Fact(DisplayName = "Each route requires its own authorization or inherits the actual group decision")]
+    public async Task AuthorizationIsScopedToBuilderAndRegistration()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("""
+            var group = endpoints.MapGroup("/widgets");
+            endpoints.MapGroup("/unrelated").RequireAuthorization();
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(group, endpoints.ServiceProvider);
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var anonymous = builder.ApplyMetadata(builder.MapGet(builder.Route, Get));
+                anonymous.AllowAnonymous();
+                anonymous.AllowAnonymous();
+                EndpointRouteBuilderExtensions.MapPost(handler: Get, endpoints: builder, pattern: builder.Route);
+            }
+            private static NoContent Get() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP015", "PANHTTP016"]);
+    }
+
+    [Fact(DisplayName = "Group metadata is associated with the custom route group passed to EndpointMapper")]
+    public async Task CustomGroupOverload()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("""
+            var group = endpoints.MapGroup("/widgets");
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(group, endpoints.ServiceProvider);
+            group.RequireAuthorization("Members");
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, Get).RequireAuthorization("Members");
+                builder.MapPost(builder.Route, Get).AllowAnonymous();
+                builder.MapPatch(builder.Route, Get).RequireAuthorization("Admin");
+            }
+            private static NoContent Get() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP016");
+    }
+
+    [Theory(DisplayName = "Endpoint registration inherits authorization from its parent route groups")]
+    [InlineData("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(parent);")]
+    [InlineData("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(parent.MapGroup(\"/widgets\"), endpoints.ServiceProvider);")]
+    public async Task NestedGroupAuthorization(string registration)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup($$"""
+            var root = endpoints.MapGroup("/api").RequireAuthorization();
+            var parent = root.MapGroup("/version");
+            {{registration}}
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, TypedResults.NoContent);
+                builder.MapPost(builder.Route, TypedResults.NoContent).RequireAuthorization();
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP016");
+    }
+
+    [Theory(DisplayName = "Registrations mapped through the builder group retain authorization and pagination checks")]
+    [InlineData("", "PANHTTP015")]
+    [InlineData("group.RequireAuthorization();", "PANHTTP016")]
+    public async Task RegistrationThroughBuilderGroup(string authorization, string expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.Group;
+                {{authorization}}
+                builder.ApplyMetadata(group.MapGet(builder.Route, Handle)).Produces<PaginationResult<ItemResponse>>();
+                builder.ApplyMetadata(builder.Group.MapPost(builder.Route, Handle)).RequireAuthorization();
+            }
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe([expected, "PANHTTP017"]);
+    }
+
+    [Theory(DisplayName = "Registrations through nested endpoint subgroups retain the originating builder")]
+    [InlineData("", false, true)]
+    [InlineData("parent.RequireAuthorization();", false, false)]
+    [InlineData("parent.RequireAuthorization();", true, false)]
+    [InlineData("if (Environment.TickCount > 0) { parent.RequireAuthorization(); }", true, true)]
+    public async Task NestedEndpointRegistration(string authorization, bool nestedBlock, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        const string mapping = "leaf.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();";
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var parent = builder.MapGroup("/nested");
+                var leaf = parent.MapGroup("/leaf");
+                builder.MapGroup("/unrelated").RequireAuthorization();
+                {{authorization}}
+                {{(nestedBlock ? "{ " + mapping + " }" : mapping)}}
+            }
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PANHTTP015"] : []);
+    }
+}
