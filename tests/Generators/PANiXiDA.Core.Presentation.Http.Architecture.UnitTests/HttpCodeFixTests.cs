@@ -168,6 +168,7 @@ public sealed class HttpCodeFixTests
     [InlineData(false, "")]
     [InlineData(true, "")]
     [InlineData(false, "static ListEndpoint() => throw new InvalidOperationException();")]
+    [InlineData(false, "private State Value { get; } = 1; private sealed class State { public static implicit operator State(int value) => throw new InvalidOperationException(); }")]
     public async Task TypedRouteFix(bool duplicate, string initializer)
     {
         using var workspace = new HttpWorkspace();

@@ -166,7 +166,8 @@ internal static partial class HttpEdits
                     FieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Initializer?.Value).OfType<ExpressionSyntax>(),
                     EventFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Initializer?.Value).OfType<ExpressionSyntax>(),
                     _ => []
-                }).Any(expression => !model.GetConstantValue(expression, cancellationToken).HasValue))
+                }).Any(expression => !model.GetConstantValue(expression, cancellationToken).HasValue
+                    || model.GetConversion(expression, cancellationToken).IsUserDefined))
             {
                 return false;
             }
