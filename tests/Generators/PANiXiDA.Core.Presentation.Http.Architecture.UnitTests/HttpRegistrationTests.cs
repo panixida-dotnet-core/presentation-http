@@ -750,18 +750,24 @@ public sealed class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PANHTTP017"] : []);
     }
 
-    [Theory(DisplayName = "Pagination inspects returned results on both sides of null coalescing")]
-    [InlineData("CachedPage", false)]
-    [InlineData("CachedOther()", true)]
-    public async Task PaginationThroughCoalescing(string cached, bool invalid)
+    [Theory(DisplayName = "Pagination inspects typed result values and both sides of null coalescing")]
+    [InlineData("CachedPage ?? TypedResults.Ok(Page())", false)]
+    [InlineData("CachedOther() ?? TypedResults.Ok(Page())", true)]
+    [InlineData("(IResult?)CachedProperty ?? TypedResults.Ok(Page())", true)]
+    [InlineData("(IResult?)CachedField ?? TypedResults.Ok(Page())", true)]
+    [InlineData("StoredPage", false)]
+    public async Task PaginationThroughCoalescing(string response, bool invalid)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
             private static Ok<PaginationResult<ItemResponse>>? CachedPage => null;
+            private static Ok<string>? CachedProperty => TypedResults.Ok("other");
+            private static readonly Ok<string>? CachedField = TypedResults.Ok("other");
+            private static Ok<PaginationResult<ItemResponse>> StoredPage => TypedResults.Ok(Page());
             private static IResult? CachedOther() => Environment.TickCount > 0 ? null : TypedResults.Ok("other");
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => {{cached}} ?? TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => {{response}};
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
