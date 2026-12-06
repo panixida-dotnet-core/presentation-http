@@ -98,7 +98,7 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
 
     private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)
     {
-        if (result?.Type is not { } type || result.ConstantValue is { HasValue: true, Value: null })
+        if (ResultType(result?.Type) is not { } type || result?.ConstantValue is { HasValue: true, Value: null })
         {
             return [];
         }
@@ -128,6 +128,11 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
         return HttpSymbols.Same(type.OriginalDefinition, task) || HttpSymbols.Same(type.OriginalDefinition, valueTask);
     }
 
+    private ITypeSymbol? ResultType(ITypeSymbol? type)
+    {
+        return type is INamedTypeSymbol named && IsAwaitable(named) ? named.TypeArguments[0] : type;
+    }
+
     private bool IsResultHelper(IMethodSymbol method)
     {
         if (method.DeclaringSyntaxReferences.Length == 0
@@ -136,8 +141,8 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
             return false;
         }
 
-        var type = method.ReturnType is INamedTypeSymbol named && IsAwaitable(named) ? named.TypeArguments[0] : method.ReturnType;
-        return type is INamedTypeSymbol result && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
+        return ResultType(method.ReturnType) is INamedTypeSymbol result
+            && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
     }
 
     private bool IsResultFactory(IMethodSymbol method)

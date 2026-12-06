@@ -21,9 +21,11 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
             var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "handler")?.Value
                 ?? HttpOperations.Argument(call, "requestDelegate")?.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
+            var receiver = HttpOperations.Receiver(call);
+            var routeGroups = MappedGroups(receiver).ToArray();
+            var builder = BuilderOrigin(receiver);
             var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
-                && Origin(HttpOperations.Receiver(convention)) is IPropertyReferenceOperation property && IsBuilderGroup(property)
-                && SameBuilder(Origin(property.Instance), BuilderOrigin(HttpOperations.Receiver(call))) && RunsWith(convention.Syntax, call.Syntax));
+                && RunsWith(convention.Syntax, call.Syntax) && AppliesToGroup(convention, routeGroups, builder));
             yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);
         }
     }
@@ -57,11 +59,27 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
             group = HttpOperations.Argument(registration, "endpoints")?.Value;
         }
 
-        while (Origin(group) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
+        foreach (var mappedGroup in MappedGroups(group))
         {
             yield return mappedGroup;
-            group = HttpOperations.Receiver(mappedGroup);
         }
+    }
+
+    private IEnumerable<IInvocationOperation> MappedGroups(IOperation? receiver)
+    {
+        while (Origin(receiver) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
+        {
+            yield return mappedGroup;
+            receiver = HttpOperations.Receiver(mappedGroup);
+        }
+    }
+
+    private bool AppliesToGroup(IInvocationOperation convention, IInvocationOperation[] groups, IOperation? builder)
+    {
+        var origin = Origin(HttpOperations.Receiver(convention));
+        return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
+            ? SameBuilder(Origin(property.Instance), builder)
+            : groups.Any(group => HttpOperations.SameSyntax(origin, group) && RunsWith(convention.Syntax, group.Syntax));
     }
 
     private bool RunsWith(SyntaxNode convention, SyntaxNode registration)
@@ -152,6 +170,11 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
 
     private IOperation? BuilderOrigin(IOperation? receiver)
     {
+        if (MappedGroups(receiver).LastOrDefault() is { } group)
+        {
+            receiver = HttpOperations.Receiver(group);
+        }
+
         var origin = Origin(receiver);
         return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
             ? Origin(property.Instance)

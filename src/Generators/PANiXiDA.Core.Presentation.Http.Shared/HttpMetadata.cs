@@ -10,9 +10,28 @@ internal static class HttpMetadata
     {
         value = null;
         location = null;
-        if (property?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not PropertyDeclarationSyntax syntax)
+        var expression = SourceExpression(property, cancellationToken);
+        if (expression is null)
         {
             return false;
+        }
+
+        var constant = compilation.GetSemanticModel(expression.SyntaxTree).GetConstantValue(expression, cancellationToken);
+        if (!constant.HasValue || constant.Value is not (null or string))
+        {
+            return false;
+        }
+
+        value = (string?)constant.Value;
+        location = expression.GetLocation();
+        return true;
+    }
+
+    internal static ExpressionSyntax? SourceExpression(IPropertySymbol? property, CancellationToken cancellationToken)
+    {
+        if (property?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not PropertyDeclarationSyntax syntax)
+        {
+            return null;
         }
 
         var getter = syntax.AccessorList?.Accessors.FirstOrDefault(accessor => accessor.Keyword.ValueText == "get");
@@ -25,19 +44,6 @@ internal static class HttpMetadata
             expression = syntax.Initializer?.Value;
         }
 
-        if (expression is null)
-        {
-            return false;
-        }
-
-        var constant = compilation.GetSemanticModel(syntax.SyntaxTree).GetConstantValue(expression, cancellationToken);
-        if (!constant.HasValue || constant.Value is not (null or string))
-        {
-            return false;
-        }
-
-        value = (string?)constant.Value;
-        location = expression.GetLocation();
-        return true;
+        return expression;
     }
 }

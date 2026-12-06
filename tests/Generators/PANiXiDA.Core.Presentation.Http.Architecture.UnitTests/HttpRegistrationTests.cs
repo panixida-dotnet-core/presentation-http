@@ -103,6 +103,35 @@ public sealed class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe([expected, "PANHTTP017"]);
     }
 
+    [Theory(DisplayName = "Registrations through nested endpoint subgroups retain the originating builder")]
+    [InlineData("", true)]
+    [InlineData("parent.RequireAuthorization();", false)]
+    public async Task NestedEndpointRegistration(string authorization, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var parent = builder.MapGroup("/nested");
+                var leaf = parent.MapGroup("/leaf");
+                builder.MapGroup("/unrelated").RequireAuthorization();
+                {{authorization}}
+                leaf.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            }
+            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PANHTTP015"] : []);
+    }
+
     [Fact(DisplayName = "A conditional authorization declaration cannot cover an earlier route")]
     public async Task ConditionalAuthorization()
     {
@@ -791,6 +820,27 @@ public sealed class HttpRegistrationTests
             private static Task<IResult> Read<T>(T page) => Task.FromResult<IResult>(Create(page));
             private static IResult Create<T>(T page) => Environment.TickCount > 0 ? TypedResults.Ok(page) : Forward(page);
             private static IResult Forward<T>(T page) => Create(page);
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Pagination reads payload types through framework awaitables")]
+    [InlineData("Task<Ok<PaginationResult<ItemResponse>>>", "Task.Run(() => TypedResults.Ok(Page()))")]
+    [InlineData("ValueTask<Ok<PaginationResult<ItemResponse>>>", "Cached")]
+    public async Task PaginationThroughTypedAwaitables(string resultType, string result)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            private static {{resultType}} Handle([AsParameters] PaginationParameters parameters) => {{result}};
+            private static ValueTask<Ok<PaginationResult<ItemResponse>>> Cached => ValueTask.FromResult(TypedResults.Ok(Page()));
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

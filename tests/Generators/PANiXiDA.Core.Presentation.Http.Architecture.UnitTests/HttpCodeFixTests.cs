@@ -36,12 +36,15 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(fixedSolution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "A type rename is withheld when nameof contributes to route metadata")]
-    public async Task NameOfPreservesContract()
+    [Theory(DisplayName = "A type rename is withheld when the type name contributes to route metadata")]
+    [InlineData("nameof(List)")]
+    [InlineData("\"/\" + typeof(List).Name.ToLowerInvariant()")]
+    [InlineData("\"/\" + GetType().Name.ToLowerInvariant()")]
+    public async Task TypeNamePreservesContract(string route)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
-        var endpoint = workspace.AddEndpoint("List", SimpleMap, metadata: "public string Route => nameof(List);");
+        var endpoint = workspace.AddEndpoint("List", SimpleMap, metadata: $"public string Route => {route};");
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PANHTTP006");
 
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();

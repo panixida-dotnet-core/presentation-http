@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Rename;
 
 using PANiXiDA.Core.Presentation.Http.Shared;
@@ -40,7 +41,8 @@ internal static partial class HttpEdits
             case HttpDiagnosticIds.MapperSuffix:
                 if (target is not { Length: > 0 } || target == type.Name || !SyntaxFacts.IsValidIdentifier(target)
                     || type.ContainingNamespace.GetMembers(target).Any()
-                    || await UsesNameOfAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
+                    || !HasStaticMetadata(type, model.Compilation, cancellationToken)
+                    || await UsesTypeNameAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
                 {
                     return null;
                 }
@@ -51,6 +53,12 @@ internal static partial class HttpEdits
             case HttpDiagnosticIds.GroupLayout:
             case HttpDiagnosticIds.EndpointLayout:
             case HttpDiagnosticIds.Colocation:
+                if (string.IsNullOrEmpty(target) || !HasStaticMetadata(type, model.Compilation, cancellationToken)
+                    || await UsesTypeNameAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
+                {
+                    return null;
+                }
+
                 return await MatchNamespaceAsync(document, declaration, type, target, cancellationToken).ConfigureAwait(false);
 
             default:
@@ -58,15 +66,43 @@ internal static partial class HttpEdits
         }
     }
 
-    private static async Task<bool> UsesNameOfAsync(Solution solution, INamedTypeSymbol type, CancellationToken cancellationToken)
+    private static bool HasStaticMetadata(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)
+    {
+        var symbols = new HttpSymbols(compilation);
+        if (HttpSymbols.Implements(type, symbols.Group))
+        {
+            return HasStaticStrings(type, symbols.Group, compilation, ["Name", "Route"], cancellationToken)
+                && HasStaticVersion(HttpSymbols.ContractProperty(type, symbols.Group, "ApiVersion"), compilation, cancellationToken);
+        }
+
+        return !HttpSymbols.Implements(type, symbols.Endpoint)
+            || HasStaticStrings(type, symbols.Endpoint, compilation, ["Name", "Route", "Summary"], cancellationToken);
+    }
+
+    private static bool HasStaticStrings(INamedTypeSymbol type, INamedTypeSymbol? contract, Compilation compilation,
+        string[] names, CancellationToken cancellationToken)
+    {
+        return names.All(name => HttpMetadata.TryGetString(compilation,
+            HttpSymbols.ContractProperty(type, contract, name), cancellationToken, out _, out _));
+    }
+
+    private static bool HasStaticVersion(IPropertySymbol? property, Compilation compilation, CancellationToken cancellationToken)
+    {
+        var expression = HttpMetadata.SourceExpression(property, cancellationToken);
+        return expression is not null && compilation.GetSemanticModel(expression.SyntaxTree).GetOperation(expression, cancellationToken)
+            is IObjectCreationOperation { Initializer: null } version && HttpSymbols.Same(version.Type, property?.Type)
+            && version.Arguments.All(argument => HttpOperations.Unwrap(argument.Value)?.ConstantValue.HasValue == true);
+    }
+
+    private static async Task<bool> UsesTypeNameAsync(Solution solution, INamedTypeSymbol type, CancellationToken cancellationToken)
     {
         var references = await SymbolFinder.FindReferencesAsync(type, solution, cancellationToken).ConfigureAwait(false);
         foreach (var reference in references.SelectMany(group => group.Locations).Where(location => !location.IsImplicit))
         {
             var root = await reference.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
             var node = root?.FindNode(reference.Location.SourceSpan, getInnermostNodeForTie: true);
-            if (node?.Ancestors().OfType<InvocationExpressionSyntax>().Any(invocation =>
-                invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" }) == true)
+            if (node?.AncestorsAndSelf().Any(parent => parent is TypeOfExpressionSyntax
+                or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }) == true)
             {
                 return true;
             }
