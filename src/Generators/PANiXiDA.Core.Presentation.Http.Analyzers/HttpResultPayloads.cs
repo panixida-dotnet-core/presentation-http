@@ -9,6 +9,9 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
 {
     private readonly INamedTypeSymbol? valueResult =
         symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IValueHttpResult`1");
+    private readonly INamedTypeSymbol? httpResult = symbols.Compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IResult");
+    private readonly INamedTypeSymbol? task = symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
+    private readonly INamedTypeSymbol? valueTask = symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1");
 
     internal IEnumerable<Payload> ForHandler(IMethodSymbol method, IOperation? handler)
     {
@@ -66,11 +69,10 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
                 && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task"))
                     || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask"))) =>
                 ReadPayloads(HttpOperations.Argument(call, "result")?.Value, visited),
-            IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition,
-                symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1")) =>
+            IObjectCreationOperation creation when HttpSymbols.Same(creation.Type?.OriginalDefinition, valueTask) =>
                 ReadPayloads(creation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "result")?.Value, visited),
             IInvocationOperation call when IsResultFactory(call.TargetMethod) =>
-                FactoryPayloads(call.TargetMethod, HttpOperations.Unwrap(HttpOperations.Argument(call, "value")?.Value)?.Type, visited),
+                FactoryPayloads(call.TargetMethod, call, visited),
             IInvocationOperation call when call.TargetMethod.Name == "ToHttpResult" && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper) =>
                 HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, "onSuccess")?.Value, cancellationToken) switch
                 {
@@ -79,6 +81,7 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
                     IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
                     _ => []
                 },
+            IInvocationOperation call when IsResultHelper(call.TargetMethod) => ReturnedValues(call.TargetMethod, null, visited),
             IConditionalOperation conditional => ReadPayloads(conditional.WhenTrue, visited)
                 .Concat(ReadPayloads(conditional.WhenFalse, visited)),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited)),
@@ -96,11 +99,24 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
             return value;
         }
 
-        var type = call.TargetMethod.ContainingType.OriginalDefinition;
-        return HttpSymbols.Same(type, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1"))
-            || HttpSymbols.Same(type, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1"))
-            ? call.Instance
-            : value;
+        return IsAwaitable(call.TargetMethod.ContainingType) ? call.Instance : value;
+    }
+
+    private bool IsAwaitable(INamedTypeSymbol type)
+    {
+        return HttpSymbols.Same(type.OriginalDefinition, task) || HttpSymbols.Same(type.OriginalDefinition, valueTask);
+    }
+
+    private bool IsResultHelper(IMethodSymbol method)
+    {
+        if (method.DeclaringSyntaxReferences.Length == 0
+            || (method.IsVirtual || method.IsOverride || method.IsAbstract) && !method.IsSealed && !method.ContainingType.IsSealed)
+        {
+            return false;
+        }
+
+        var type = method.ReturnType is INamedTypeSymbol named && IsAwaitable(named) ? named.TypeArguments[0] : method.ReturnType;
+        return type is INamedTypeSymbol result && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
     }
 
     private bool IsResultFactory(IMethodSymbol method)
@@ -108,20 +124,34 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
         return HttpSymbols.Same(method.ContainingType, symbols.TypedResults) || HttpSymbols.Same(method.ContainingType, symbols.Results);
     }
 
-    private IEnumerable<Payload> FactoryPayloads(IMethodSymbol method, ITypeSymbol? untypedValue, IReadOnlyList<IMethodSymbol> path)
+    private IEnumerable<Payload> FactoryPayloads(IMethodSymbol method, IInvocationOperation? call, IReadOnlyList<IMethodSymbol> path)
     {
         var isTyped = HttpSymbols.Same(method.ContainingType, symbols.TypedResults);
         var type = isTyped
             ? method.ReturnType.AllInterfaces.FirstOrDefault(contract => HttpSymbols.Same(contract.OriginalDefinition, valueResult))?.TypeArguments[0]
-            : method.TypeArguments.FirstOrDefault() ?? untypedValue;
-        var isOk = method.Name == "Ok";
-        if (type is null && !isOk)
+            : method.TypeArguments.FirstOrDefault() ?? (call is null ? null : HttpOperations.Unwrap(HttpOperations.Argument(call, "value")?.Value)?.Type);
+        var isHttpOk = ReturnsHttpOk(method.Name, call);
+        if (type is null && !isHttpOk)
         {
             return [];
         }
 
         var payload = type is null ? null : Substitute(type, symbols.Compilation, path, path.Count - 1);
-        return [new Payload(payload, isOk, isTyped)];
+        return [new Payload(payload, isHttpOk, isTyped && method.Name == "Ok")];
+    }
+
+    private static bool ReturnsHttpOk(string name, IInvocationOperation? call)
+    {
+        var argument = call is null ? null : HttpOperations.Argument(call, "statusCode");
+        var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue;
+        return name switch
+        {
+            "Ok" or "File" or "PhysicalFile" or "Bytes" or "Stream" or "ServerSentEvents" => true,
+            "StatusCode" => status is { HasValue: true, Value: 200 },
+            "Json" or "Text" or "Content" => argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
+                || status is { HasValue: true, Value: null or 200 },
+            _ => false
+        };
     }
 
     private static ITypeSymbol Substitute(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path, int scope)
@@ -192,10 +222,10 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
         return null;
     }
 
-    internal readonly struct Payload(ITypeSymbol? type, bool isOk, bool isTyped)
+    internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)
     {
         internal ITypeSymbol? Type { get; } = type;
-        internal bool IsOk { get; } = isOk;
-        internal bool IsTyped { get; } = isTyped;
+        internal bool IsHttpOk { get; } = isHttpOk;
+        internal bool IsTypedOk { get; } = isTypedOk;
     }
 }

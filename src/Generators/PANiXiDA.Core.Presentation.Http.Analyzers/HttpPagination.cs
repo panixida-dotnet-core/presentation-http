@@ -24,8 +24,8 @@ internal static class HttpPagination
             .Select(type => new { Type = type, IsOk = HttpOperations.Argument(call, "statusCode")?.Value.ConstantValue is { HasValue: true, Value: 200 } }))
             .ToArray();
         var declared = declaredPages.Where(page => page.IsOk).Select(page => page.Type).ToArray();
-        var ok = payloads.Where(payload => payload.IsOk).ToArray();
-        var pages = ok.Where(payload => payload.IsTyped).Select(payload => payload.Type).OfType<ITypeSymbol>()
+        var ok = payloads.Where(payload => payload.IsHttpOk).ToArray();
+        var pages = ok.Where(payload => payload.IsTypedOk).Select(payload => payload.Type).OfType<ITypeSymbol>()
             .Where(type => IsPage(type, symbols)).ToArray();
 
         if (hasParameters
