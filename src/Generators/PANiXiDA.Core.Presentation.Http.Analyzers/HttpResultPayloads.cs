@@ -84,6 +84,8 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
             IInvocationOperation call when IsResultHelper(call.TargetMethod) => ReturnedValues(call.TargetMethod, null, visited),
             IConditionalOperation conditional => ReadPayloads(conditional.WhenTrue, visited)
                 .Concat(ReadPayloads(conditional.WhenFalse, visited)),
+            ICoalesceOperation coalesce => ReadPayloads(coalesce.Value, visited)
+                .Concat(ReadPayloads(coalesce.WhenNull, visited)),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited)),
             IAwaitOperation awaited => ReadPayloads(AwaitedValue(awaited.Operation), visited),
             ILocalReferenceOperation local => ReadPayloads(HttpOperations.LocalValue(local, cancellationToken), visited),
