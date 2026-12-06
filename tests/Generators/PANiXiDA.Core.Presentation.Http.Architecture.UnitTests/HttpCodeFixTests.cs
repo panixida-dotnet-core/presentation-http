@@ -511,10 +511,15 @@ public sealed class HttpCodeFixTests
         var other = (await HttpWorkspace.ActionsAsync(endpoint, sealing)).ShouldHaveSingleItem();
         string[] ids = ["PANHTTP007", "PANHTTP016"];
         var action = await HttpWorkspace.FixAllAsync(endpoint, ids, single.EquivalenceKey!, scope);
+        var unkeyed = await HttpWorkspace.FixAllAsync(endpoint, ["PANHTTP016"], null, scope);
+        var scoped = await HttpWorkspace.FixAllAsync(endpoint, ["PANHTTP016"], other.EquivalenceKey, scope);
         var solution = await HttpWorkspace.ApplyAsync(action!);
 
+        (await HttpWorkspace.FixAllAsync(endpoint, ids, null, scope)).ShouldBeNull();
         single.EquivalenceKey.ShouldNotBe(other.EquivalenceKey);
         var text = await TextAsync(solution, endpoint);
+        (await TextAsync(await HttpWorkspace.ApplyAsync(unkeyed.ShouldNotBeNull()), endpoint)).ShouldBe(text);
+        (await TextAsync(await HttpWorkspace.ApplyAsync(scoped.ShouldNotBeNull()), endpoint)).ShouldBe(text);
         text.ShouldNotContain("RequireAuthorization");
         text.ShouldContain("existing.AllowAnonymous();");
         var fixedEndpoint = solution.GetDocument(endpoint.Id)!;

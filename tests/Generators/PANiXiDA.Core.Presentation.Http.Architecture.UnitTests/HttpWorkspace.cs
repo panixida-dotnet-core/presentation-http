@@ -117,10 +117,10 @@ internal sealed class HttpWorkspace : IDisposable
         return (await action.GetOperationsAsync(Token)).OfType<ApplyChangesOperation>().ShouldHaveSingleItem().ChangedSolution;
     }
 
-    internal static async Task<CodeAction?> FixAllAsync(Document document, string[] ids, string equivalenceKey, FixAllScope scope)
+    internal static async Task<CodeAction?> FixAllAsync(Document document, string[] ids, string? equivalenceKey, FixAllScope scope)
     {
         var provider = new HttpConventionCodeFixProvider();
-        var context = new FixAllContext(document, provider, scope, equivalenceKey, ids, new SolutionDiagnostics(), Token);
+        var context = new FixAllContext(document, provider, scope, equivalenceKey!, ids, new SolutionDiagnostics(), Token);
         return await provider.GetFixAllProvider().GetFixAsync(context);
     }
 

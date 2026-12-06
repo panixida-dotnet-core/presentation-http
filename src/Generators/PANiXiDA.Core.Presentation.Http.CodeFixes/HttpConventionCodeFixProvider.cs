@@ -70,7 +70,7 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
 
         public override async Task<CodeAction?> GetFixAsync(FixAllContext fixAllContext)
         {
-            var id = fixAllContext.CodeActionEquivalenceKey;
+            var id = HttpSymbols.SingleOrDefaultIfUnique(fixAllContext.DiagnosticIds) ?? fixAllContext.CodeActionEquivalenceKey;
             if (id is null)
             {
                 return null;
