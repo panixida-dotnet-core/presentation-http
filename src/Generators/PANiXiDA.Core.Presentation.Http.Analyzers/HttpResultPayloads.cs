@@ -62,10 +62,7 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
         {
             IConversionOperation { Conversion: { IsReference: true, IsImplicit: true } } conversion =>
                 ReadPayloads(conversion.Operand, visited),
-            IConversionOperation conversion when conversion.Type is INamedTypeSymbol union
-                && union.MetadataName.StartsWith("Results`", StringComparison.Ordinal)
-                && HttpSymbols.Same(union.OriginalDefinition, symbols.Compilation.GetTypeByMetadataName(
-                    "Microsoft.AspNetCore.Http.HttpResults." + union.MetadataName)) =>
+            IConversionOperation conversion when conversion.Type is INamedTypeSymbol union && IsResultUnion(union) =>
                 ReadPayloads(conversion.Operand, visited),
             IInvocationOperation call when call.TargetMethod.Name == "FromResult"
                 && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task"))
@@ -98,13 +95,31 @@ internal sealed class HttpResultPayloads(HttpSymbols symbols, CancellationToken 
 
     private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)
     {
-        if (ResultType(result?.Type) is not { } type || result?.ConstantValue is { HasValue: true, Value: null })
+        if (result?.Type is not { } type || result.ConstantValue is { HasValue: true, Value: null })
         {
             return [];
         }
 
-        var isTypedOk = HttpSymbols.Same(type.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(type, typedOk);
-        return Payloads(ResultValueType(type), isTypedOk, isTypedOk, path);
+        return PayloadsFromType(type, path);
+    }
+
+    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path)
+    {
+        var result = ResultType(type) ?? type;
+        if (result is INamedTypeSymbol union && IsResultUnion(union))
+        {
+            return union.TypeArguments.SelectMany(alternative => PayloadsFromType(alternative, path));
+        }
+
+        var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
+        return Payloads(ResultValueType(result), isTypedOk, isTypedOk, path);
+    }
+
+    private bool IsResultUnion(INamedTypeSymbol type)
+    {
+        return type.MetadataName.StartsWith("Results`", StringComparison.Ordinal)
+            && HttpSymbols.Same(type.OriginalDefinition, symbols.Compilation.GetTypeByMetadataName(
+                "Microsoft.AspNetCore.Http.HttpResults." + type.MetadataName));
     }
 
     private ITypeSymbol? ResultValueType(ITypeSymbol type)

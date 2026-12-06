@@ -39,22 +39,14 @@ internal static partial class HttpEdits
             case HttpDiagnosticIds.GroupTypeName:
             case HttpDiagnosticIds.EndpointSuffix:
             case HttpDiagnosticIds.MapperSuffix:
-                if (target is not { Length: > 0 } || target == type.Name || !SyntaxFacts.IsValidIdentifier(target)
-                    || type.ContainingNamespace.GetMembers(target).Any()
-                    || !HasStaticMetadata(type, model.Compilation, cancellationToken)
-                    || await UsesTypeNameAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
-                {
-                    return null;
-                }
-
-                return await Renamer.RenameSymbolAsync(document.Project.Solution, type, new SymbolRenameOptions(), target, cancellationToken)
+                return await RenameTypeAsync(document.Project.Solution, model.Compilation, type, target, cancellationToken)
                     .ConfigureAwait(false);
 
             case HttpDiagnosticIds.GroupLayout:
             case HttpDiagnosticIds.EndpointLayout:
             case HttpDiagnosticIds.Colocation:
-                if (string.IsNullOrEmpty(target) || !HasStaticMetadata(type, model.Compilation, cancellationToken)
-                    || await UsesTypeNameAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false))
+                if (string.IsNullOrEmpty(target)
+                    || !await PreservesTypeMetadataAsync(document.Project.Solution, model.Compilation, type, cancellationToken).ConfigureAwait(false))
                 {
                     return null;
                 }
@@ -64,6 +56,26 @@ internal static partial class HttpEdits
             default:
                 return null;
         }
+    }
+
+    private static async Task<Solution?> RenameTypeAsync(Solution solution, Compilation compilation, INamedTypeSymbol type,
+        string? target, CancellationToken cancellationToken)
+    {
+        if (target is not { Length: > 0 } || target == type.Name || !SyntaxFacts.IsValidIdentifier(target)
+            || type.ContainingNamespace.GetMembers(target).Any()
+            || !await PreservesTypeMetadataAsync(solution, compilation, type, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return await Renamer.RenameSymbolAsync(solution, type, new SymbolRenameOptions(), target, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> PreservesTypeMetadataAsync(Solution solution, Compilation compilation, INamedTypeSymbol type,
+        CancellationToken cancellationToken)
+    {
+        return HasStaticMetadata(type, compilation, cancellationToken)
+            && !await UsesTypeNameAsync(solution, type, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool HasStaticMetadata(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)

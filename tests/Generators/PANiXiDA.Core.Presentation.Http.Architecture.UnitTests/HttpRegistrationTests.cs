@@ -851,6 +851,30 @@ public sealed class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "Pagination resolves typed result unions returned through properties")]
+    [InlineData("NotFound", "TypedResults.NotFound()", false)]
+    [InlineData("Ok<string>", "TypedResults.Ok(\"other\")", true)]
+    public async Task PaginationThroughTypedUnion(string alternative, string result, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            private static Results<Ok<PaginationResult<ItemResponse>>, {{alternative}}> Cached =>
+                Environment.TickCount > 0 ? TypedResults.Ok(Page()) : {{result}};
+            private static Results<Ok<PaginationResult<ItemResponse>>, {{alternative}}> Handle([AsParameters] PaginationParameters parameters) => Cached;
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PANHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "Authorization and response conventions stay with their route in conditional expressions")]
     [InlineData("Environment.TickCount > 0 ? {0} : {1}")]
     [InlineData("Environment.TickCount switch {{ 0 => {0}, _ => {1} }}")]
