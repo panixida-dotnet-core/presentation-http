@@ -15,8 +15,6 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(HttpConventionCodeFixProvider)), Shared]
 public sealed class HttpConventionCodeFixProvider : CodeFixProvider
 {
-    private const string Title = "Apply HTTP convention";
-
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } =
     [
@@ -47,7 +45,7 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
             var updated = await HttpEdits.ApplyAsync(context.Document, node, diagnostic, context.CancellationToken).ConfigureAwait(false);
             if (updated is not null)
             {
-                context.RegisterCodeFix(CodeAction.Create(ActionTitle(diagnostic.Id), _ => Task.FromResult(updated), Title), diagnostic);
+                context.RegisterCodeFix(CodeAction.Create(ActionTitle(diagnostic.Id), _ => Task.FromResult(updated), diagnostic.Id), diagnostic);
             }
         }
     }
@@ -72,11 +70,18 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
 
         public override async Task<CodeAction?> GetFixAsync(FixAllContext fixAllContext)
         {
+            var id = fixAllContext.CodeActionEquivalenceKey;
+            if (id is null)
+            {
+                return null;
+            }
+
             var cancellationToken = fixAllContext.CancellationToken;
             var diagnostics = await GetDiagnosticsAsync(fixAllContext).ConfigureAwait(false);
             var edits = new List<(DocumentId Document, SyntaxAnnotation Annotation, Diagnostic Diagnostic)>();
             var solution = fixAllContext.Solution;
-            foreach (var group in diagnostics.Where(diagnostic => diagnostic.Location.SourceTree is not null)
+            foreach (var group in diagnostics.Where(diagnostic => diagnostic.Id == id)
+                .Where(diagnostic => diagnostic.Location.SourceTree is not null)
                 .GroupBy(diagnostic => diagnostic.Location.SourceTree))
             {
                 if (fixAllContext.Solution.GetDocument(group.Key!) is not { } document
@@ -86,7 +91,7 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
                 }
 
                 var annotations = new Dictionary<SyntaxNode, SyntaxAnnotation>();
-                foreach (var diagnostic in group.OrderBy(item => item.Location.SourceSpan.Start).ThenBy(item => item.Id, StringComparer.Ordinal))
+                foreach (var diagnostic in group.OrderBy(item => item.Location.SourceSpan.Start))
                 {
                     var node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
                     if (!annotations.TryGetValue(node, out var annotation))
@@ -103,7 +108,7 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
             }
 
             var changed = false;
-            foreach (var edit in edits.OrderBy(edit => EditOrder(edit.Diagnostic.Id)))
+            foreach (var edit in edits)
             {
                 var document = solution.GetDocument(edit.Document)!;
                 var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
@@ -115,18 +120,7 @@ public sealed class HttpConventionCodeFixProvider : CodeFixProvider
                 }
             }
 
-            return changed ? CodeAction.Create(Title, _ => Task.FromResult(solution), Title) : null;
-        }
-
-        private static int EditOrder(string id)
-        {
-            return id switch
-            {
-                HttpDiagnosticIds.GroupLayout or HttpDiagnosticIds.EndpointLayout or HttpDiagnosticIds.Colocation => 0,
-                HttpDiagnosticIds.GroupTypeName or HttpDiagnosticIds.EndpointSuffix or HttpDiagnosticIds.MapperSuffix => 1,
-                HttpDiagnosticIds.CreatedRoute or HttpDiagnosticIds.MediatorMapping => 3,
-                _ => 2
-            };
+            return changed ? CodeAction.Create(ActionTitle(id), _ => Task.FromResult(solution), id) : null;
         }
 
         private static async Task<IEnumerable<Diagnostic>> GetDiagnosticsAsync(FixAllContext context)

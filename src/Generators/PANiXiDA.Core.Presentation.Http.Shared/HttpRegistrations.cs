@@ -43,20 +43,25 @@ internal sealed class HttpRegistrations(HttpSymbols symbols, CancellationToken c
             HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == "MapGroupEndpoints"
             && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group)))
         {
-            var existingGroup = HttpOperations.Argument(call, "group")?.Value;
-            if (existingGroup is null)
-            {
-                yield return [.. authorization.Where(convention => AppliesTo(convention, call))];
-            }
-            else if (Origin(existingGroup) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
-            {
-                yield return [.. authorization.Where(convention =>
-                    AppliesTo(convention, mappedGroup) && RunsWith(convention.Syntax, call.Syntax))];
-            }
-            else
-            {
-                yield return [];
-            }
+            var routeGroups = RouteGroups(call).ToArray();
+            yield return [.. authorization.Where(convention => RunsWith(convention.Syntax, call.Syntax)
+                && routeGroups.Any(groupRegistration => AppliesTo(convention, groupRegistration)))];
+        }
+    }
+
+    private IEnumerable<IInvocationOperation> RouteGroups(IInvocationOperation registration)
+    {
+        var group = HttpOperations.Argument(registration, "group")?.Value;
+        if (group is null)
+        {
+            yield return registration;
+            group = HttpOperations.Argument(registration, "endpoints")?.Value;
+        }
+
+        while (Origin(group) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
+        {
+            yield return mappedGroup;
+            group = HttpOperations.Receiver(mappedGroup);
         }
     }
 

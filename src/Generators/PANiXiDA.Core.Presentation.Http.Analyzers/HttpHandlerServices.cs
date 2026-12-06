@@ -39,12 +39,8 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
             return false;
         }
 
-        if (HttpSymbols.Same(named.OriginalDefinition, enumerable) && named.TypeArguments[0] is INamedTypeSymbol element)
-        {
-            named = element;
-        }
-
-        return named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
+        return HttpSymbols.Same(named.OriginalDefinition, enumerable)
+            || named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Options"
             || HttpSymbols.Same(named.ContainingAssembly, symbols.Compilation.Assembly)
                 && (registered.Value.Contains(named) || registered.Value.Contains(named.OriginalDefinition));
     }

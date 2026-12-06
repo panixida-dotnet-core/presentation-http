@@ -501,21 +501,25 @@ public sealed class HttpCodeFixTests
                 existing.AllowAnonymous();
             }
             private static NoContent Handle() => TypedResults.NoContent();
-            """);
+            """, modifiers: "internal");
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
-        diagnostics.Length.ShouldBe(3);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP016");
+        var authorization = diagnostics.Where(diagnostic => diagnostic.Id == "PANHTTP016").ToArray();
+        authorization.Length.ShouldBe(3);
+        var sealing = diagnostics.Where(diagnostic => diagnostic.Id == "PANHTTP007").ShouldHaveSingleItem();
 
-        var single = (await HttpWorkspace.ActionsAsync(endpoint, diagnostics[0])).ShouldHaveSingleItem();
-        var action = await HttpWorkspace.FixAllAsync(endpoint, "PANHTTP016", single.EquivalenceKey!, scope);
+        var single = (await HttpWorkspace.ActionsAsync(endpoint, authorization[0])).ShouldHaveSingleItem();
+        var other = (await HttpWorkspace.ActionsAsync(endpoint, sealing)).ShouldHaveSingleItem();
+        string[] ids = ["PANHTTP007", "PANHTTP016"];
+        var action = await HttpWorkspace.FixAllAsync(endpoint, ids, single.EquivalenceKey!, scope);
         var solution = await HttpWorkspace.ApplyAsync(action!);
 
+        single.EquivalenceKey.ShouldNotBe(other.EquivalenceKey);
         var text = await TextAsync(solution, endpoint);
         text.ShouldNotContain("RequireAuthorization");
         text.ShouldContain("existing.AllowAnonymous();");
         var fixedEndpoint = solution.GetDocument(endpoint.Id)!;
-        (await HttpWorkspace.AnalyzeAsync(fixedEndpoint.Project)).ShouldBeEmpty();
-        (await HttpWorkspace.FixAllAsync(fixedEndpoint, "PANHTTP016", single.EquivalenceKey!, scope)).ShouldBeNull();
+        (await HttpWorkspace.AnalyzeAsync(fixedEndpoint.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP007");
+        (await HttpWorkspace.FixAllAsync(fixedEndpoint, ids, single.EquivalenceKey!, scope)).ShouldBeNull();
     }
 
     private static async Task<Solution> ApplyAsync(Document document, Diagnostic diagnostic)

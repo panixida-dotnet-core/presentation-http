@@ -51,6 +51,30 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP016");
     }
 
+    [Theory(DisplayName = "Endpoint registration inherits authorization from its parent route groups")]
+    [InlineData("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(parent);")]
+    [InlineData("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(parent.MapGroup(\"/widgets\"), endpoints.ServiceProvider);")]
+    public async Task NestedGroupAuthorization(string registration)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup($$"""
+            var root = endpoints.MapGroup("/api").RequireAuthorization();
+            var parent = root.MapGroup("/version");
+            {{registration}}
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet(builder.Route, TypedResults.NoContent);
+                builder.MapPost(builder.Route, TypedResults.NoContent).RequireAuthorization();
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP016");
+    }
+
     [Fact(DisplayName = "A conditional authorization declaration cannot cover an earlier route")]
     public async Task ConditionalAuthorization()
     {
@@ -190,34 +214,47 @@ public sealed class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("KeyedWidget"));
     }
 
-    [Fact(DisplayName = "The handler can take a collection of registered services or explicitly bind a collection from the body")]
-    public async Task RegisteredServiceCollection()
+    [Theory(DisplayName = "The handler can take a service collection or explicitly bind a collection from the body")]
+    [InlineData("")]
+    [InlineData("services.AddScoped<WidgetService>();")]
+    public async Task ServiceCollectionParameter(string registration)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
-        workspace.Add("Services.cs", """
+        workspace.Add("Services.cs", $$"""
             using Microsoft.Extensions.DependencyInjection;
             namespace Sample.Presentation;
             internal sealed class WidgetService;
+            internal sealed class BodyService;
             internal static class Modules
             {
-                internal static void Add(IServiceCollection services) => services.AddScoped<WidgetService>();
+                internal static void Add(IServiceCollection services)
+                {
+                    services.AddScoped<BodyService>();
+                    {{registration}}
+                }
             }
             """);
         workspace.AddEndpoint("ListEndpoint", """
             public void Map(EndpointMapBuilder builder)
             {
                 builder.MapGet(builder.Route, Handle);
-                builder.MapPost(builder.Route, HandleBody);
             }
             private static NoContent Handle(System.Collections.Generic.IEnumerable<WidgetService> services) => TypedResults.NoContent();
-            private static NoContent HandleBody(
-                [Microsoft.AspNetCore.Mvc.FromBody] System.Collections.Generic.IEnumerable<WidgetService> body) => TypedResults.NoContent();
             """);
+        workspace.AddEndpoint("SaveEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapPost(builder.Route, HandleBody);
+            }
+            private static NoContent HandleBody(
+                [Microsoft.AspNetCore.Mvc.FromBody] System.Collections.Generic.IEnumerable<BodyService> body) => TypedResults.NoContent();
+            """, scenario: "Save", side: "Write");
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("BodyService"));
     }
 
     [Fact(DisplayName = "Explicit body binding takes precedence over an inferred service")]
