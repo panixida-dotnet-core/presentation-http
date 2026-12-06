@@ -46,6 +46,31 @@ Reference the package in each endpoint project with its analyzer assets enabled.
 </ItemGroup>
 ```
 
+## HTTP conventions
+
+Reference the package directly in each project you want to analyze. Enable the HTTP
+architecture analyzer in `.editorconfig`. It reports warnings by default. To enforce the
+conventions during builds, set the category severity to `error`.
+
+```ini
+[*.cs]
+panixida_http.architecture = true
+dotnet_analyzer_diagnostic.category-PPresentationHttp.severity = error
+```
+
+The analyzer checks feature folders and namespaces, endpoint groups, request and response
+contracts, mediator mapping, authorization, and pagination. The default layout is
+`Features/<Feature>/{Read,Write}/<Scenario>`, with the assembly name as the root namespace.
+Configure these values using `panixida_http.features_folder`, `panixida_http.read_folder`,
+`panixida_http.write_folder` and `panixida_http.root_namespace`. The endpoint registration
+generator runs independently of this setting.
+
+Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
+Use `dotnet format analyzers --verify-no-changes` to verify formatter changes and
+`dotnet build` to enforce diagnostics configured as errors. Keep API tests for computed
+routes, names and summaries. Changes to published metadata, authorization policy and
+pagination contracts require a decision by the API author.
+
 ## Quick Start
 
 ```csharp
@@ -561,56 +586,30 @@ The package configures URL segment API versioning:
 
 The default API version is `1.0`, and the version must be present in the route.
 
-## HTTP architecture analyzers
-
-The NuGet package includes optional Roslyn conventions for feature-based Minimal APIs. Enable them in the HTTP presentation projects with `.editorconfig`.
-
-```ini
-[*.cs]
-panixida_http.architecture = true
-dotnet_analyzer_diagnostic.category-PPresentationHttp.severity = warning
-```
-
-By default the layout is `<project>/Features/<Feature>/{Read,Write}/<Scenario>` and the namespace starts with the assembly name. Use `panixida_http.root_namespace`, `panixida_http.features_folder`, `panixida_http.read_folder` and `panixida_http.write_folder` to override the corresponding values. Use `dotnet_diagnostic.<ID>.severity` to configure individual rules. The endpoint source generator and its `PANHTTPSG001`–`PANHTTPSG004` diagnostics are enabled independently.
-
-| Diagnostic | HTTP convention | Tactical Heroes test |
-| --- | --- | --- |
-| `PANHTTP001`–`PANHTTP003` | Feature-root group folder and namespace, `<Feature>Endpoints` type, matching group `Name` | 94 |
-| `PANHTTP004` | Public get-only `Route`, `Name` and `ApiVersion` | 96 |
-| `PANHTTP005` | One generic group and a matching Read or Write scenario | 97 (HTTP) |
-| `PANHTTP006`, `PANHTTP007` | Endpoint suffix and sealed concrete endpoints and groups | 98, 107 |
-| `PANHTTP008`–`PANHTTP011` | Mapperly and request/response suffixes, shared scenario folder and namespace | 99–102 |
-| `PANHTTP012`, `PANHTTP013` | Typed `CreatedAtRoute` destination and direct mediator mapping | 103–104 |
-| `PANHTTP014` | Static route, name and summary formats | 106 |
-| `PANHTTP015`, `PANHTTP016` | Authorization intent and duplicate declarations | 121, 131 |
-| `PANHTTP017` | Pagination input, HTTP 200 metadata and the returned `TypedResults.Ok` payload | 151 |
-
-Diagnostics use the actual ASP.NET Core map, handler and metadata symbols. The analyzer recognizes direct registrations, supported fluent metadata and local aliases, and the two `EndpointMapper.MapGroupEndpoints<TGroup>` overloads. Response checks include identifiable payloads from framework results returned by the mapped handler or a `ResultHttpMapper.ToHttpResult` success callback. A page can be a `PaginationResult<T>` or a response with exactly one public readable page property.
-
-`PANHTTP015` requires a `RequireAuthorization` or `AllowAnonymous` declaration on each registration or its group. ASP.NET Core also uses handler attributes to compose runtime authorization policy.
-
-Use the IDE or run `dotnet format analyzers --diagnostics PANHTTP012 PANHTTP013 PANHTTP016` to apply available fixes. Fixes preserve route names, contract metadata and authorization intent. Source-only renames and namespace fixes update references when the workspace can resolve them. Physical moves, published endpoint metadata and schema changes, new authorization decisions, and pagination contract edits require author review.
-
-Keep application tests for computed group names and computed route, name and summary values (94 and 106), plus routing or authorization composed dynamically at runtime. Service parameters inferred by dependency injection outside the analyzed project may require explicit `[FromServices]` to distinguish them from request DTOs. The package upgrade requires no runtime or database migration.
-
 ## Project Structure
 
 ```text
-src/
-  Generators/
-    PANiXiDA.Core.Presentation.Http.Analyzers/
-    PANiXiDA.Core.Presentation.Http.CodeFixes/
-    PANiXiDA.Core.Presentation.Http.Shared/
-    PANiXiDA.Core.Presentation.Http.SourceGenerators/
-  PANiXiDA.Core.Presentation.Http/
-    Configurations/
-    DependencyInjection/
-    Endpoints/
-    Helpers/
-    Middlewares/
-tests/
-  Generators/PANiXiDA.Core.Presentation.Http.Architecture.UnitTests/
-  PANiXiDA.Core.Presentation.Http.UnitTests/
+.
+├── src/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Analyzers/
+│   │   ├── PANiXiDA.Core.Presentation.Http.CodeFixes/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Shared/
+│   │   └── PANiXiDA.Core.Presentation.Http.SourceGenerators/
+│   └── PANiXiDA.Core.Presentation.Http/
+├── tests/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests/
+│   │   ├── PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests/
+│   │   └── PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests/
+│   └── PANiXiDA.Core.Presentation.Http.UnitTests/
+├── Directory.Build.props
+├── Directory.Packages.props
+├── global.json
+├── version.json
+├── icon.png
+├── LICENSE
+└── README.md
 ```
 
 ## Development
@@ -631,7 +630,9 @@ Run coverage:
 dotnet test --configuration Release -- --coverage --coverage-output coverage.xml --coverage-output-format xml
 ```
 
-The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators. The test matrix applies the existing coverage threshold to the runtime and endpoint registration generator. The SonarQube report combines that coverage with a dedicated Release run of the architecture tests, so its new-code gate also measures the analyzers, code fixes, and shared Roslyn code. Run the architecture project with `-p:IncludeArchitectureCoverage=true` to collect that coverage locally.
+The runtime and generator tests collect coverage with the standard .NET test coverage
+extension. Coverage excludes generated files under `obj/` from ASP.NET Core and validation
+source generators.
 
 ### Continuous integration
 
@@ -644,7 +645,7 @@ Quality Gate succeeds.
 The NuGet package includes:
 
 - compiled library for `net10.0`;
-- the Roslyn generator for `netstandard2.0`, packaged under `analyzers/dotnet/cs`;
+- the Roslyn analyzers, code fixes, and source generator for `netstandard2.0` under `analyzers/dotnet/cs`;
 - XML documentation;
 - README;
 - package icon;

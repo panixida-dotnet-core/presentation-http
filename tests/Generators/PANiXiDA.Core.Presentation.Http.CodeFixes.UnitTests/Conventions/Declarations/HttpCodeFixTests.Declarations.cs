@@ -1,0 +1,125 @@
+using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+
+namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
+
+public sealed partial class HttpCodeFixTests
+{
+    [Theory(DisplayName = "The endpoint declaration fix updates references and is stable on a second pass")]
+    [InlineData("PANHTTP006", "internal sealed", "List", "internal sealed class ListEndpoint")]
+    [InlineData("PANHTTP007", "internal", "ListEndpoint", "internal sealed class ListEndpoint")]
+    public async Task DeclarationFix(string id, string modifiers, string name, string expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint(name, SimpleMap, modifiers: modifiers);
+        var reference = workspace.Add("Uses.cs", $$"""
+            using Sample.Presentation.Features.Widgets.Read.List;
+            internal static class Uses
+            {
+                internal static string Name => new {{name}}().Name;
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe(id);
+        var fixedSolution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        (await TextAsync(fixedSolution, endpoint)).ShouldContain(expected);
+        (await TextAsync(fixedSolution, reference)).ShouldContain("new ListEndpoint().Name");
+        (await TextAsync(fixedSolution, endpoint)).ShouldContain("""public string Name => "List";""");
+        (await HttpWorkspace.AnalyzeAsync(fixedSolution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "A type rename is withheld when the type name contributes to route metadata")]
+    [InlineData("nameof(List)")]
+    [InlineData("\"/\" + typeof(List).Name.ToLowerInvariant()")]
+    [InlineData("\"/\" + GetType().Name.ToLowerInvariant()")]
+    public async Task TypeNamePreservesContract(string route)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("List", SimpleMap, metadata: $"public string Route => {route};");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PANHTTP006");
+
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Only unreferenced private metadata setters can be removed")]
+    public async Task GetOnlyFix()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.AddGroup(metadata: """public string Name { get; private set; } = "Widgets";""");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        var solution = await ApplyAsync(group, diagnostic);
+
+        (await TextAsync(solution, group)).ShouldContain("""public string Name { get; } = "Widgets";""");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(group.Project.Id)!)).ShouldBeEmpty();
+
+        using var writable = new HttpWorkspace();
+        var writableGroup = writable.AddGroup(metadata: """public string Name { get; set; } = "Widgets";""");
+        var violation = (await HttpWorkspace.AnalyzeAsync(writable.Project)).ShouldHaveSingleItem();
+        (await HttpWorkspace.ActionsAsync(writableGroup, violation)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "The get-only fix preserves explicit assignments to group metadata")]
+    public async Task GetOnlyFixPreservesWrites()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.AddGroup(metadata: """
+            public string Name { get; private init; } = "Widgets";
+            public WidgetsEndpoints() => Name = "Widgets";
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP004");
+        (await HttpWorkspace.ActionsAsync(group, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "Renaming a group preserves its metadata and updates its registrations")]
+    public async Task RenameGroupKeepsReferences()
+    {
+        using var workspace = new HttpWorkspace();
+        var group = workspace.Add("Features/Widgets/WidgetGroup.cs", """
+            namespace Sample.Presentation.Features.Widgets;
+            internal sealed class WidgetGroup : IEndpointGroup
+            {
+                public string Route => "/widgets";
+                public string Name => "Widgets";
+                public ApiVersion ApiVersion => new(1, 0);
+                public void Map(IEndpointRouteBuilder endpoints) =>
+                    EndpointMapper.MapGroupEndpoints<WidgetGroup>(endpoints).RequireAuthorization();
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP002");
+        var solution = await ApplyAsync(group, diagnostic);
+
+        (await TextAsync(solution, group)).ShouldContain("MapGroupEndpoints<WidgetsEndpoints>");
+        (await TextAsync(solution, group)).ShouldContain("Name => \"Widgets\";");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(group.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Visibility and inheritance prevent unsafe sealing")]
+    [InlineData("public", false)]
+    [InlineData("internal", true)]
+    public async Task SealRequiresSafeAccessibility(string accessibility, bool addDerivedType)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(accessibility: accessibility);
+        var endpoint = workspace.AddEndpoint("ListEndpoint", SimpleMap, modifiers: accessibility);
+        if (addDerivedType)
+        {
+            workspace.Add("Derived.cs", """
+                using Sample.Presentation.Features.Widgets.Read.List;
+                internal abstract class Derived : ListEndpoint;
+                """);
+        }
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP007");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+}

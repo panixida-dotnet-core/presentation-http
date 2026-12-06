@@ -22,61 +22,11 @@ jobs:
           registry-user: ${{ secrets.REGISTRY_USER }}
           registry-token: ${{ secrets.REGISTRY_TOKEN }}
 
-    sonar-coverage:
-        needs: tests
-        runs-on: ubuntu-latest
-        steps:
-          - uses: actions/checkout@v7
-            with:
-              fetch-depth: 0
-              ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-
-          - uses: actions/setup-dotnet@v6
-            with:
-              global-json-file: ./global.json
-
-          - name: Configure NuGet
-            if: ${{ vars.NUGET_CONFIG != '' }}
-            env:
-              NUGET_CONFIG: ${{ vars.NUGET_CONFIG }}
-              NUGET_PROVIDER: ${{ vars.NUGET_PROVIDER }}
-              REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
-              REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-            run: printf '%s\n' "$NUGET_CONFIG" | envsubst > nuget.config
-
-          - uses: actions/download-artifact@v8
-            with:
-              pattern: test-results-*
-              path: tests-report
-              merge-multiple: true
-
-          - name: Collect architecture coverage
-            run: |
-              dotnet test --project tests/Generators/PANiXiDA.Core.Presentation.Http.Architecture.UnitTests \
-                --configuration Release -p:IncludeArchitectureCoverage=true \
-                --results-directory "${{ runner.temp }}/http-architecture" \
-                --coverage --coverage-output-format cobertura --coverage-output architecture.cobertura.xml
-
-          - name: Combine coverage for SonarQube
-            run: |
-              dotnet tool install --tool-path "${{ runner.temp }}/report-tools" dotnet-reportgenerator-globaltool --version 5.5.11
-              "${{ runner.temp }}/report-tools/reportgenerator" \
-                -reports:"tests-report/*/coverage.cobertura.xml;${{ runner.temp }}/http-architecture/architecture.cobertura.xml" \
-                -targetdir:tests-report/sonar -reporttypes:SonarQube -filefilters:"-*/obj/*"
-
-          - uses: actions/upload-artifact@v7
-            with:
-              name: http-sonarqube-coverage
-              path: tests-report/sonar/SonarQube.xml
-              if-no-files-found: error
-              retention-days: 1
-
     sonar:
-        needs: [tests, sonar-coverage]
+        needs: tests
         uses: PANiXiDA-Infrastructure/ci-cd/.github/workflows/dotnet-sonar.yml@main
         with:
           project-key: ${{ vars.SONAR_PROJECT_KEY }}
-          coverage-artifact: http-sonarqube-coverage
         secrets:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
           registry-user: ${{ secrets.REGISTRY_USER }}

@@ -25,7 +25,9 @@
     <Project Path="src/Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators/PANiXiDA.Core.Presentation.Http.SourceGenerators.csproj" />
   </Folder>
   <Folder Name="/tests/Generators/">
-    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.Architecture.UnitTests/PANiXiDA.Core.Presentation.Http.Architecture.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests/PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests/PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests/PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PANiXiDA.Core.Presentation.Http.UnitTests/PANiXiDA.Core.Presentation.Http.UnitTests.csproj" />

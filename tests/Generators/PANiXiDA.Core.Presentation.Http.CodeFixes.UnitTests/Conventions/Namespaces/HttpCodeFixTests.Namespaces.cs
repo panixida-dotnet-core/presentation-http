@@ -1,0 +1,66 @@
+using PANiXiDA.Core.Presentation.Http.Tests.Workspace;
+
+namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
+
+public sealed partial class HttpCodeFixTests
+{
+    [Theory(DisplayName = "A namespace-only mismatch preserves qualified and imported references")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamespaceFix(bool namespaceStillUsed)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.Add("Features/Widgets/Read/List/ListEndpoint.cs", $$"""
+            using Sample.Presentation.Features.Widgets;
+            namespace Sample.Presentation.Legacy;
+            internal sealed class ListEndpoint : IEndpoint<WidgetsEndpoints>
+            {
+                public string Name => "List";
+                public string Route => "/";
+                public string Summary => "List widgets";
+                {{SimpleMap}}
+            }
+            """);
+        if (namespaceStillUsed)
+        {
+            workspace.Add("LegacyMarker.cs", """
+                namespace Sample.Presentation.Legacy;
+                internal sealed class LegacyMarker;
+                """);
+        }
+
+        var markerReference = namespaceStillUsed ? "internal static LegacyMarker Other => new();" : string.Empty;
+        var consumer = workspace.Add("Uses.cs", $$"""
+            using Sample.Presentation.Legacy;
+            internal static class Uses
+            {
+                internal static string Name => new ListEndpoint().Name;
+                internal static string Route => new Sample.Presentation.Legacy.ListEndpoint().Route;
+                {{markerReference}}
+            }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PANHTTP005");
+
+        var solution = await ApplyAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
+
+        (await TextAsync(solution, endpoint)).ShouldContain("namespace Sample.Presentation.Features.Widgets.Read.List;");
+        var consumerText = await TextAsync(solution, consumer);
+        consumerText.Contains("using Sample.Presentation.Legacy;", StringComparison.Ordinal).ShouldBe(namespaceStillUsed);
+        consumerText.ShouldNotContain("new Sample.Presentation.Legacy.ListEndpoint()");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A misplaced endpoint needs a file move before its namespace can be fixed")]
+    public async Task FolderFixRequiresMatchingPhysicalLocation()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", SimpleMap, side: "Common");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP005");
+        (await HttpWorkspace.ActionsAsync(endpoint, diagnostic)).ShouldBeEmpty();
+    }
+}
