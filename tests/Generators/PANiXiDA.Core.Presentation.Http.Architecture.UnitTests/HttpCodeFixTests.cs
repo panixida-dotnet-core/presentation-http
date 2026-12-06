@@ -164,14 +164,15 @@ public sealed class HttpCodeFixTests
         (await HttpWorkspace.ActionsAsync(endpoint, diagnostic)).ShouldBeEmpty();
     }
 
-    [Theory(DisplayName = "CreatedAtRoute uses a typed name only for a unique registered destination")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TypedRouteFix(bool duplicate)
+    [Theory(DisplayName = "CreatedAtRoute uses a typed name only for a unique destination that can be constructed safely")]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, "static ListEndpoint() => throw new InvalidOperationException();")]
+    public async Task TypedRouteFix(bool duplicate, string initializer)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
-        workspace.AddEndpoint("ListEndpoint", SimpleMap);
+        workspace.AddEndpoint("ListEndpoint", SimpleMap + "\n" + initializer);
         if (duplicate)
         {
             workspace.AddEndpoint("ListEndpoint", SimpleMap, scenario: "Second");
@@ -185,7 +186,7 @@ public sealed class HttpCodeFixTests
         var actions = await HttpWorkspace.ActionsAsync(creator, diagnostic);
 
         diagnostic.Id.ShouldBe("PANHTTP012");
-        if (duplicate)
+        if (duplicate || initializer.Length != 0)
         {
             actions.ShouldBeEmpty();
             return;
@@ -411,6 +412,38 @@ public sealed class HttpCodeFixTests
                 }
             }
             """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP013");
+        (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "The mapper fix does not introduce initialization or synchronization side effects")]
+    [InlineData("static ListMapper() => throw new InvalidOperationException();")]
+    [InlineData("private static readonly string State = Environment.MachineName;")]
+    [InlineData("[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.Synchronized)]")]
+    public async Task MapperFixPreservesTypeInitialization(string declaration)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static async Task<IResult> Handle(string name, IMediator bus, CancellationToken cancellationToken)
+            {
+                await bus.QueryAsync(query: new ListQuery(name), cancellationToken: cancellationToken);
+                return TypedResults.NoContent();
+            }
+            """);
+        workspace.Add("Features/Widgets/Read/List/ListMapper.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ListQuery(string Name) : IQuery<Result>;
+            internal static class ListMapper
+            {
+                {{declaration}}
+                internal static ListQuery ToQuery(string name) => new(name);
+            }
+            """);
+
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
         diagnostic.Id.ShouldBe("PANHTTP013");

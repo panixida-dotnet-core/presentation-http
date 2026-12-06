@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -146,6 +148,7 @@ internal static partial class HttpEdits
         if (type.Arity != 0 || type.IsFileLocal || !type.Name.EndsWith("Endpoint", StringComparison.Ordinal)
             || !symbols.Compilation.IsSymbolAccessibleWithin(type, within)
             || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType)
+            || !type.StaticConstructors.IsEmpty
             || !type.InstanceConstructors.Any(constructor => constructor.IsImplicitlyDeclared && constructor.Parameters.Length == 0
                 && symbols.Compilation.IsSymbolAccessibleWithin(constructor, within))
             || type.GetMembers().Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
@@ -327,6 +330,13 @@ internal static partial class HttpEdits
     private static MapperCall? ArgumentsForEquivalentMapper(IMethodSymbol mapper, IObjectCreationOperation actual,
         Compilation compilation, CancellationToken cancellationToken)
     {
+        var implementation = mapper.PartialImplementationPart ?? mapper;
+        if (!mapper.ContainingType.StaticConstructors.IsEmpty
+            || (implementation.MethodImplementationFlags & MethodImplAttributes.Synchronized) != 0)
+        {
+            return null;
+        }
+
         foreach (var reference in mapper.DeclaringSyntaxReferences.Concat(mapper.PartialImplementationPart?.DeclaringSyntaxReferences ?? []))
         {
             if (reference.GetSyntax(cancellationToken) is not MethodDeclarationSyntax syntax)
