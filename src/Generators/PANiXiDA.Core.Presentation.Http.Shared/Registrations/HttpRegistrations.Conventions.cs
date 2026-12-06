@@ -38,6 +38,15 @@ internal sealed partial class HttpRegistrations
                 || HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions));
     }
 
+    internal bool IsKnownBuilderCall(IInvocationOperation call)
+    {
+        return HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+            || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions)
+            || HttpOperations.IsDeclaredBy(call, symbols.EndpointMapper)
+            || HttpOperations.IsDeclaredBy(call, symbols.MapBuilder)
+            || IsFluentConvention(call);
+    }
+
     private bool IsRegistration(IInvocationOperation call)
     {
         return s_registrationNames.Contains(call.TargetMethod.Name)

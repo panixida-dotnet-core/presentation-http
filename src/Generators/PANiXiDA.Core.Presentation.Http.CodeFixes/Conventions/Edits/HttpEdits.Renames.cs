@@ -39,11 +39,13 @@ internal static partial class HttpEdits
         if (HttpSymbols.Implements(type, symbols.Group))
         {
             return HasStaticStrings(type, symbols.Group, compilation, [HttpMemberNames.Name, HttpMemberNames.Route], cancellationToken)
-                && HasStaticVersion(HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.ApiVersion), compilation, cancellationToken);
+                && HasStaticVersion(HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.ApiVersion), compilation, cancellationToken)
+                && HasStableMappedMetadata(type, symbols.Group, symbols, cancellationToken);
         }
 
         return !HttpSymbols.Implements(type, symbols.Endpoint)
-            || HasStaticStrings(type, symbols.Endpoint, compilation, [HttpMemberNames.Name, HttpMemberNames.Route, HttpMemberNames.Summary], cancellationToken);
+            || HasStaticStrings(type, symbols.Endpoint, compilation, [HttpMemberNames.Name, HttpMemberNames.Route, HttpMemberNames.Summary], cancellationToken)
+                && HasStableMappedMetadata(type, symbols.Endpoint, symbols, cancellationToken);
     }
 
     private static bool HasStaticStrings(INamedTypeSymbol type, INamedTypeSymbol? contract, Compilation compilation,

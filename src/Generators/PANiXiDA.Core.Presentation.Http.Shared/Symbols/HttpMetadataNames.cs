@@ -11,6 +11,7 @@ internal static class HttpMetadataNames
     private const string ApplicationNamespace = "PANiXiDA.Core.Application";
     private const string PaginationNamespace = ApplicationNamespace + NamespaceSeparator + "Querying.Pagination";
     private const string AspNetBuilderNamespace = "Microsoft.AspNetCore.Builder";
+    private const string AspNetRoutingNamespace = "Microsoft.AspNetCore.Routing";
     private const string AspNetHttpNamespace = "Microsoft.AspNetCore.Http";
     internal const string AspNetHttpMetadataNamespace = AspNetHttpNamespace + NamespaceSeparator + "Metadata";
     internal const string AspNetHttpResultsNamespace = AspNetHttpNamespace + NamespaceSeparator + "HttpResults";
@@ -26,9 +27,11 @@ internal static class HttpMetadataNames
     internal const string CorsEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CorsEndpointConventionBuilderExtensions";
     internal const string Endpoint = EndpointNamespace + NamespaceSeparator + "IEndpoint";
     internal const string EndpointFilterExtensions = AspNetHttpNamespace + NamespaceSeparator + "EndpointFilterExtensions";
+    internal const string EndpointConventionBuilder = AspNetBuilderNamespace + NamespaceSeparator + "IEndpointConventionBuilder";
     internal const string EndpointGroup = EndpointNamespace + NamespaceSeparator + "IEndpointGroup";
     internal const string EndpointMapBuilder = EndpointNamespace + NamespaceSeparator + "EndpointMapBuilder";
     internal const string EndpointMapper = EndpointNamespace + NamespaceSeparator + "EndpointMapper";
+    internal const string EndpointRouteBuilder = AspNetRoutingNamespace + NamespaceSeparator + "IEndpointRouteBuilder";
     internal const string EndpointRegistry = EndpointNamespace + NamespaceSeparator + "EndpointRegistry";
     internal const string EndpointRouteBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "EndpointRouteBuilderExtensions";
     internal const string FallbackEndpointRouteBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "FallbackEndpointRouteBuilderExtensions";
