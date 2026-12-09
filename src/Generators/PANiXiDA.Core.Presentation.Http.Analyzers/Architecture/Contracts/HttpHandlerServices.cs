@@ -63,7 +63,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
 
         if (parameter.Type is not INamedTypeSymbol named)
         {
-            return false;
+            return registered.Value.Contains(parameter.Type);
         }
 
         return HttpSymbols.Same(named.OriginalDefinition, enumerable)

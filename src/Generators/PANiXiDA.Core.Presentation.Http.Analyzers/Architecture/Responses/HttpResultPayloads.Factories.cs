@@ -30,14 +30,14 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsResultHelper(IMethodSymbol method)
     {
-        if (method.DeclaringSyntaxReferences.Length == 0
-            || (method.IsVirtual || method.IsOverride || method.IsAbstract) && !method.IsSealed && !method.ContainingType.IsSealed)
-        {
-            return false;
-        }
-
-        return ResultType(method.ReturnType) is INamedTypeSymbol result
+        return CanInspectImplementation(method) && ResultType(method.ReturnType) is INamedTypeSymbol result
             && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
+    }
+
+    private static bool CanInspectImplementation(IMethodSymbol method)
+    {
+        var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
+        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
     }
 
     private bool IsResultFactory(IMethodSymbol method)

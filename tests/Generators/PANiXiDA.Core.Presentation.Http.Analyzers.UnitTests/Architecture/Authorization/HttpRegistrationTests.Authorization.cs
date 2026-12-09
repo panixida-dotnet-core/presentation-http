@@ -4,6 +4,28 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Duplicate authorization highlights the method name, including explicit type arguments")]
+    [InlineData("route.AllowAnonymous()", "AllowAnonymous")]
+    [InlineData("AuthorizationEndpointConventionBuilderExtensions.AllowAnonymous<RouteHandlerBuilder>(route)", "AllowAnonymous<RouteHandlerBuilder>")]
+    public async Task AuthorizationDiagnosticName(string call, string expectedSpan)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                {{call}};
+                {{call}};
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PHTTP016");
+        diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldBe(expectedSpan);
+    }
+
     [Fact(DisplayName = "A runtime policy declares authorization without asserting a duplicate")]
     public async Task RuntimePolicyIsExplicit()
     {

@@ -4,6 +4,33 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Array parameters use exact service registrations unless the handler binds them from the request")]
+    [InlineData("services.AddSingleton(Array.Empty<WidgetService>());", "", false)]
+    [InlineData("services.AddSingleton(Array.Empty<WidgetService>());", "[Microsoft.AspNetCore.Mvc.FromBody] ", true)]
+    [InlineData("services.AddSingleton<WidgetService>();", "", true)]
+    public async Task RegisteredArrayServices(string registration, string binding, bool isRequest)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", $$"""
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class WidgetService;
+            internal static class Modules
+            {
+                internal static void Add(IServiceCollection services) { {{registration}} }
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapPost(builder.Route, Handle);
+            private static NoContent Handle({{binding}}WidgetService[] services) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(isRequest ? ["PHTTP009", "PHTTP011"] : []);
+    }
+
     [Theory(DisplayName = "Each service lifetime excludes services registered for implicit binding")]
     [InlineData("services.AddSingleton<WidgetService>()")]
     [InlineData("services.AddScoped<WidgetService>()")]

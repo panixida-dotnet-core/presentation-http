@@ -36,8 +36,8 @@ public sealed partial class HttpArchitectureAnalyzer
                 var properties = HttpAuthorization.CanRemove(call)
                     ? ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticProperties.Fix, FixAvailable)
                     : null;
-                var invocation = (InvocationExpressionSyntax)call.Syntax;
-                var name = invocation.Expression.ChildNodes().OfType<SimpleNameSyntax>().Last();
+                var expression = ((InvocationExpressionSyntax)call.Syntax).Expression;
+                var name = expression.ChildNodes().Prepend(expression).OfType<SimpleNameSyntax>().Last();
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.DuplicateAuthorization, name.GetLocation(), properties, call.TargetMethod.Name));
             }
         }
