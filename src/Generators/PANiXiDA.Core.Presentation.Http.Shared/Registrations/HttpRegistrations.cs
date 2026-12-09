@@ -18,14 +18,18 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
         }
 
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
-        foreach (var call in calls.Where(IsRegistration))
+        foreach (var call in calls)
         {
+            if (RegistrationBuilder(call) is not { } builder)
+            {
+                continue;
+            }
+
             var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, HandlerArgument)?.Value
-                ?? HttpOperations.Argument(call, RequestDelegateArgument)?.Value, cancellationToken);
+                ?? HttpOperations.Argument(call, RequestDelegateArgument)!.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
             var receiver = HttpOperations.Receiver(call);
             var routeGroups = MappedGroups(receiver).ToArray();
-            var builder = BuilderOrigin(receiver);
             var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
                 && RunsWith(convention.Syntax, call.Syntax) && AppliesToGroup(convention, routeGroups, builder));
             yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);

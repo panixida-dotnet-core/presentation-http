@@ -17,6 +17,9 @@ public sealed class HttpMetadataTests
     [InlineData("""public string Name { get; }""", null, false)]
     [InlineData("""public string Name { get; init; } = "Endpoint";""", null, false)]
     [InlineData("""public int Name => 1;""", null, false)]
+    [InlineData("""public string Name { get { throw new System.NotImplementedException(); } }""", null, false)]
+    [InlineData("""public string Name { set { } }""", null, false)]
+    [InlineData("""public string Name { get; } = "Endpoint"; public Sample() => Name = "Other";""", null, false)]
     [InlineData("""public string Name { get { var value = "Endpoint"; return value; } }""", null, false)]
     public async Task ConstantMetadata(string declaration, string? expected, bool known)
     {
@@ -25,17 +28,13 @@ public sealed class HttpMetadataTests
         var compilation = (await workspace.Project.GetCompilationAsync(HttpWorkspace.Token))!;
         var property = compilation.GetTypeByMetadataName("Sample")!.GetMembers("Name").OfType<IPropertySymbol>().ShouldHaveSingleItem();
 
-        var resolved = HttpMetadata.TryGetString(compilation, property, HttpWorkspace.Token, out var value, out var location);
+        var metadata = HttpMetadata.ConstantString(compilation, property, HttpWorkspace.Token);
 
-        resolved.ShouldBe(known);
-        value.ShouldBe(expected);
+        metadata.HasValue.ShouldBe(known);
+        metadata?.Value.ShouldBe(expected);
         if (known)
         {
-            location.ShouldNotBeNull().SourceTree.ShouldBe(await document.GetSyntaxTreeAsync(HttpWorkspace.Token));
-        }
-        else
-        {
-            location.ShouldBeNull();
+            metadata!.Value.Location.SourceTree.ShouldBe(await document.GetSyntaxTreeAsync(HttpWorkspace.Token));
         }
     }
 

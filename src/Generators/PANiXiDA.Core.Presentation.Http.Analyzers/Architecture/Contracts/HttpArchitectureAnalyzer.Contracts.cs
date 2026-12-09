@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared;
 
@@ -11,25 +10,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
-    private const string RequestTypeArgument = "requestType";
-
-    private static IEnumerable<ITypeSymbol> MetadataTypes(IInvocationOperation call)
-    {
-        foreach (var type in call.TargetMethod.TypeArguments)
-        {
-            yield return type;
-        }
-
-        foreach (var argument in call.Arguments)
-        {
-            if (argument.Parameter?.Name is RequestTypeArgument or HttpMemberNames.ResponseTypeParameter
-                && HttpOperations.Unwrap(argument.Value) is ITypeOfOperation typeOf)
-            {
-                yield return typeOf.TypeOperand;
-            }
-        }
-    }
-
     private static void AddContracts(IEnumerable<ITypeSymbol> types, HashSet<INamedTypeSymbol> contracts, INamedTypeSymbol endpoint)
     {
         foreach (var type in types)

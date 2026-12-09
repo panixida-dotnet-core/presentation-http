@@ -4,6 +4,25 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Fact(DisplayName = "A mapper delegate used by an endpoint must be placed in the endpoint scenario")]
+    public async Task MapperDelegateColocation()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Features/Widgets/Read/List/ExternalMapper.cs", """
+            namespace Sample.Presentation.Other;
+            internal delegate int ExternalMapper();
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static IResult Handle(Sample.Presentation.Other.ExternalMapper mapper) => TypedResults.Ok(mapper());
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP011");
+        diagnostic.GetMessage().ShouldContain("ExternalMapper");
+    }
     [Theory(DisplayName = "Referenced generic services use DI unless explicitly bound to the request")]
     [InlineData("System.Collections.Generic.IComparer", true, "", false)]
     [InlineData("System.Collections.Generic.IComparer", true, "[Microsoft.AspNetCore.Mvc.FromBody]", true)]
@@ -106,4 +125,17 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP010", "PANHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("Payload"));
     }
+    [Fact(DisplayName = "Open handler type parameters and framework-bound arrays are not request DTOs")]
+    public async Task GenericHandlerParameters()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle<int>);
+            private static NoContent Handle<T>(T[] request) => TypedResults.NoContent();
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
 }

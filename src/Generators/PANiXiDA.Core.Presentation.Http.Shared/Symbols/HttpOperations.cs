@@ -12,7 +12,9 @@ internal static class HttpOperations
         {
             var declaration = reference.GetSyntax(cancellationToken);
             var model = compilation.GetSemanticModel(declaration.SyntaxTree);
-            foreach (var syntax in declaration.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax))
+                .OfType<InvocationExpressionSyntax>();
+            foreach (var syntax in invocations)
             {
                 if (model.GetOperation(syntax, cancellationToken) is IInvocationOperation invocation)
                 {
@@ -33,9 +35,6 @@ internal static class HttpOperations
                     break;
                 case IDelegateCreationOperation creation:
                     operation = creation.Target;
-                    break;
-                case IParenthesizedOperation parentheses:
-                    operation = parentheses.Operand;
                     break;
                 default:
                     return operation;
@@ -67,7 +66,7 @@ internal static class HttpOperations
     internal static IArgumentOperation? ReceiverArgument(IInvocationOperation invocation)
     {
         return invocation.TargetMethod.IsExtensionMethod && invocation.TargetMethod.ReducedFrom is null
-            ? invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)
+            ? invocation.Arguments.FirstOrDefault(argument => argument.Parameter!.Ordinal == 0)
             : null;
     }
 
@@ -92,22 +91,9 @@ internal static class HttpOperations
             return null;
         }
 
-        foreach (var identifier in block.DescendantNodes().OfType<IdentifierNameSyntax>().Where(node => node.Identifier.ValueText == local.Local.Name))
+        if (!AreReferencesReadOnly(local.Local, block, model, cancellationToken))
         {
-            if (model.GetOperation(identifier, cancellationToken) is not ILocalReferenceOperation reference
-                || !HttpSymbols.Same(reference.Local, local.Local))
-            {
-                continue;
-            }
-
-            if (reference.Parent is IAssignmentOperation assignment && assignment.Target == reference
-                || reference.Parent is IIncrementOrDecrementOperation
-                || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
-                || identifier.Ancestors().TakeWhile(node => node != block).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
-                { Left: TupleExpressionSyntax }))
-            {
-                return null;
-            }
+            return null;
         }
 
         while (value is CheckedExpressionSyntax overflow)
@@ -116,6 +102,41 @@ internal static class HttpOperations
         }
 
         return model.GetOperation(value, cancellationToken);
+    }
+
+    internal static bool IsUnmodified(IParameterReferenceOperation reference, CancellationToken cancellationToken)
+    {
+        return reference.SemanticModel is { } model
+            && AreReferencesReadOnly(reference.Parameter, model.SyntaxTree.GetRoot(cancellationToken), model, cancellationToken);
+    }
+
+    private static bool AreReferencesReadOnly(ISymbol symbol, SyntaxNode scope, SemanticModel model, CancellationToken cancellationToken)
+    {
+        foreach (var identifier in scope.DescendantNodes().OfType<IdentifierNameSyntax>().Where(node => node.Identifier.ValueText == symbol.Name))
+        {
+            var reference = model.GetOperation(identifier, cancellationToken);
+            var referenced = reference switch
+            {
+                ILocalReferenceOperation local => (ISymbol)local.Local,
+                IParameterReferenceOperation parameter => parameter.Parameter,
+                _ => null
+            };
+            if (!HttpSymbols.Same(referenced, symbol))
+            {
+                continue;
+            }
+
+            if (reference!.Parent is IAssignmentOperation assignment && assignment.Target == reference
+                || reference.Parent is IIncrementOrDecrementOperation
+                || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
+                || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
+                { Left: TupleExpressionSyntax }))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static bool SameSyntax(IOperation? left, IOperation right)

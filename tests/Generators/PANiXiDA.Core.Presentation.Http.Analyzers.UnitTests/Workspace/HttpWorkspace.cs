@@ -106,10 +106,11 @@ internal sealed class HttpWorkspace : IDisposable
             """);
     }
 
-    internal static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(Project project)
+    internal static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(Project project, params string[] expectedErrors)
     {
         var compilation = (await project.GetCompilationAsync(Token))!;
-        compilation.GetDiagnostics(Token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        compilation.GetDiagnostics(Token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .Select(diagnostic => diagnostic.Id).Order(StringComparer.Ordinal).ShouldBe(expectedErrors.Order(StringComparer.Ordinal));
         return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer()], project.AnalyzerOptions).GetAnalyzerDiagnosticsAsync(Token);
     }
 

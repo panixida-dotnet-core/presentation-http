@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text;
+
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared;
@@ -17,10 +21,7 @@ internal static class HttpAuthorization
             return call.TargetMethod.Name;
         }
 
-        var parts = arguments.Select(argument => Value(argument.Value)).ToArray();
-        return parts.Any(part => part is null)
-            ? null
-            : call.TargetMethod.Name + PartSeparator + string.Concat(parts.Select(Encode));
+        return EncodeParts(call.TargetMethod.Name + PartSeparator, arguments.Select(argument => Value(argument.Value)));
     }
 
     internal static bool CanRemove(IInvocationOperation call)
@@ -28,21 +29,16 @@ internal static class HttpAuthorization
         return Declaration(call) is HttpMemberNames.RequireAuthorization or HttpMemberNames.AllowAnonymous;
     }
 
-    private static string? Value(Microsoft.CodeAnalysis.IOperation operation)
+    private static string? Value(IOperation operation)
     {
-        var value = HttpOperations.Unwrap(operation);
-        if (value is null)
-        {
-            return null;
-        }
-
+        var value = HttpOperations.Unwrap(operation)!;
         if (value.ConstantValue.HasValue && value.ConstantValue.Value is string text)
         {
             return Encode(text);
         }
 
         if (value is IObjectCreationOperation creation
-            && creation.Type?.ToDisplayString() == HttpMetadataNames.AuthorizeAttribute)
+            && creation.Type!.ToDisplayString() == HttpMetadataNames.AuthorizeAttribute)
         {
             var arguments = creation.Arguments.Select(argument => Value(argument.Value));
             var properties = creation.Initializer?.Initializers.OfType<ISimpleAssignmentOperation>()
@@ -50,8 +46,7 @@ internal static class HttpAuthorization
                 .OrderBy(assignment => ((IPropertyReferenceOperation)assignment.Target).Property.Name, StringComparer.Ordinal)
                 .Select(assignment => Value(assignment.Value) is { } propertyValue
                     ? ((IPropertyReferenceOperation)assignment.Target).Property.Name + propertyValue : null) ?? [];
-            var parts = arguments.Concat(properties).ToArray();
-            return parts.Any(part => part is null) ? null : AttributePrefix + string.Concat(parts.Select(Encode));
+            return EncodeParts(AttributePrefix, arguments.Concat(properties));
         }
 
         var items = value switch
@@ -65,12 +60,27 @@ internal static class HttpAuthorization
             return null;
         }
 
-        var elements = items.Select(Value).ToArray();
-        return elements.Any(element => element is null) ? null : ArrayPrefix + string.Concat(elements.Select(Encode));
+        return EncodeParts(ArrayPrefix, items.Select(Value));
     }
 
-    private static string Encode(string? value)
+    private static string? EncodeParts(string prefix, IEnumerable<string?> parts)
     {
-        return (value?.Length ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture) + PartSeparator + value;
+        var encoded = new StringBuilder(prefix);
+        foreach (var part in parts)
+        {
+            if (part is null)
+            {
+                return null;
+            }
+
+            encoded.Append(Encode(part));
+        }
+
+        return encoded.ToString();
+    }
+
+    private static string Encode(string value)
+    {
+        return value.Length.ToString(CultureInfo.InvariantCulture) + PartSeparator + value;
     }
 }

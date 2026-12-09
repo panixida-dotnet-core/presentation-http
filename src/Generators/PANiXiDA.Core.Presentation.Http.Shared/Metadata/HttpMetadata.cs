@@ -6,26 +6,19 @@ namespace PANiXiDA.Core.Presentation.Http.Shared;
 
 internal static class HttpMetadata
 {
-    internal static bool TryGetString(Compilation compilation, IPropertySymbol? property, CancellationToken cancellationToken,
-        out string? value, out Location? location)
+    internal static (string? Value, Location Location)? ConstantString(Compilation compilation, IPropertySymbol? property,
+        CancellationToken cancellationToken)
     {
-        value = null;
-        location = null;
         var expression = SourceExpression(property, cancellationToken);
         if (expression is null)
         {
-            return false;
+            return null;
         }
 
         var constant = compilation.GetSemanticModel(expression.SyntaxTree).GetConstantValue(expression, cancellationToken);
-        if (!constant.HasValue || constant.Value is not (null or string))
-        {
-            return false;
-        }
-
-        value = (string?)constant.Value;
-        location = expression.GetLocation();
-        return true;
+        return constant is { HasValue: true, Value: null or string }
+            ? ((string?)constant.Value, expression.GetLocation())
+            : null;
     }
 
     internal static ExpressionSyntax? SourceExpression(IPropertySymbol? property, CancellationToken cancellationToken)
@@ -35,16 +28,20 @@ internal static class HttpMetadata
             return null;
         }
 
-        var getter = syntax.AccessorList?.Accessors.FirstOrDefault(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration));
-        var expression = syntax.ExpressionBody?.Expression ?? getter?.ExpressionBody?.Expression
-            ?? (getter?.Body is { Statements.Count: 1 } block && block.Statements[0] is ReturnStatementSyntax statement ? statement.Expression : null);
-
-        if (expression is null && property.SetMethod is null && getter is { Body: null, ExpressionBody: null }
-            && property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared))
+        if (syntax.ExpressionBody is { } expression)
         {
-            expression = syntax.Initializer?.Value;
+            return expression.Expression;
         }
 
-        return expression;
+        var getter = syntax.AccessorList!.Accessors.FirstOrDefault(accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration));
+        return getter switch
+        {
+            { ExpressionBody: { } body } => body.Expression,
+            { Body: { Statements.Count: 1 } block } when block.Statements[0] is ReturnStatementSyntax statement => statement.Expression,
+            { Body: null } when property.SetMethod is null
+                && property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared) =>
+                syntax.Initializer?.Value,
+            _ => null
+        };
     }
 }

@@ -25,28 +25,26 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var (solution, tracked) = await TrackNamespaceReferencesAsync(document.Project.Solution, type, cancellationToken).ConfigureAwait(false);
         var project = document.Project;
+        var metadataName = target + HttpMetadataNames.NamespaceSeparator + type.MetadataName;
+        var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+        if (compilation!.Assembly.GetTypeByMetadataName(metadataName) is not null)
+        {
+            return null;
+        }
+
+        var (solution, tracked) = await TrackNamespaceReferencesAsync(project.Solution, type, cancellationToken).ConfigureAwait(false);
         var folders = document.Folders;
         var temporary = solution.WithProjectDefaultNamespace(project.Id, target)
             .WithDocumentFolders(document.Id, [TemporaryFolder]).GetDocument(document.Id)!;
         var actions = await Renamer.RenameDocumentAsync(temporary, default, newDocumentName: null, newDocumentFolders: [],
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (actions.ApplicableActions.IsEmpty)
-        {
-            return null;
-        }
 
         var moved = await actions.UpdateSolutionAsync(temporary.Project.Solution, cancellationToken).ConfigureAwait(false);
         moved = moved.WithProjectDefaultNamespace(project.Id, project.DefaultNamespace).WithDocumentFolders(document.Id, folders);
-        var movedDocument = moved.GetDocument(document.Id)!;
-        var movedRoot = await movedDocument.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        var movedModel = await movedDocument.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (movedRoot?.DescendantNodes().OfType<TypeDeclarationSyntax>().FirstOrDefault() is not { } movedDeclaration
-            || movedModel?.GetDeclaredSymbol(movedDeclaration, cancellationToken) is not INamedTypeSymbol movedType
-            || movedType.ContainingNamespace.ToDisplayString() != target
-            || movedType.DeclaringSyntaxReferences.Length != type.DeclaringSyntaxReferences.Length
-            || movedType.ContainingNamespace.GetTypeMembers(type.Name, type.Arity).Length != 1)
+        var movedCompilation = await moved.GetProject(project.Id)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+        var movedType = movedCompilation!.Assembly.GetTypeByMetadataName(metadataName);
+        if (movedType is null || movedType.DeclaringSyntaxReferences.Length != type.DeclaringSyntaxReferences.Length)
         {
             return null;
         }
@@ -64,13 +62,7 @@ internal static partial class HttpEdits
         var tracked = new Dictionary<DocumentId, SyntaxAnnotation>();
         foreach (var group in references)
         {
-            var referenceDocument = solution.GetDocument(group.Key);
-            var root = referenceDocument is null ? null : await referenceDocument.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-            if (root is null)
-            {
-                continue;
-            }
-
+            var root = (await group.First().Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
             var names = group.Select(reference => root.FindToken(reference.Location.SourceSpan.Start, findInsideTrivia: true).Parent)
                 .OfType<SimpleNameSyntax>().Distinct().ToArray();
             var annotation = new SyntaxAnnotation();
@@ -81,7 +73,7 @@ internal static partial class HttpEdits
         return (solution, tracked);
     }
 
-    private static async Task<Solution> RepairNamespaceReferencesAsync(Solution moved, Dictionary<DocumentId, SyntaxAnnotation> tracked,
+    internal static async Task<Solution> RepairNamespaceReferencesAsync(Solution moved, Dictionary<DocumentId, SyntaxAnnotation> tracked,
         INamedTypeSymbol movedType, string target, CancellationToken cancellationToken)
     {
         foreach (var entry in tracked)
@@ -98,8 +90,8 @@ internal static partial class HttpEdits
                 {
                     QualifiedNameSyntax qualified => qualified.WithLeft(SyntaxFactory.ParseName(HttpMetadataNames.GlobalNamespacePrefix + target)),
                     MemberAccessExpressionSyntax access => (SyntaxNode)access.WithExpression(SyntaxFactory.ParseExpression(HttpMetadataNames.GlobalNamespacePrefix + target)),
-                    SimpleNameSyntax simple => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName(HttpMetadataNames.GlobalNamespacePrefix + target), simple.WithoutTrivia()),
-                    _ => updated
+                    _ => SyntaxFactory.QualifiedName(SyntaxFactory.ParseName(HttpMetadataNames.GlobalNamespacePrefix + target),
+                        ((SimpleNameSyntax)updated).WithoutTrivia())
                 };
                 return replacement.WithTriviaFrom(updated).WithAdditionalAnnotations(Formatter.Annotation, Simplifier.Annotation);
             }));
@@ -108,7 +100,7 @@ internal static partial class HttpEdits
         return moved;
     }
 
-    private static async Task<Solution> RemoveObsoleteUsingsAsync(Solution moved, IEnumerable<DocumentId> documents,
+    internal static async Task<Solution?> RemoveObsoleteUsingsAsync(Solution moved, IEnumerable<DocumentId> documents,
         string previousNamespace, CancellationToken cancellationToken)
     {
         foreach (var id in documents)
@@ -117,9 +109,17 @@ internal static partial class HttpEdits
             var root = (await candidate.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
             var model = (await candidate.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
             var missing = root.DescendantNodes().OfType<UsingDirectiveSyntax>().Where(directive =>
-                directive.Alias is null && directive.StaticKeyword == default && directive.Name is { } name
-                && (name.ToString() == previousNamespace || name.ToString() == HttpMetadataNames.GlobalNamespacePrefix + previousNamespace)
-                && model.GetSymbolInfo(name, cancellationToken).Symbol is not INamespaceSymbol && !HasSignificantTrivia(directive));
+            {
+                var name = directive.NamespaceOrType.ToString();
+                return directive.Alias is null && directive.StaticKeyword == default
+                    && (name == previousNamespace || name == HttpMetadataNames.GlobalNamespacePrefix + previousNamespace)
+                    && model.GetSymbolInfo(directive.NamespaceOrType, cancellationToken).Symbol is not INamespaceSymbol;
+            }).ToArray();
+            if (missing.Any(HasSignificantTrivia))
+            {
+                return null;
+            }
+
             moved = moved.WithDocumentSyntaxRoot(id, root.RemoveNodes(missing, SyntaxRemoveOptions.KeepExteriorTrivia)!);
         }
 

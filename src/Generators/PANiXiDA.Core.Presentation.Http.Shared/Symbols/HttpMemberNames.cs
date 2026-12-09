@@ -12,6 +12,8 @@ internal static class HttpMemberNames
     internal const string RequireAuthorization = "RequireAuthorization";
     internal const string Accepts = "Accepts";
     internal const string Produces = "Produces";
+    internal const string WithName = "WithName";
+    internal const string WithSummary = "WithSummary";
     internal const string CreatedAtRoute = "CreatedAtRoute";
     internal const string SendAsync = "SendAsync";
     internal const string QueryAsync = "QueryAsync";

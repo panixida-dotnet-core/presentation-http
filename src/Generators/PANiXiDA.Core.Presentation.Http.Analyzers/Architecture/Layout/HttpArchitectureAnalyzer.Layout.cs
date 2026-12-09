@@ -28,10 +28,10 @@ public sealed partial class HttpArchitectureAnalyzer
             }
 
             var name = HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.Name);
-            if (HttpMetadata.TryGetString(context.Compilation, name, context.CancellationToken, out var value, out var source)
-                && value != feature)
+            if (HttpMetadata.ConstantString(context.Compilation, name, context.CancellationToken) is { } property
+                && property.Value != feature)
             {
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupName, source, type.Name, feature));
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupName, property.Location, type.Name, feature));
             }
         }
 
@@ -44,7 +44,7 @@ public sealed partial class HttpArchitectureAnalyzer
             }
         }
 
-        AnalyzeMetadata(context, type, symbols.Group, location, includeSummary: false);
+        AnalyzeMetadata(context, type, symbols.Group, includeSummary: false);
     }
 
     private static void AnalyzeEndpoint(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions,
@@ -65,14 +65,14 @@ public sealed partial class HttpArchitectureAnalyzer
             ReportTarget(context, HttpRules.EndpointLayout, location, target, type.Name, conventions.Read, conventions.Write);
         }
 
-        AnalyzeMetadata(context, type, symbols.Endpoint, location, includeSummary: true);
+        AnalyzeMetadata(context, type, symbols.Endpoint, includeSummary: true);
         AnalyzeRegistrations(context, symbols, services, type, group);
     }
 
     private static bool IsGroupPath(string pathNamespace, HttpConventions conventions)
     {
         var prefix = conventions.RootNamespace + HttpMetadataNames.NamespaceSeparator + conventions.Features + HttpMetadataNames.NamespaceSeparator;
-        return pathNamespace.StartsWith(prefix, StringComparison.Ordinal) && pathNamespace.IndexOf(HttpMetadataNames.NamespaceSeparatorChar, prefix.Length) < 0;
+        return pathNamespace.IndexOf(HttpMetadataNames.NamespaceSeparatorChar, prefix.Length) < 0;
     }
 
     private static bool IsSlicePath(string pathNamespace, INamespaceSymbol groupNamespace, HttpConventions conventions)

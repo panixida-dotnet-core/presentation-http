@@ -21,7 +21,7 @@ internal sealed partial class HttpResultPayloads
 
     private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path)
     {
-        var result = ResultType(type) ?? type;
+        var result = ResultType(type);
         if (result is INamedTypeSymbol union && IsResultUnion(union))
         {
             return union.TypeArguments.SelectMany(alternative => PayloadsFromType(alternative, path));
@@ -59,7 +59,7 @@ internal sealed partial class HttpResultPayloads
         return HttpSymbols.Same(type.OriginalDefinition, task) || HttpSymbols.Same(type.OriginalDefinition, valueTask);
     }
 
-    private ITypeSymbol? ResultType(ITypeSymbol? type)
+    private ITypeSymbol ResultType(ITypeSymbol type)
     {
         return type is INamedTypeSymbol named && IsAwaitable(named) ? named.TypeArguments[0] : type;
     }

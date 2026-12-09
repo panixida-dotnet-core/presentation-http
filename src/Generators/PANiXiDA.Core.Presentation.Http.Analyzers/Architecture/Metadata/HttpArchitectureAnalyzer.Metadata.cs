@@ -24,7 +24,7 @@ public sealed partial class HttpArchitectureAnalyzer
     private static readonly Regex s_summary = new(SummaryPattern, RegexOptions.CultureInvariant, s_matchTimeout);
 
     private static void AnalyzeMetadata(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
-        Location fallback, bool includeSummary)
+        bool includeSummary)
     {
         Check(HttpMemberNames.Route, RouteFormat, value =>
             !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
@@ -38,10 +38,10 @@ public sealed partial class HttpArchitectureAnalyzer
         void Check(string name, string format, Func<string, bool> valid)
         {
             var property = HttpSymbols.ContractProperty(type, contract, name);
-            if (HttpMetadata.TryGetString(context.Compilation, property, context.CancellationToken, out var value, out var location)
-                && !valid(value ?? string.Empty))
+            if (HttpMetadata.ConstantString(context.Compilation, property, context.CancellationToken) is { } metadata
+                && !valid(metadata.Value ?? string.Empty))
             {
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, location ?? fallback, type.Name, name, format));
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, metadata.Location, type.Name, name, format));
             }
         }
     }

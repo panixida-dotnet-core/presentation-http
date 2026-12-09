@@ -17,13 +17,13 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        return declaration == mapping || StatementsRunWith(declaration, mapping);
+        return declaration == mapping || StatementsRunWith(declaration!, mapping!);
     }
 
-    private bool StatementsRunWith(StatementSyntax? declaration, StatementSyntax? mapping)
+    private bool StatementsRunWith(StatementSyntax declaration, StatementSyntax mapping)
     {
-        if (declaration?.Parent is not BlockSyntax block
-            || mapping?.AncestorsAndSelf().OfType<StatementSyntax>().FirstOrDefault(statement => statement.Parent == block) is not { } containingMapping)
+        if (declaration.Parent is not BlockSyntax block
+            || mapping.AncestorsAndSelf().OfType<StatementSyntax>().FirstOrDefault(statement => statement.Parent == block) is not { } containingMapping)
         {
             return false;
         }
@@ -39,9 +39,18 @@ internal sealed partial class HttpRegistrations
         var first = Math.Min(declarationIndex, mappingIndex);
         var last = Math.Max(declarationIndex, mappingIndex);
         var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
-        var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last]);
-        return flow is { Succeeded: true, EntryPoints.IsEmpty: true }
-            && (nested || flow is { EndPointIsReachable: true, ExitPoints.IsEmpty: true });
+        var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last])!;
+        return IsContinuousRegion(flow, nested);
+    }
+
+    internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested)
+    {
+        if (!flow.Succeeded || !flow.EntryPoints.IsEmpty)
+        {
+            return false;
+        }
+
+        return nested || flow.EndPointIsReachable && flow.ExitPoints.IsEmpty;
     }
 
     private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, StatementSyntax? statement)

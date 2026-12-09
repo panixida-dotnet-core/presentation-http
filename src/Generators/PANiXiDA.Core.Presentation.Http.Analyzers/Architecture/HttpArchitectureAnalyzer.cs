@@ -32,8 +32,8 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.Locations.FirstOrDefault(location =>
-            location.SourceTree is { } tree && HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, tree, context.Compilation).Enabled) is not { } location)
+        if (type.Locations.FirstOrDefault(location => HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider,
+            location.SourceTree!, context.Compilation).Enabled) is not { } location)
         {
             return;
         }

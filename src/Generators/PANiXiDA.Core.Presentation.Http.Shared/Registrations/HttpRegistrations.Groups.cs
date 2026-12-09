@@ -35,7 +35,7 @@ internal sealed partial class HttpRegistrations
         if (group is null)
         {
             yield return registration;
-            group = HttpOperations.Argument(registration, EndpointsArgument)?.Value;
+            group = HttpOperations.Argument(registration, EndpointsArgument)!.Value;
         }
 
         foreach (var mappedGroup in MappedGroups(group))
@@ -53,7 +53,7 @@ internal sealed partial class HttpRegistrations
         }
     }
 
-    private bool AppliesToGroup(IInvocationOperation convention, IInvocationOperation[] groups, IOperation? builder)
+    private bool AppliesToGroup(IInvocationOperation convention, IInvocationOperation[] groups, IOperation builder)
     {
         var origin = Origin(HttpOperations.Receiver(convention));
         return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
@@ -61,14 +61,13 @@ internal sealed partial class HttpRegistrations
             : groups.Any(group => HttpOperations.SameSyntax(origin, group) && RunsWith(convention.Syntax, group.Syntax));
     }
 
-    private static bool SameBuilder(IOperation? left, IOperation? right)
+    private bool SameBuilder(IOperation? left, IOperation right)
     {
-        return (left, right) switch
+        if (left is IParameterReferenceOperation first && right is IParameterReferenceOperation second)
         {
-            (IParameterReferenceOperation first, IParameterReferenceOperation second) => HttpSymbols.Same(first.Parameter, second.Parameter),
-            (ILocalReferenceOperation first, ILocalReferenceOperation second) => HttpSymbols.Same(first.Local, second.Local),
-            (_, { } operation) => HttpOperations.SameSyntax(left, operation),
-            _ => false
-        };
+            return HttpSymbols.Same(first.Parameter, second.Parameter) && HttpOperations.IsUnmodified(first, cancellationToken);
+        }
+
+        return HttpOperations.SameSyntax(left, right);
     }
 }

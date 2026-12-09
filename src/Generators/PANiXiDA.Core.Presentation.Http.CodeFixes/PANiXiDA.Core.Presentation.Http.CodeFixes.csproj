@@ -9,4 +9,7 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
         <ProjectReference Include="../PANiXiDA.Core.Presentation.Http.Shared/PANiXiDA.Core.Presentation.Http.Shared.csproj" />
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests" />
+    </ItemGroup>
 </Project>

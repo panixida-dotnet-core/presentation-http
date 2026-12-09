@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
@@ -12,6 +13,8 @@ public sealed class HttpOperationsTests
     [InlineData("int value = 4; Use(value);", 4)]
     [InlineData("int value = checked(4); Use(value);", 4)]
     [InlineData("int value = 4; int other = value; Use(value);", 4)]
+    [InlineData("int value = 4; int other; other = value; Use(value);", 4)]
+    [InlineData("int value = 4; _ = Sample.value; Use(value);", 4)]
     [InlineData("int value; value = 4; Use(value);", null)]
     [InlineData("int value = 4; value = 9; Use(value);", null)]
     [InlineData("int value = 4; value++; Use(value);", null)]
@@ -28,6 +31,7 @@ public sealed class HttpOperationsTests
             static class Sample
             {
                 static void Inspect() { {{statements}} }
+                static int value => 0;
                 static void Change(ref int value) => value++;
                 static void Reset(out int value) => value = 0;
                 static void Use(int value) { }
@@ -53,6 +57,7 @@ public sealed class HttpOperationsTests
 
     [Theory(DisplayName = "Extension receivers and named arguments are read from the invocation symbols")]
     [InlineData("target.Transfer(count: 5)")]
+    [InlineData("(target).Transfer(count: (5))")]
     [InlineData("Transfers.Transfer(count: 5, value: target)")]
     public async Task ExtensionArguments(string callText)
     {
@@ -72,5 +77,42 @@ public sealed class HttpOperationsTests
         HttpOperations.Receiver(invocation).ShouldBeAssignableTo<IParameterReferenceOperation>().ShouldNotBeNull().Parameter.Name.ShouldBe("target");
         HttpOperations.Argument(invocation, "count").ShouldNotBeNull().Value.ConstantValue.Value.ShouldBe(5);
         HttpOperations.Argument(invocation, "missing").ShouldBeNull();
+    }
+
+    [Fact(DisplayName = "Named lookup ignores arguments without a declared parameter in a C# vararg invocation")]
+    public async Task VarargArguments()
+    {
+        using var workspace = new HttpWorkspace();
+        var document = workspace.Add("Sample.cs", """
+            static class Sample
+            {
+                static void Collect(int count, __arglist) { }
+                static void Inspect() => Collect(5, __arglist("value"));
+            }
+            """);
+        var model = (await document.GetSemanticModelAsync(HttpWorkspace.Token))!;
+        var root = (await document.GetSyntaxRootAsync(HttpWorkspace.Token))!;
+        var syntax = root.DescendantNodes().OfType<InvocationExpressionSyntax>().First();
+        var invocation = model.GetOperation(syntax, HttpWorkspace.Token).ShouldBeAssignableTo<IInvocationOperation>().ShouldNotBeNull();
+
+        HttpOperations.Argument(invocation, "extra").ShouldBeNull();
+        HttpOperations.Argument(invocation, "count").ShouldNotBeNull().Value.ConstantValue.Value.ShouldBe(5);
+    }
+
+    [Fact(DisplayName = "A detached flow operation cannot prove that a parameter remains unmodified")]
+    public async Task DetachedParameterReference()
+    {
+        using var workspace = new HttpWorkspace();
+        var document = workspace.Add("Sample.cs", """
+            static class Sample { static void Inspect(int value) => Console.WriteLine(value); }
+            """);
+        var model = (await document.GetSemanticModelAsync(HttpWorkspace.Token))!;
+        var root = (await document.GetSyntaxRootAsync(HttpWorkspace.Token))!;
+        var declaration = root.DescendantNodes().OfType<MethodDeclarationSyntax>().ShouldHaveSingleItem();
+        var graph = ControlFlowGraph.Create(declaration, model, HttpWorkspace.Token).ShouldNotBeNull();
+        var parameter = graph.Blocks.SelectMany(block => block.Operations)
+            .SelectMany(operation => operation.Descendants()).OfType<IParameterReferenceOperation>().ShouldHaveSingleItem();
+
+        HttpOperations.IsUnmodified(parameter, HttpWorkspace.Token).ShouldBeFalse();
     }
 }

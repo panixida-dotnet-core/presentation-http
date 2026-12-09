@@ -13,13 +13,13 @@ internal static partial class HttpEdits
     private static Solution? InlineMapper(Document document, SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {
         var argument = node.FirstAncestorOrSelf<ArgumentSyntax>();
-        if (argument is null || argument.Parent?.Parent is not InvocationExpressionSyntax syntax
+        if (argument is null || argument.Parent!.Parent is not InvocationExpressionSyntax syntax
             || model.GetOperation(syntax, cancellationToken) is not IInvocationOperation send
             || send.TargetMethod.Name is not (HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync)
             || !HttpOperations.IsDeclaredBy(send, new HttpSymbols(model.Compilation).Mediator)
-            || send.Arguments.FirstOrDefault(value => value.Parameter?.Ordinal == 0
+            || send.Arguments.FirstOrDefault(value => value.Parameter!.Ordinal == 0
                 && value.Value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>() == argument) is not { } message
-            || model.GetEnclosingSymbol(argument.SpanStart, cancellationToken)?.ContainingType is not { } endpoint)
+            || model.GetEnclosingSymbol(argument.SpanStart, cancellationToken)!.ContainingType is not { } endpoint)
         {
             return null;
         }
@@ -57,24 +57,17 @@ internal static partial class HttpEdits
         }
 
         var rewritten = ((InvocationExpressionSyntax)send.Syntax).ReplaceNode(argument.Expression, initializer.WithTriviaFrom(argument.Expression));
-        if (!HttpSymbols.Same(model.GetSpeculativeSymbolInfo(send.Syntax.SpanStart, rewritten, SpeculativeBindingOption.BindAsExpression).Symbol, send.TargetMethod))
+        return EditIfBound(model, send.Syntax.SpanStart, rewritten, send.TargetMethod, () =>
         {
-            return null;
-        }
-
-        var root = argument.SyntaxTree.GetRoot(cancellationToken);
-        var updated = block.ReplaceNode(send.Syntax, rewritten.WithAdditionalAnnotations(Formatter.Annotation));
-        updated = updated.WithStatements(updated.Statements.RemoveAt(block.Statements.IndexOf(declaration)));
-        return document.WithSyntaxRoot(root.ReplaceNode(block, updated)).Project.Solution;
+            var root = argument.SyntaxTree.GetRoot(cancellationToken);
+            var updated = block.ReplaceNode(send.Syntax, rewritten.WithAdditionalAnnotations(Formatter.Annotation));
+            updated = updated.WithStatements(updated.Statements.RemoveAt(block.Statements.IndexOf(declaration)));
+            return document.WithSyntaxRoot(root.ReplaceNode(block, updated)).Project.Solution;
+        });
     }
 
     private static bool HasStableReceiver(IOperation? receiver, ExpressionSyntax mapper, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (receiver is IInstanceReferenceOperation instance)
-        {
-            return instance.Type?.IsReferenceType == true;
-        }
-
         ISymbol? symbol = receiver switch
         {
             ILocalReferenceOperation { Local.RefKind: RefKind.None } local => local.Local,

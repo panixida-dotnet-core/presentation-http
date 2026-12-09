@@ -1,0 +1,43 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+using PANiXiDA.Core.Presentation.Http.Shared;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+
+internal sealed partial class HttpResultPayloads
+{
+    private IEnumerable<Payload> InvocationPayloads(IInvocationOperation call, IReadOnlyList<IMethodSymbol> visited)
+    {
+        var method = call.TargetMethod;
+        if (method.Name == nameof(Task.FromResult)
+            && (HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task))
+                || HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTask))))
+        {
+            return ReadPayloads(HttpOperations.Argument(call, ResultArgument)!.Value, visited);
+        }
+
+        if (IsResultFactory(method))
+        {
+            return FactoryPayloads(method, call, visited);
+        }
+
+        if (method.Name == ToHttpResult && HttpOperations.IsDeclaredBy(call, symbols.ResultMapper))
+        {
+            return SuccessPayloads(HttpOperations.Argument(call, SuccessCallbackArgument)!.Value, visited);
+        }
+
+        return IsResultHelper(method) ? ReturnedValues(method, null, visited) : TypedResultPayloads(call, visited);
+    }
+
+    private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited)
+    {
+        return HttpOperations.ResolveLocalValue(operation, cancellationToken) switch
+        {
+            IAnonymousFunctionOperation callback => Returns(callback.Body, visited),
+            IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
+            IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
+            _ => []
+        };
+    }
+}

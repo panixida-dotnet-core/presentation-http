@@ -13,7 +13,6 @@ internal static partial class HttpEdits
 {
     private const string EmptyConstructorCall = "()";
     private const string ObjectCreationPrefix = "new ";
-    private const string WithName = "WithName";
     private const string EndpointNameArgument = "endpointName";
 
     private static Solution? UseRouteName(Document document, SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
@@ -29,28 +28,23 @@ internal static partial class HttpEdits
             return null;
         }
 
-        var containingType = model.GetEnclosingSymbol(invocation.SpanStart, cancellationToken)?.ContainingType;
         var destination = FindRouteDestination(symbols, name, cancellationToken);
-        if (destination is null || containingType is null || !CanConstruct(destination, containingType, symbols, cancellationToken))
+        if (destination is null || !CanConstruct(destination, symbols.Compilation, cancellationToken))
         {
             return null;
         }
 
         var expression = SyntaxFactory.ParseExpression(ObjectCreationPrefix + destination.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + EmptyConstructorCall + HttpMetadataNames.NamespaceSeparator + HttpMemberNames.Name)
             .WithTriviaFrom(argument.Expression).WithAdditionalAnnotations(Simplifier.Annotation, Simplifier.AddImportsAnnotation);
-        var symbol = model.GetSpeculativeSymbolInfo(argument.Expression.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol;
-        if (!HttpSymbols.Same(symbol, HttpSymbols.ContractProperty(destination, symbols.Endpoint, HttpMemberNames.Name)))
-        {
-            return null;
-        }
-
         var updated = argument.WithExpression(expression);
         if (updated.NameColon is null)
         {
             updated = updated.WithNameColon(SyntaxFactory.NameColon(HttpMemberNames.RouteNameParameter));
         }
 
-        return Replace(document, argument, updated, cancellationToken);
+        var property = HttpSymbols.ContractProperty(destination, symbols.Endpoint, HttpMemberNames.Name);
+        return EditIfBound(model, argument.Expression.SpanStart, expression, property,
+            () => Replace(document, argument, updated, cancellationToken));
     }
 
     private static INamedTypeSymbol? FindRouteDestination(HttpSymbols symbols, string routeName, CancellationToken cancellationToken)
@@ -62,10 +56,11 @@ internal static partial class HttpEdits
         foreach (var endpoint in endpoints)
         {
             var property = HttpSymbols.ContractProperty(endpoint, symbols.Endpoint, HttpMemberNames.Name);
-            var nameKnown = HttpMetadata.TryGetString(symbols.Compilation, property, cancellationToken, out var name, out _);
+            var metadata = HttpMetadata.ConstantString(symbols.Compilation, property, cancellationToken);
+            var name = metadata?.Value;
             foreach (var registration in registrations.ForEndpoint(endpoint))
             {
-                if (!TryGetRegistrationName(registrations, registration, nameKnown, name, out var registeredName))
+                if (!TryGetRegistrationName(registrations, registration, metadata.HasValue, name, out var registeredName))
                 {
                     return null;
                 }
@@ -90,7 +85,7 @@ internal static partial class HttpEdits
     private static bool TryGetRegistrationName(HttpRegistrations registrations, HttpRegistrations.Registration registration,
         bool nameKnown, string? name, out string? registeredName)
     {
-        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, WithName)).ToArray();
+        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, HttpMemberNames.WithName)).ToArray();
         if (explicitNames.Length == 0)
         {
             registeredName = name;
@@ -98,7 +93,7 @@ internal static partial class HttpEdits
         }
 
         if (explicitNames.Length == 1
-            && HttpOperations.Argument(explicitNames[0], EndpointNameArgument)?.Value.ConstantValue is { HasValue: true } constant)
+            && HttpOperations.Argument(explicitNames[0], EndpointNameArgument)!.Value.ConstantValue is { HasValue: true } constant)
         {
             registeredName = constant.Value as string;
             return true;
@@ -113,14 +108,12 @@ internal static partial class HttpEdits
         return ns.GetTypeMembers().Concat(ns.GetNamespaceMembers().SelectMany(Types));
     }
 
-    private static bool CanConstruct(INamedTypeSymbol type, INamedTypeSymbol within, HttpSymbols symbols, CancellationToken cancellationToken)
+    private static bool CanConstruct(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)
     {
         if (type.Arity != 0 || type.IsFileLocal || !type.Name.EndsWith(HttpConventions.EndpointSuffix, StringComparison.Ordinal)
-            || !symbols.Compilation.IsSymbolAccessibleWithin(type, within)
-            || type.BaseType?.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType)
+            || type.BaseType!.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType)
             || !type.StaticConstructors.IsEmpty
-            || !type.InstanceConstructors.Any(constructor => constructor.IsImplicitlyDeclared && constructor.Parameters.Length == 0
-                && symbols.Compilation.IsSymbolAccessibleWithin(constructor, within))
+            || !type.InstanceConstructors.Any(constructor => constructor is { IsImplicitlyDeclared: true, Parameters.Length: 0 })
             || type.GetMembers().Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
         {
             return false;
@@ -129,10 +122,10 @@ internal static partial class HttpEdits
         foreach (var part in type.DeclaringSyntaxReferences)
         {
             var syntax = part.GetSyntax(cancellationToken);
-            var model = symbols.Compilation.GetSemanticModel(part.SyntaxTree);
+            var model = compilation.GetSemanticModel(part.SyntaxTree);
             if (syntax.ChildNodes().OfType<MemberDeclarationSyntax>().SelectMany(member => member switch
                 {
-                    PropertyDeclarationSyntax { Initializer.Value: { } value } => [value],
+                    PropertyDeclarationSyntax { Initializer: { } initializer } => [initializer.Value],
                     FieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Initializer?.Value).OfType<ExpressionSyntax>(),
                     EventFieldDeclarationSyntax field => field.Declaration.Variables.Select(variable => variable.Initializer?.Value).OfType<ExpressionSyntax>(),
                     _ => []

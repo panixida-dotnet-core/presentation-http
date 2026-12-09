@@ -16,8 +16,6 @@ internal sealed partial class HttpRegistrations
     private const string GroupProperty = "Group";
     private const string ApplyMetadata = "ApplyMetadata";
     private const string BuilderArgument = "builder";
-    private const string AddEndpointFilter = "AddEndpointFilter";
-    private const string AddEndpointFilterFactory = "AddEndpointFilterFactory";
 
     private static readonly HashSet<string> s_registrationNames = new(StringComparer.Ordinal)
     {
@@ -32,10 +30,8 @@ internal sealed partial class HttpRegistrations
 
     internal bool IsMetadata(IInvocationOperation call, string name)
     {
-        return call.TargetMethod.Name == name
-            && (HttpOperations.IsDeclaredBy(call, symbols.OpenApiExtensions)
-                || HttpOperations.IsDeclaredBy(call, symbols.ConventionExtensions)
-                || HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions));
+        var declaration = name == HttpMemberNames.WithName ? symbols.ConventionExtensions : symbols.OpenApiExtensions;
+        return call.TargetMethod.Name == name && HttpOperations.IsDeclaredBy(call, declaration);
     }
 
     internal bool IsKnownBuilderCall(IInvocationOperation call)
@@ -47,13 +43,19 @@ internal sealed partial class HttpRegistrations
             || IsFluentConvention(call);
     }
 
-    private bool IsRegistration(IInvocationOperation call)
+    private IOperation? RegistrationBuilder(IInvocationOperation call)
     {
-        return s_registrationNames.Contains(call.TargetMethod.Name)
-            && (HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
-                || call.TargetMethod.Name == MapFallback && HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions))
-            && (HttpSymbols.Same(HttpOperations.Unwrap(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder)
-                || HttpSymbols.Same(BuilderOrigin(HttpOperations.Receiver(call))?.Type, symbols.MapBuilder));
+        if (!s_registrationNames.Contains(call.TargetMethod.Name)
+            || !(HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+                || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions)))
+        {
+            return null;
+        }
+
+        var receiver = HttpOperations.Receiver(call)!;
+        var builder = BuilderOrigin(receiver);
+        return HttpSymbols.Same(HttpOperations.Unwrap(receiver)!.Type, symbols.MapBuilder)
+            || HttpSymbols.Same(builder.Type, symbols.MapBuilder) ? builder : null;
     }
 
     private bool IsBuilderGroup(IPropertyReferenceOperation property)
@@ -61,17 +63,17 @@ internal sealed partial class HttpRegistrations
         return property.Property.Name == GroupProperty && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder);
     }
 
-    private IOperation? BuilderOrigin(IOperation? receiver)
+    private IOperation BuilderOrigin(IOperation receiver)
     {
         if (MappedGroups(receiver).LastOrDefault() is { } group)
         {
-            receiver = HttpOperations.Receiver(group);
+            receiver = HttpOperations.Receiver(group)!;
         }
 
         var origin = Origin(receiver);
         return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
-            ? Origin(property.Instance)
-            : origin;
+            ? Origin(property.Instance)!
+            : origin!;
     }
 
     private bool IsMapGroup(IInvocationOperation call)
@@ -103,7 +105,7 @@ internal sealed partial class HttpRegistrations
                     break;
                 case IInvocationOperation invocation when
                     HttpOperations.IsDeclaredBy(invocation, symbols.MapBuilder) && invocation.TargetMethod.Name == ApplyMetadata:
-                    value = HttpOperations.Argument(invocation, BuilderArgument)?.Value;
+                    value = HttpOperations.Argument(invocation, BuilderArgument)!.Value;
                     break;
                 case IInvocationOperation invocation when IsFluentConvention(invocation):
                     value = HttpOperations.Receiver(invocation);
@@ -120,7 +122,6 @@ internal sealed partial class HttpRegistrations
             || HttpOperations.IsDeclaredBy(invocation, symbols.OpenApiExtensions)
             || HttpOperations.IsDeclaredBy(invocation, symbols.VersioningExtensions)
             || symbols.MiddlewareConventionExtensions.Any(type => HttpOperations.IsDeclaredBy(invocation, type))
-            || HttpOperations.IsDeclaredBy(invocation, symbols.EndpointFilters) && invocation.TargetMethod.Name is AddEndpointFilter or AddEndpointFilterFactory
-            || HttpOperations.IsDeclaredBy(invocation, symbols.RouteExtensions) && invocation.TargetMethod.Name is HttpMemberNames.Accepts or HttpMemberNames.Produces;
+            || HttpOperations.IsDeclaredBy(invocation, symbols.EndpointFilters);
     }
 }

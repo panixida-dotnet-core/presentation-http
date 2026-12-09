@@ -11,12 +11,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("services.TryAddSingleton<WidgetService>()")]
     [InlineData("services.TryAddScoped<WidgetService>()")]
     [InlineData("services.TryAddTransient<WidgetService>()")]
+    [InlineData("services.TryAddSingleton(typeof(WidgetService))")]
+    [InlineData("services.TryAddScoped(typeof(WidgetService))")]
+    [InlineData("services.TryAddTransient(typeof(WidgetService))")]
     [InlineData("services.AddKeyedSingleton<WidgetService>(null)")]
     [InlineData("services.AddKeyedScoped<WidgetService>(null)")]
     [InlineData("services.AddKeyedTransient<WidgetService>(null)")]
     [InlineData("services.TryAddKeyedSingleton<WidgetService>(null)")]
     [InlineData("services.TryAddKeyedScoped<WidgetService>(null)")]
     [InlineData("services.TryAddKeyedTransient<WidgetService>(null)")]
+    [InlineData("services.TryAddKeyedSingleton(typeof(WidgetService), null)")]
     public async Task ImplicitServicesForEveryLifetime(string registration)
     {
         using var workspace = new HttpWorkspace();
@@ -71,5 +75,33 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("Widget"));
+    }
+
+    [Theory(DisplayName = "Service binding requires a statically identifiable registration")]
+    [InlineData("services.AddScoped(GetServiceType());")]
+    [InlineData("services?.AddScoped<WidgetService>();")]
+    public async Task DynamicServiceRegistration(string registration)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.Add("Services.cs", $$"""
+            using Microsoft.Extensions.DependencyInjection;
+            namespace Sample.Presentation;
+            internal sealed class WidgetService;
+            internal static class Modules
+            {
+                private static Type GetServiceType() => typeof(WidgetService);
+                internal static void Add(IServiceCollection services) { {{registration}} }
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
+            private static NoContent Handle(WidgetService request) => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("WidgetService"));
     }
 }

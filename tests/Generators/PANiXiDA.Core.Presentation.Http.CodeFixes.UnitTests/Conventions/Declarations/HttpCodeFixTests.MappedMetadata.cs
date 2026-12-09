@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
 using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
@@ -13,6 +16,10 @@ public sealed partial class HttpCodeFixTests
     [InlineData("""var route = GetType().Name; builder.MapGet(route, Handler);""", false)]
     [InlineData("builder.MapGet(ComputeRoute(), Handler);", false)]
     [InlineData("Register(builder);", false)]
+    [InlineData("builder.RegisterOpaque();", false)]
+    [InlineData("RegisterValue(Environment.TickCount); builder.MapFallback(Handler);", true)]
+    [InlineData("builder.MapGet(OtherBuilder.Route, Handler);", false)]
+    [InlineData("var route = builder.Route; if (Environment.TickCount > 0) route = builder.Name; builder.MapGet(route, Handler);", false)]
     [InlineData("""builder.MapGet("/list", Handler).RequireAuthorization("read");""", true)]
     public async Task EndpointRenamePreservesMappedMetadata(string mapping, bool canFix)
     {
@@ -21,13 +28,21 @@ public sealed partial class HttpCodeFixTests
         var endpoint = workspace.AddEndpoint("List", $$"""
             public void Map(EndpointMapBuilder builder) { {{mapping}} }
             private void Register(EndpointMapBuilder builder) => builder.MapGet(ComputeRoute(), Handler);
+            private static void RegisterValue(int value) { }
+            private static EndpointMapBuilder OtherBuilder => throw new NotSupportedException();
             private string ComputeRoute() => "/" + GetType().Name;
             private static NoContent Handler() => TypedResults.NoContent();
+            """);
+        workspace.Add("EndpointExtensions.cs", """
+            internal static class EndpointExtensions
+            {
+                internal static void RegisterOpaque(this EndpointMapBuilder builder) { }
+            }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
         diagnostic.Id.ShouldBe("PANHTTP006");
 
-        var actions = await HttpWorkspace.ActionsAsync(endpoint, diagnostic);
+        var actions = await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
 
         if (!canFix)
         {
@@ -75,5 +90,49 @@ public sealed partial class HttpCodeFixTests
         var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
         (await TextAsync(solution, endpoint)).ShouldContain($"endpoints.MapGroup({prefix})");
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "An endpoint group rename requires a mapped implementation with available source")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GroupRenameRequiresMappedSource(bool externalMap)
+    {
+        using var workspace = new HttpWorkspace();
+        var interfaces = externalMap ? "ExternalMap, IEndpointGroup" : "IEndpointGroup";
+        var modifier = externalMap ? "new" : string.Empty;
+        var source = workspace.Add("Features/Widgets/WidgetGroup.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets;
+            internal sealed class WidgetGroup : {{interfaces}}
+            {
+                public {{modifier}} string Route => "/widgets";
+                public {{modifier}} string Name => "Widgets";
+                public {{modifier}} ApiVersion ApiVersion => new(1, 0);
+            }
+            """);
+        if (externalMap)
+        {
+            var library = CSharpCompilation.Create("ExternalMaps", [CSharpSyntaxTree.ParseText("""
+                using Asp.Versioning;
+                using Microsoft.AspNetCore.Routing;
+                using PANiXiDA.Core.Presentation.Http.Endpoints;
+                public abstract class ExternalMap : IEndpointGroup
+                {
+                    public string Route => "/legacy";
+                    public string Name => "Legacy";
+                    public ApiVersion ApiVersion => new(1, 0);
+                    public void Map(IEndpointRouteBuilder endpoints) { }
+                }
+                """, cancellationToken: HttpWorkspace.Token)], source.Project.MetadataReferences,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            using var image = new MemoryStream();
+            var emitted = library.Emit(image, cancellationToken: HttpWorkspace.Token);
+            emitted.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+            source = source.Project.AddMetadataReference(MetadataReference.CreateFromImage(image.ToArray())).GetDocument(source.Id)!;
+        }
+
+        var properties = System.Collections.Immutable.ImmutableDictionary<string, string?>.Empty.Add("Target", "WidgetsEndpoints");
+        var diagnostic = await DiagnosticOnAsync(source, "PANHTTP002", "WidgetGroup", properties);
+
+        (await HttpWorkspace.ActionsAsync(source, diagnostic)).ShouldBeEmpty();
     }
 }

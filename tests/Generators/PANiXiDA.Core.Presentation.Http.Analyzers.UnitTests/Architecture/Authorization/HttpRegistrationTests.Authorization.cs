@@ -4,6 +4,77 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Fact(DisplayName = "A runtime policy declares authorization without asserting a duplicate")]
+    public async Task RuntimePolicyIsExplicit()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var policy = Environment.MachineName;
+                builder.MapGet(builder.Route, TypedResults.NoContent).RequireAuthorization(policy).RequireAuthorization(policy);
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "An endpoint with no statically mapped group still needs an explicit authorization declaration")]
+    public async Task AuthorizationWhenGroupHasNoMapping()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(mapping: string.Empty);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PANHTTP015");
+    }
+
+    [Fact(DisplayName = "A group declaration differs from a separately declared endpoint policy")]
+    public async Task InheritedDifferentPolicyIsNotDuplicate()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(mapping: string.Empty);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.Group.RequireAuthorization("Members");
+                builder.MapGet(builder.Route, TypedResults.NoContent).RequireAuthorization("Admins");
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+    [Theory(DisplayName = "Authorization inherited from multiple mappings applies only when each mapping makes the same decision")]
+    [InlineData("RequireAuthorization()", "", null)]
+    [InlineData("RequireAuthorization()", ".RequireAuthorization()", "PANHTTP016")]
+    [InlineData("AllowAnonymous()", ".RequireAuthorization()", null)]
+    [InlineData("", "", "PANHTTP015")]
+    [InlineData("", ".RequireAuthorization()", null)]
+    public async Task MultipleMappingsAuthorizeIndependently(string secondDecision, string localDecision, string? expected)
+    {
+        using var workspace = new HttpWorkspace();
+        var secondPolicy = secondDecision.Length == 0 ? string.Empty : "second." + secondDecision + ";";
+        workspace.AddGroup($$"""
+            var first = endpoints.MapGroup("/first").RequireAuthorization();
+            var second = endpoints.MapGroup("/second");
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(first, endpoints.ServiceProvider);
+            EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(second, endpoints.ServiceProvider);
+            {{secondPolicy}}
+            """);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent){{localDecision}};
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(expected is null ? [] : [expected]);
+    }
+
     [Fact(DisplayName = "Each route requires its own authorization or inherits the actual group decision")]
     public async Task AuthorizationIsScopedToBuilderAndRegistration()
     {

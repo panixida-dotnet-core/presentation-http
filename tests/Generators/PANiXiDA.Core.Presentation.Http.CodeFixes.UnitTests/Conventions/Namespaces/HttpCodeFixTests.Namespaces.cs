@@ -5,9 +5,10 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 public sealed partial class HttpCodeFixTests
 {
     [Theory(DisplayName = "A namespace-only mismatch preserves qualified and imported references")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NamespaceFix(bool namespaceStillUsed)
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, "global::")]
+    public async Task NamespaceFix(bool namespaceStillUsed, string usingPrefix)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
@@ -33,12 +34,16 @@ public sealed partial class HttpCodeFixTests
 
         var markerReference = namespaceStillUsed ? "internal static LegacyMarker Other => new();" : string.Empty;
         var consumer = workspace.Add("Uses.cs", $$"""
-            using Sample.Presentation.Legacy;
+            using {{usingPrefix}}Sample.Presentation.Legacy;
+            using Alias = Sample.Presentation.Legacy.ListEndpoint;
+            using static Sample.Presentation.Legacy.ListEndpoint;
             internal static class Uses
             {
                 internal static string Name => new ListEndpoint().Name;
                 internal static string Route => new Sample.Presentation.Legacy.ListEndpoint().Route;
                 internal static string StaticName => Sample.Presentation.Legacy.ListEndpoint.ContractName;
+                internal static string AliasedName => new Alias().Name;
+                internal static string ImportedName => ContractName;
                 {{markerReference}}
             }
             """);
@@ -49,7 +54,7 @@ public sealed partial class HttpCodeFixTests
 
         (await TextAsync(solution, endpoint)).ShouldContain("namespace Sample.Presentation.Features.Widgets.Read.List;");
         var consumerText = await TextAsync(solution, consumer);
-        consumerText.Contains("using Sample.Presentation.Legacy;", StringComparison.Ordinal).ShouldBe(namespaceStillUsed);
+        consumerText.Contains($"using {usingPrefix}Sample.Presentation.Legacy;", StringComparison.Ordinal).ShouldBe(namespaceStillUsed);
         consumerText.ShouldNotContain("Sample.Presentation.Legacy.ListEndpoint");
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
@@ -58,6 +63,7 @@ public sealed partial class HttpCodeFixTests
     [InlineData("collision")]
     [InlineData("sibling")]
     [InlineData("partial")]
+    [InlineData("generated-part")]
     public async Task NamespaceFixRequiresOneIndependentDeclaration(string obstruction)
     {
         using var workspace = new HttpWorkspace();
@@ -84,9 +90,10 @@ public sealed partial class HttpCodeFixTests
                 internal sealed class ListEndpoint;
                 """);
         }
-        else if (obstruction == "partial")
+        else if (obstruction is "partial" or "generated-part")
         {
-            workspace.Add("Features/Widgets/Read/List/Part.cs", """
+            var name = obstruction == "generated-part" ? "Part.g.cs" : "Part.cs";
+            workspace.Add("Features/Widgets/Read/List/" + name, """
                 namespace Sample.Presentation.Legacy;
                 internal sealed partial class ListEndpoint;
                 """);

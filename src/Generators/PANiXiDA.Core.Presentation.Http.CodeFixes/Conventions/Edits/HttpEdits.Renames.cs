@@ -51,27 +51,28 @@ internal static partial class HttpEdits
     private static bool HasStaticStrings(INamedTypeSymbol type, INamedTypeSymbol? contract, Compilation compilation,
         string[] names, CancellationToken cancellationToken)
     {
-        return names.All(name => HttpMetadata.TryGetString(compilation,
-            HttpSymbols.ContractProperty(type, contract, name), cancellationToken, out _, out _));
+        return names.All(name => HttpMetadata.ConstantString(compilation,
+            HttpSymbols.ContractProperty(type, contract, name), cancellationToken) is not null);
     }
 
     private static bool HasStaticVersion(IPropertySymbol? property, Compilation compilation, CancellationToken cancellationToken)
     {
         var expression = HttpMetadata.SourceExpression(property, cancellationToken);
         return expression is not null && compilation.GetSemanticModel(expression.SyntaxTree).GetOperation(expression, cancellationToken)
-            is IObjectCreationOperation { Initializer: null } version && HttpSymbols.Same(version.Type, property?.Type)
-            && version.Arguments.All(argument => HttpOperations.Unwrap(argument.Value)?.ConstantValue.HasValue == true);
+            is IObjectCreationOperation { Initializer: null } version && HttpSymbols.Same(version.Type, property!.Type)
+            && version.Arguments.All(argument => HttpOperations.Unwrap(argument.Value)!.ConstantValue.HasValue);
     }
 
     private static async Task<bool> UsesTypeNameAsync(Solution solution, INamedTypeSymbol type, CancellationToken cancellationToken)
     {
         var references = await SymbolFinder.FindReferencesAsync(type, solution, cancellationToken).ConfigureAwait(false);
-        foreach (var reference in references.SelectMany(group => group.Locations).Where(location => !location.IsImplicit))
+        foreach (var location in references.SelectMany(group => group.Locations)
+            .Where(reference => !reference.IsImplicit).Select(reference => reference.Location))
         {
-            var root = await reference.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-            var node = root?.FindNode(reference.Location.SourceSpan, getInnermostNodeForTie: true);
-            if (node?.AncestorsAndSelf().Any(parent => parent is TypeOfExpressionSyntax
-                or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: NameOfKeyword } }) == true)
+            var root = await location.SourceTree!.GetRootAsync(cancellationToken).ConfigureAwait(false);
+            var node = root.FindNode(location.SourceSpan, getInnermostNodeForTie: true);
+            if (node.AncestorsAndSelf().Any(parent => parent is TypeOfExpressionSyntax
+                    or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: NameOfKeyword } }))
             {
                 return true;
             }

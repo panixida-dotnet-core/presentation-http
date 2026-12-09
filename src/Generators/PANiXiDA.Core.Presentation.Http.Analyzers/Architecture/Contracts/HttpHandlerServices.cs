@@ -15,6 +15,7 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
     private const string FromRouteMetadata = "IFromRouteMetadata";
     private const string OptionsNamespace = "Microsoft.Extensions.Options";
     private const string ServiceTypeArgument = "serviceType";
+    private const string ServiceArgument = "service";
     private const string ServiceKeyArgument = "serviceKey";
     private const string AddSingleton = "AddSingleton";
     private const string AddScoped = "AddScoped";
@@ -49,15 +50,13 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
 
     internal bool IsService(IParameterSymbol parameter)
     {
-        var attributes = parameter.GetAttributes();
-        if (attributes.Any(attribute => attribute.AttributeClass is { } type
-            && (HttpSymbols.Same(type, parameterObject) || requestMetadata.Any(metadata => HttpSymbols.Implements(type, metadata)))))
+        var attributes = parameter.GetAttributes().Select(attribute => attribute.AttributeClass).OfType<INamedTypeSymbol>().ToArray();
+        if (attributes.Any(type => HttpSymbols.Same(type, parameterObject) || requestMetadata.Any(metadata => HttpSymbols.Implements(type, metadata))))
         {
             return false;
         }
 
-        if (attributes.Any(attribute => attribute.AttributeClass is { } type
-            && (HttpSymbols.Implements(type, symbols.FromServiceMetadata) || HttpSymbols.Same(type, symbols.FromKeyedServices))))
+        if (attributes.Any(type => HttpSymbols.Implements(type, symbols.FromServiceMetadata) || HttpSymbols.Same(type, symbols.FromKeyedServices)))
         {
             return true;
         }
@@ -92,7 +91,8 @@ internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken
                 }
 
                 var service = call.TargetMethod.TypeArguments.FirstOrDefault()
-                    ?? (HttpOperations.Unwrap(HttpOperations.Argument(call, ServiceTypeArgument)?.Value) as ITypeOfOperation)?.TypeOperand;
+                    ?? (HttpOperations.Unwrap(HttpOperations.Argument(call, ServiceTypeArgument)?.Value
+                        ?? HttpOperations.Argument(call, ServiceArgument)!.Value) as ITypeOfOperation)?.TypeOperand;
                 if (service is not null)
                 {
                     registered.Add(service is INamedTypeSymbol { IsUnboundGenericType: true } open ? open.OriginalDefinition : service);

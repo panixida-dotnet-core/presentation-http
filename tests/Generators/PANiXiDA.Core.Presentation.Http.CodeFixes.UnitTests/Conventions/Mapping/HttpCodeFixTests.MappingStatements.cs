@@ -10,6 +10,8 @@ public sealed partial class HttpCodeFixTests
     [Theory(DisplayName = "Inlining a local mapper preserves the enclosing statement and evaluation order")]
     [InlineData(LocalQuery, ReturnQuery, true)]
     [InlineData(LocalQuery, "var result = await bus.QueryAsync(query, cancellationToken); return result;", true)]
+    [InlineData(LocalQuery, "Result result = await bus.QueryAsync(query, cancellationToken), other = result; return other;", false)]
+    [InlineData(LocalQuery, "for (Result result = await bus.QueryAsync(query, cancellationToken);;) return result;", false)]
     [InlineData(LocalQuery, "return await bus.QueryAsync(query, cancellationToken).ConfigureAwait(false);", false)]
     [InlineData(LocalQuery, "Console.WriteLine(name); " + ReturnQuery, false)]
     [InlineData(LocalQuery, "return await bus.QueryAsync(cancellationToken: cancellationToken, query: query);", false)]

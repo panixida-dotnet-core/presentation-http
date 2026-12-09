@@ -25,11 +25,14 @@ internal sealed partial class HttpResultPayloads
         }
 
         var definition = named.ConstructedFrom;
-        if (named.ContainingType is { } container && Substitute(container, compilation, path, scope) is INamedTypeSymbol bound
-            && !HttpSymbols.Same(container, bound))
+        if (named.ContainingType is { } container)
         {
-            definition = bound.GetTypeMembers(named.Name, named.Arity)
-                .FirstOrDefault(member => HttpSymbols.Same(member.OriginalDefinition, named.OriginalDefinition)) ?? definition;
+            var bound = (INamedTypeSymbol)Substitute(container, compilation, path, scope);
+            if (!HttpSymbols.Same(container, bound))
+            {
+                definition = bound.GetTypeMembers(named.Name, named.Arity)
+                    .Single(member => HttpSymbols.Same(member.OriginalDefinition, named.OriginalDefinition));
+            }
         }
 
         if (named.Arity == 0)
@@ -56,16 +59,18 @@ internal sealed partial class HttpResultPayloads
         return parameter;
     }
 
-    private static ITypeSymbol? FindTypeArgument(ITypeParameterSymbol parameter, IMethodSymbol method)
+    internal static ITypeSymbol? FindTypeArgument(ITypeParameterSymbol parameter, IMethodSymbol method)
     {
-        if (HttpSymbols.Same(method.OriginalDefinition, parameter.DeclaringMethod?.OriginalDefinition))
+        if (parameter.DeclaringMethod is { } declaringMethod)
         {
-            return method.TypeArguments[parameter.Ordinal];
+            return HttpSymbols.Same(method.OriginalDefinition, declaringMethod.OriginalDefinition)
+                ? method.TypeArguments[parameter.Ordinal]
+                : null;
         }
 
         for (var owner = method.ContainingType; owner is not null; owner = owner.ContainingType)
         {
-            if (HttpSymbols.Same(owner.OriginalDefinition, parameter.DeclaringType?.OriginalDefinition))
+            if (HttpSymbols.Same(owner.OriginalDefinition, parameter.DeclaringType!.OriginalDefinition))
             {
                 return owner.TypeArguments[parameter.Ordinal];
             }

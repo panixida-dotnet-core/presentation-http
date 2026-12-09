@@ -23,14 +23,23 @@ public sealed partial class HttpConventionCodeFixProvider : CodeFixProvider
     private const string NamespaceTitle = "Match the namespace to the HTTP feature folder";
     private const string RenameTitle = "Rename HTTP type";
 
-    /// <inheritdoc />
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } =
+    private static readonly (string Id, string Title)[] s_fixes =
     [
-        HttpDiagnosticIds.GroupLayout, HttpDiagnosticIds.GroupTypeName, HttpDiagnosticIds.GroupProperty,
-        HttpDiagnosticIds.EndpointLayout, HttpDiagnosticIds.EndpointSuffix, HttpDiagnosticIds.Sealed,
-        HttpDiagnosticIds.MapperSuffix, HttpDiagnosticIds.Colocation, HttpDiagnosticIds.CreatedRoute,
-        HttpDiagnosticIds.MediatorMapping, HttpDiagnosticIds.DuplicateAuthorization
+        (HttpDiagnosticIds.GroupLayout, NamespaceTitle),
+        (HttpDiagnosticIds.GroupTypeName, RenameTitle),
+        (HttpDiagnosticIds.GroupProperty, GetOnlyTitle),
+        (HttpDiagnosticIds.EndpointLayout, NamespaceTitle),
+        (HttpDiagnosticIds.EndpointSuffix, RenameTitle),
+        (HttpDiagnosticIds.Sealed, SealTitle),
+        (HttpDiagnosticIds.MapperSuffix, RenameTitle),
+        (HttpDiagnosticIds.Colocation, NamespaceTitle),
+        (HttpDiagnosticIds.CreatedRoute, RouteNameTitle),
+        (HttpDiagnosticIds.MediatorMapping, MapperTitle),
+        (HttpDiagnosticIds.DuplicateAuthorization, AuthorizationTitle)
     ];
+
+    /// <inheritdoc />
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } = [.. s_fixes.Select(fix => fix.Id)];
 
     /// <inheritdoc />
     public override FixAllProvider GetFixAllProvider()
@@ -42,7 +51,7 @@ public sealed partial class HttpConventionCodeFixProvider : CodeFixProvider
     public override async Task RegisterCodeFixesAsync(CodeFixContext context)
     {
         var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || !context.Document.SupportsSemanticModel)
+        if (root is null)
         {
             return;
         }
@@ -60,15 +69,6 @@ public sealed partial class HttpConventionCodeFixProvider : CodeFixProvider
 
     private static string ActionTitle(string id)
     {
-        return id switch
-        {
-            HttpDiagnosticIds.Sealed => SealTitle,
-            HttpDiagnosticIds.GroupProperty => GetOnlyTitle,
-            HttpDiagnosticIds.CreatedRoute => RouteNameTitle,
-            HttpDiagnosticIds.MediatorMapping => MapperTitle,
-            HttpDiagnosticIds.DuplicateAuthorization => AuthorizationTitle,
-            HttpDiagnosticIds.GroupLayout or HttpDiagnosticIds.EndpointLayout or HttpDiagnosticIds.Colocation => NamespaceTitle,
-            _ => RenameTitle
-        };
+        return s_fixes.Single(fix => fix.Id == id).Title;
     }
 }

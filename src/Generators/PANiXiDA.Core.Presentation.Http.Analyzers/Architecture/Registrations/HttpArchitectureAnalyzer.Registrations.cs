@@ -23,8 +23,8 @@ public sealed partial class HttpArchitectureAnalyzer
             AnalyzeAuthorization(context, registrations, registration, groupAuthorization);
             var accepts = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Accepts));
             var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces)).ToArray();
-            AddContracts(accepts.SelectMany(MetadataTypes), inputs, endpoint);
-            AddContracts(produces.SelectMany(MetadataTypes), outputs, endpoint);
+            AddContracts(accepts.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpRouteMetadata.RequestTypeArgument)), inputs, endpoint);
+            AddContracts(produces.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpMemberNames.ResponseTypeParameter)), outputs, endpoint);
 
             if (registration.HandlerMethod is { } handler)
             {

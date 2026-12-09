@@ -16,9 +16,9 @@ internal static partial class HttpEdits
     private static Solution? ReplaceEquivalentConstructor(Document document, SemanticModel model, IObjectCreationOperation creation,
         INamedTypeSymbol endpoint, CancellationToken cancellationToken)
     {
-        if (creation.Initializer is not null || creation.Constructor is null
+        if (creation.Initializer is not null || creation.Constructor is not { IsVararg: false }
             || creation.Syntax is not BaseObjectCreationExpressionSyntax { ArgumentList: not null }
-            || creation.Arguments.Any(value => value.IsImplicit || value.Parameter?.RefKind != RefKind.None)
+            || creation.Arguments.Any(value => value.IsImplicit || value.Parameter!.RefKind != RefKind.None)
             || HasSignificantTrivia(creation.Syntax))
         {
             return null;
@@ -41,12 +41,8 @@ internal static partial class HttpEdits
             SyntaxFactory.ParseExpression(mapper.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + HttpMetadataNames.NamespaceSeparator + mapper.Name)
                 .WithAdditionalAnnotations(Simplifier.Annotation),
             SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(match.Arguments)));
-        if (!HttpSymbols.Same(model.GetSpeculativeSymbolInfo(creation.Syntax.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol, mapper))
-        {
-            return null;
-        }
-
-        return Replace(document, creation.Syntax, expression, cancellationToken);
+        return EditIfBound(model, creation.Syntax.SpanStart, expression, mapper,
+            () => Replace(document, creation.Syntax, expression, cancellationToken));
     }
 
     private static MapperCall? ArgumentsForEquivalentMapper(IMethodSymbol mapper, IObjectCreationOperation actual,
@@ -59,13 +55,9 @@ internal static partial class HttpEdits
             return null;
         }
 
-        foreach (var reference in mapper.DeclaringSyntaxReferences.Concat(mapper.PartialImplementationPart?.DeclaringSyntaxReferences ?? []))
+        var declarations = mapper.DeclaringSyntaxReferences.Concat(mapper.PartialImplementationPart?.DeclaringSyntaxReferences ?? []);
+        foreach (var syntax in declarations.Select(reference => reference.GetSyntax(cancellationToken)).OfType<MethodDeclarationSyntax>())
         {
-            if (reference.GetSyntax(cancellationToken) is not MethodDeclarationSyntax syntax)
-            {
-                continue;
-            }
-
             var model = compilation.GetSemanticModel(syntax.SyntaxTree);
             var value = ConstructorExpression(syntax, model, cancellationToken);
             if (value is not null && model.GetOperation(value, cancellationToken) is IObjectCreationOperation { Initializer: null } mapped

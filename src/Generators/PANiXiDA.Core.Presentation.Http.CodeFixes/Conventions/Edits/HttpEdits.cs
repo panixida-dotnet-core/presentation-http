@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using PANiXiDA.Core.Presentation.Http.Shared;
 
@@ -34,6 +35,13 @@ internal static partial class HttpEdits
         return document.WithSyntaxRoot(root.ReplaceNode(original, updated)).Project.Solution;
     }
 
+    private static Solution? EditIfBound(SemanticModel model, int position, ExpressionSyntax expression, ISymbol? expected,
+        Func<Solution> edit)
+    {
+        var symbol = model.GetSpeculativeSymbolInfo(position, expression, SpeculativeBindingOption.BindAsExpression).Symbol;
+        return HttpSymbols.Same(symbol, expected) ? edit() : null;
+    }
+
     private static bool HasSignificantTrivia(SyntaxNode node)
     {
         return node.DescendantTrivia().Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia) && !trivia.IsKind(SyntaxKind.EndOfLineTrivia));
@@ -43,7 +51,7 @@ internal static partial class HttpEdits
     {
         return type.ContainingType is null && type.DeclaredAccessibility == Accessibility.Internal && !type.IsFileLocal
             && type.ContainingAssembly.GetAttributes().Where(attribute =>
-                attribute.AttributeClass?.ToDisplayString() == HttpMetadataNames.InternalsVisibleToAttribute)
+                attribute.AttributeClass!.ToDisplayString() == HttpMetadataNames.InternalsVisibleToAttribute)
             .All(attribute => attribute.ConstructorArguments.FirstOrDefault().Value is string name
                 && solution.Projects.Any(project => string.Equals(project.AssemblyName, name.Split(',')[0], StringComparison.OrdinalIgnoreCase)));
     }

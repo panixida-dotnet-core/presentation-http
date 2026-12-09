@@ -28,12 +28,12 @@ public sealed partial class HttpConventionCodeFixProvider
                 .Where(diagnostic => diagnostic.Location.SourceTree is not null)
                 .GroupBy(diagnostic => diagnostic.Location.SourceTree))
             {
-                if (fixAllContext.Solution.GetDocument(group.Key!) is not { } document
-                    || await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+                if (fixAllContext.Solution.GetDocument(group.Key!) is not { } document)
                 {
                     continue;
                 }
 
+                var root = await group.Key!.GetRootAsync(cancellationToken).ConfigureAwait(false);
                 var annotations = new Dictionary<SyntaxNode, SyntaxAnnotation>();
                 foreach (var diagnostic in group.OrderBy(item => item.Location.SourceSpan.Start))
                 {
@@ -56,7 +56,7 @@ public sealed partial class HttpConventionCodeFixProvider
             {
                 var document = solution.GetDocument(edit.Document)!;
                 var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-                if (root?.GetAnnotatedNodes(edit.Annotation).SingleOrDefault() is { } node
+                if (root!.GetAnnotatedNodes(edit.Annotation).SingleOrDefault() is { } node
                     && await HttpEdits.ApplyAsync(document, node, edit.Diagnostic, cancellationToken).ConfigureAwait(false) is { } updated)
                 {
                     solution = updated;

@@ -17,6 +17,8 @@ public sealed partial class HttpCodeFixTests
             internal static class Uses
             {
                 internal static string Name => new {{name}}().Name;
+                internal static string ReadName() => Display(new {{name}}());
+                private static string Display(IEndpoint endpoint) => endpoint.Name;
             }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
@@ -42,6 +44,50 @@ public sealed partial class HttpCodeFixTests
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PANHTTP006");
 
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Theory(DisplayName = "Renaming an endpoint preserves external references to its CLR name")]
+    [InlineData("typeof(List).FullName!")]
+    [InlineData("nameof(List)")]
+    public async Task TypeRenameRetainsClrNameReferences(string name)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var endpoint = workspace.AddEndpoint("List", SimpleMap);
+        workspace.Add("Uses.cs", $$"""
+            using Sample.Presentation.Features.Widgets.Read.List;
+            internal static class Uses { internal static string Name => {{name}}; }
+            """);
+        var current = workspace.Project.GetDocument(endpoint.Id)!;
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(current.Project)).ShouldHaveSingleItem();
+
+        (await HttpWorkspace.ActionsAsync(current, diagnostic)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A Mapperly type gains the Mapper suffix and its C# references are updated")]
+    public async Task MapperRenameKeepsReferences()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.Add("MapperAttribute.cs", """
+            namespace Riok.Mapperly.Abstractions;
+            internal sealed class MapperAttribute : Attribute;
+            """);
+        var mapper = workspace.Add("Features/Widgets/Read/List/ConvertSlice.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            [Riok.Mapperly.Abstractions.Mapper]
+            internal static class ConvertSlice { internal static int Read() => 1; }
+            """);
+        var consumer = workspace.Add("Read.cs", """
+            using Sample.Presentation.Features.Widgets.Read.List;
+            internal static class Reader { internal static int Read() => ConvertSlice.Read(); }
+            """);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PANHTTP008");
+
+        var solution = await ApplyAsync(workspace.Project.GetDocument(mapper.Id)!, diagnostic);
+
+        (await TextAsync(solution, consumer)).ShouldContain("ConvertSliceMapper.Read()");
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(mapper.Project.Id)!)).ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "Only unreferenced private metadata setters can be removed")]

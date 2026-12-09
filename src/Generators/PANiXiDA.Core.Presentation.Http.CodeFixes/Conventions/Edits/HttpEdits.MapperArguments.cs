@@ -13,7 +13,7 @@ internal static partial class HttpEdits
     {
         if (mapper.Parameters.Length != actual.Arguments.Length
             || mapped.Arguments.Any(argument => argument.Value is not IParameterReferenceOperation parameter
-                || parameter.Parameter.Ordinal != argument.Parameter?.Ordinal || parameter.Parameter.RefKind != RefKind.None
+                || parameter.Parameter.Ordinal != argument.Parameter!.Ordinal || parameter.Parameter.RefKind != RefKind.None
                 || !HttpSymbols.Same(parameter.Type, argument.Parameter.Type)))
         {
             return null;
@@ -37,7 +37,7 @@ internal static partial class HttpEdits
         ExpressionSyntax? receiver = null;
         for (var index = 0; index < originalArguments.Length; index++)
         {
-            if (originalArguments[index].Parameter?.Ordinal != mappedArguments[index].Parameter?.Ordinal
+            if (originalArguments[index].Parameter!.Ordinal != mappedArguments[index].Parameter!.Ordinal
                 || originalArguments[index].Value is not IPropertyReferenceOperation { Instance: { } instance } original
                 || mappedArguments[index].Value is not IPropertyReferenceOperation { Instance: IParameterReferenceOperation root } forwarded
                 || !HttpSymbols.Same(root.Parameter, parameter) || !HttpSymbols.Same(original.Property, forwarded.Property)
@@ -63,7 +63,7 @@ internal static partial class HttpEdits
             receiver = syntax;
         }
 
-        return receiver is null ? null : [SyntaxFactory.Argument(receiver.WithoutTrivia())
+        return [SyntaxFactory.Argument(receiver!.WithoutTrivia())
             .WithNameColon(SyntaxFactory.NameColon(parameter.Name))];
     }
 
