@@ -6,6 +6,11 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
+    private ITypeSymbol BindType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path)
+    {
+        return Substitute(type, symbols.Compilation, path, path.Count - 1);
+    }
+
     private static ITypeSymbol Substitute(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path, int scope)
     {
         if (type is ITypeParameterSymbol parameter)

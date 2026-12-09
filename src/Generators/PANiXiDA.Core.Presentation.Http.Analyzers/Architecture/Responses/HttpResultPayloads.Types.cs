@@ -16,19 +16,19 @@ internal sealed partial class HttpResultPayloads
             return [];
         }
 
-        return PayloadsFromType(type, path);
+        return PayloadsFromType(BindType(type, path));
     }
 
-    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path)
+    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type)
     {
         var result = ResultType(type);
         if (result is INamedTypeSymbol union && IsResultUnion(union))
         {
-            return union.TypeArguments.SelectMany(alternative => PayloadsFromType(alternative, path));
+            return union.TypeArguments.SelectMany(PayloadsFromType);
         }
 
         var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
-        return Payloads(ResultValueType(result), isTypedOk, isTypedOk, path);
+        return Payloads(ResultValueType(result), isTypedOk, isTypedOk);
     }
 
     private bool IsResultUnion(INamedTypeSymbol type)

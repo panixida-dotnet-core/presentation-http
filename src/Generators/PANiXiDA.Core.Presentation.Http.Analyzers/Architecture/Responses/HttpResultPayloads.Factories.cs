@@ -54,18 +54,13 @@ internal sealed partial class HttpResultPayloads
             type = HttpOperations.Unwrap(HttpOperations.Argument(call, ValueArgument)?.Value)?.Type;
         }
 
-        return Payloads(type, ReturnsHttpOk(method.Name, call), isTyped && method.Name == HttpMemberNames.Ok, path);
+        var boundType = type is null ? null : BindType(type, path);
+        return Payloads(boundType, ReturnsHttpOk(method.Name, call), isTyped && method.Name == HttpMemberNames.Ok);
     }
 
-    private IEnumerable<Payload> Payloads(ITypeSymbol? type, bool isHttpOk, bool isTypedOk, IReadOnlyList<IMethodSymbol> path)
+    private static IEnumerable<Payload> Payloads(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)
     {
-        if (type is null && !isHttpOk)
-        {
-            return [];
-        }
-
-        var payload = type is null ? null : Substitute(type, symbols.Compilation, path, path.Count - 1);
-        return [new Payload(payload, isHttpOk, isTypedOk)];
+        return type is null && !isHttpOk ? [] : [new Payload(type, isHttpOk, isTypedOk)];
     }
 
     private static bool ReturnsHttpOk(string name, IInvocationOperation? call)
