@@ -1,4 +1,4 @@
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+namespace PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 
 internal static class HttpDiagnosticProperties
 {

@@ -1,9 +1,9 @@
 using Microsoft.CodeAnalysis.CSharp;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Layout;
 
 public sealed class HttpConventionsTests
 {

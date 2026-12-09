@@ -1,8 +1,8 @@
 using Microsoft.CodeAnalysis;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {

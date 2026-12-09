@@ -2,9 +2,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Registrations;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 
 internal static class HttpPagination
 {

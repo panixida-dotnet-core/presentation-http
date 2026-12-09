@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Operations;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes;
 

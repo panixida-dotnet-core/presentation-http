@@ -2,9 +2,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
 
 internal sealed class HttpHandlerServices(HttpSymbols symbols, CancellationToken cancellationToken)
 {

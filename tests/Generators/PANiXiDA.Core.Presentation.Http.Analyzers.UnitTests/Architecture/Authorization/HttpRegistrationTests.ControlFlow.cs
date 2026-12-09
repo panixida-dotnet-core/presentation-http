@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 

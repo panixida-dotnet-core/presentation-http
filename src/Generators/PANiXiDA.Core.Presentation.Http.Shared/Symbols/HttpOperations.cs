@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static class HttpOperations
 {

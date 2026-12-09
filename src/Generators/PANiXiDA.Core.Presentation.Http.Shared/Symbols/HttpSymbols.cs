@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis;
 
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal sealed class HttpSymbols(Compilation compilation)
 {

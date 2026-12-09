@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+namespace PANiXiDA.Core.Presentation.Http.Shared.Metadata;
 
 internal static class HttpMetadata
 {

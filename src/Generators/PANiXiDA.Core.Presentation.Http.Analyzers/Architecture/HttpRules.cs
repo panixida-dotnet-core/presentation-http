@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 
 internal static class HttpRules
 {

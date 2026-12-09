@@ -1,8 +1,9 @@
 using Microsoft.CodeAnalysis;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Responses;
 
 public sealed partial class HttpResultPayloadsTests
 {

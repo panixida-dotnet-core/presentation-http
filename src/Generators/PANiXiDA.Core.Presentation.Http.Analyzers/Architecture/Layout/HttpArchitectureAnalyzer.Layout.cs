@@ -1,7 +1,11 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+using PANiXiDA.Core.Presentation.Http.Shared.Metadata;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 

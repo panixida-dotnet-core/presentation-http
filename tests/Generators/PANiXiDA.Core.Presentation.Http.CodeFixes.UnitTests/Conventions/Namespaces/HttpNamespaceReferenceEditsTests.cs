@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
-namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
+namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Conventions.Namespaces;
 
 public sealed class HttpNamespaceReferenceEditsTests
 {

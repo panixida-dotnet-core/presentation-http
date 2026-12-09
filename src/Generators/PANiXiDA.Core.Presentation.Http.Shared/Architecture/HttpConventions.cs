@@ -1,7 +1,9 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 
 internal sealed class HttpConventions
 {

@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis;
 
-namespace PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, CancellationToken token)
 {

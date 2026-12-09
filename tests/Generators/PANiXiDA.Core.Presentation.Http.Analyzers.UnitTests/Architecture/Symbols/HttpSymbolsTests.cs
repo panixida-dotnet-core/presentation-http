@@ -1,9 +1,10 @@
 using Microsoft.CodeAnalysis.CSharp;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Symbols;
 
 public sealed class HttpSymbolsTests
 {

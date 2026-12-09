@@ -1,9 +1,10 @@
 using Microsoft.CodeAnalysis;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
-using PANiXiDA.Core.Presentation.Http.Shared;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Responses;
 
 public sealed partial class HttpResultPayloadsTests
 {
@@ -21,7 +22,7 @@ public sealed partial class HttpResultPayloadsTests
 
         var payloads = new HttpResultPayloads(new HttpSymbols(compilation), HttpWorkspace.Token);
 
-        return payloads.ForHandler(handler, null)
-            .Select(payload => $"{payload.Type?.ToDisplayString()}|{payload.IsHttpOk}|{payload.IsTypedOk}").Distinct().ToArray();
+        return [.. payloads.ForHandler(handler, null)
+            .Select(payload => $"{payload.Type?.ToDisplayString()}|{payload.IsHttpOk}|{payload.IsTypedOk}").Distinct()];
     }
 }

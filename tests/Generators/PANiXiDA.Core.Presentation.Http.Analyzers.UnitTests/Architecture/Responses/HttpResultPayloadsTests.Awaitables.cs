@@ -1,4 +1,4 @@
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Responses;
 
 public sealed partial class HttpResultPayloadsTests
 {
