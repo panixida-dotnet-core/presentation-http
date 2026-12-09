@@ -24,10 +24,11 @@ public sealed partial class HttpArchitectureAnalyzer
         var inputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var outputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var methods = new HashSet<IMethodSymbol>(endpoint.GetMembers().OfType<IMethodSymbol>(), SymbolEqualityComparer.Default);
+        var reportedDuplicates = new HashSet<TextSpan>();
 
         foreach (var registration in registrations.ForEndpoint(endpoint))
         {
-            AnalyzeAuthorization(context, registrations, registration, groupAuthorization);
+            AnalyzeAuthorization(context, registrations, registration, groupAuthorization, reportedDuplicates);
             var accepts = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Accepts));
             var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces)).ToArray();
             AddContracts(accepts.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpRouteMetadata.RequestTypeArgument)), inputs, endpoint);

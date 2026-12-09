@@ -16,8 +16,6 @@ internal sealed partial class HttpRegistrations
     private const string MapFallback = "MapFallback";
     private const string MapGroup = "MapGroup";
     private const string GroupProperty = "Group";
-    private const string ApplyMetadata = "ApplyMetadata";
-    private const string BuilderArgument = "builder";
 
     private static readonly HashSet<string> s_registrationNames = new(StringComparer.Ordinal)
     {
@@ -82,41 +80,6 @@ internal sealed partial class HttpRegistrations
     private bool IsMapGroup(IInvocationOperation call)
     {
         return call.TargetMethod.Name == MapGroup && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions);
-    }
-
-    private bool AppliesTo(IInvocationOperation convention, IInvocationOperation registration)
-    {
-        return RunsWith(convention.Syntax, registration.Syntax)
-            && HttpOperations.SameSyntax(Origin(HttpOperations.Receiver(convention)), registration);
-    }
-
-    private IOperation? Origin(IOperation? value)
-    {
-        while (true)
-        {
-            value = HttpOperations.Unwrap(value);
-            switch (value)
-            {
-                case ILocalReferenceOperation local:
-                    var initializer = HttpOperations.LocalValue(local, cancellationToken);
-                    if (initializer is null)
-                    {
-                        return value;
-                    }
-
-                    value = initializer;
-                    break;
-                case IInvocationOperation invocation when
-                    HttpOperations.IsDeclaredBy(invocation, symbols.MapBuilder) && invocation.TargetMethod.Name == ApplyMetadata:
-                    value = HttpOperations.Argument(invocation, BuilderArgument)!.Value;
-                    break;
-                case IInvocationOperation invocation when IsFluentConvention(invocation):
-                    value = HttpOperations.Receiver(invocation);
-                    break;
-                default:
-                    return value;
-            }
-        }
     }
 
     private bool IsFluentConvention(IInvocationOperation invocation)

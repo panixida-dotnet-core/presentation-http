@@ -58,4 +58,34 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
     }
+
+    [Theory(DisplayName = "A typed result contract proves the payload of a virtual handler or callback")]
+    [InlineData("factory.Handle", "PaginationResult<ItemResponse>", false)]
+    [InlineData("Handle", "PaginationResult<ItemResponse>", false)]
+    [InlineData("factory.Handle", "string", true)]
+    [InlineData("Handle", "string", true)]
+    public async Task PaginationUsesDeclaredResultForVirtualDispatch(string handler, string payload, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            private readonly PageFactory factory = new();
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<ItemResponse>>();
+            private IResult Handle([AsParameters] PaginationParameters parameters) => ReadPage().ToHttpResult(onSuccess: factory.Create);
+            private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/Contracts.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            internal class PageFactory
+            {
+                public virtual Ok<{{payload}}> Handle([AsParameters] PaginationParameters parameters) => throw new NotImplementedException();
+                public virtual Ok<{{payload}}> Create(PaginationResult<ItemResponse> page) => throw new NotImplementedException();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
+    }
 }

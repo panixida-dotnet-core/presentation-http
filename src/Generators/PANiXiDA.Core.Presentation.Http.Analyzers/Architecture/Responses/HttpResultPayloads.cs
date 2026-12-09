@@ -43,7 +43,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
         if (!CanInspectImplementation(method))
         {
-            return [];
+            return PayloadsFromType(BindType(method.ReturnType, path));
         }
 
         return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.SelectMany(reference =>

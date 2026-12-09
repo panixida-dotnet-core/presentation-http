@@ -12,6 +12,7 @@ internal static partial class HttpEdits
     private static ArgumentSyntax[]? ForwardedArguments(IMethodSymbol mapper, IObjectCreationOperation actual, IObjectCreationOperation mapped)
     {
         if (mapper.Parameters.Length != actual.Arguments.Length
+            || actual.Arguments.Any(argument => argument.Value.DescendantsAndSelf().OfType<IInterpolatedStringHandlerCreationOperation>().Any())
             || mapped.Arguments.Any(argument => argument.Value is not IParameterReferenceOperation parameter
                 || parameter.Parameter.Ordinal != argument.Parameter!.Ordinal || parameter.Parameter.RefKind != RefKind.None
                 || !HttpSymbols.Same(parameter.Type, argument.Parameter.Type)))
