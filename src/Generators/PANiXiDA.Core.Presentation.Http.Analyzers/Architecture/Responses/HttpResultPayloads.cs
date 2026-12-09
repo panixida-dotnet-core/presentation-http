@@ -40,6 +40,11 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             return Returns(lambda.Body, path);
         }
 
+        if (!CanInspectImplementation(method))
+        {
+            return [];
+        }
+
         return method.DeclaringSyntaxReferences.SelectMany(reference =>
         {
             var declaration = reference.GetSyntax(cancellationToken);
@@ -51,6 +56,12 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
                 _ => []
             };
         });
+    }
+
+    private static bool CanInspectImplementation(IMethodSymbol method)
+    {
+        var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
+        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
     }
 
     private IEnumerable<Payload> Returns(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)

@@ -34,12 +34,6 @@ internal sealed partial class HttpResultPayloads
             && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
     }
 
-    private static bool CanInspectImplementation(IMethodSymbol method)
-    {
-        var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
-        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
-    }
-
     private bool IsResultFactory(IMethodSymbol method)
     {
         return HttpSymbols.Same(method.ContainingType, symbols.TypedResults) || HttpSymbols.Same(method.ContainingType, symbols.Results);

@@ -4,6 +4,33 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Only a known mapped handler implementation can establish a paginated response")]
+    [InlineData("virtual", "internal sealed class AlternateFactory : PageFactory { public override IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(\"wrong\"); }", "AlternateFactory", true)]
+    [InlineData("", "", "PageFactory", false)]
+    public async Task PaginationHandlerDispatch(string modifier, string overrideType, string implementation, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            private readonly PageFactory factory = new {{implementation}}();
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, factory.Handle).Produces<PaginationResult<ItemResponse>>();
+            """);
+        workspace.Add("Features/Widgets/Read/List/Contracts.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            internal class PageFactory
+            {
+                public {{modifier}} IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(ReadPage());
+                private static PaginationResult<ItemResponse> ReadPage() => throw new NotImplementedException();
+            }
+            {{overrideType}}
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "Only a known success callback implementation can establish a paginated response")]
     [InlineData("virtual", "internal sealed class AlternateFactory : PageFactory { public override IResult Create(PaginationResult<ItemResponse> page) => TypedResults.Ok(\"wrong\"); }", true)]
     [InlineData("", "", false)]

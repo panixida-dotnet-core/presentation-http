@@ -36,7 +36,7 @@ internal sealed partial class HttpResultPayloads
         {
             IAnonymousFunctionOperation callback => Returns(callback.Body, visited),
             IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
-            IMethodReferenceOperation callback when CanInspectImplementation(callback.Method) => ReturnedValues(callback.Method, callback, visited),
+            IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
             _ => []
         };
     }
