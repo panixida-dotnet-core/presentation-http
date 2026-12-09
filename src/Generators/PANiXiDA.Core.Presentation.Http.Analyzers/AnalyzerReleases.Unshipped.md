@@ -4,20 +4,20 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
-PANHTTP001 | PPresentationHttp | Warning | GroupLayout
-PANHTTP002 | PPresentationHttp | Warning | GroupTypeName
-PANHTTP003 | PPresentationHttp | Warning | GroupName
-PANHTTP004 | PPresentationHttp | Warning | GroupProperty
-PANHTTP005 | PPresentationHttp | Warning | EndpointLayout
-PANHTTP006 | PPresentationHttp | Warning | EndpointSuffix
-PANHTTP007 | PPresentationHttp | Warning | Sealed
-PANHTTP008 | PPresentationHttp | Warning | MapperSuffix
-PANHTTP009 | PPresentationHttp | Warning | RequestSuffix
-PANHTTP010 | PPresentationHttp | Warning | ResponseSuffix
-PANHTTP011 | PPresentationHttp | Warning | Colocation
-PANHTTP012 | PPresentationHttp | Warning | CreatedRoute
-PANHTTP013 | PPresentationHttp | Warning | MediatorMapping
-PANHTTP014 | PPresentationHttp | Warning | MetadataFormat
-PANHTTP015 | PPresentationHttp | Warning | Authorization
-PANHTTP016 | PPresentationHttp | Warning | DuplicateAuthorization
-PANHTTP017 | PPresentationHttp | Warning | Pagination
+PHTTP001 | PHttp | Warning | GroupLayout
+PHTTP002 | PHttp | Warning | GroupTypeName
+PHTTP003 | PHttp | Warning | GroupName
+PHTTP004 | PHttp | Warning | GroupProperty
+PHTTP005 | PHttp | Warning | EndpointLayout
+PHTTP006 | PHttp | Warning | EndpointSuffix
+PHTTP007 | PHttp | Warning | Sealed
+PHTTP008 | PHttp | Warning | MapperSuffix
+PHTTP009 | PHttp | Warning | RequestSuffix
+PHTTP010 | PHttp | Warning | ResponseSuffix
+PHTTP011 | PHttp | Warning | Colocation
+PHTTP012 | PHttp | Warning | CreatedRoute
+PHTTP013 | PHttp | Warning | MediatorMapping
+PHTTP014 | PHttp | Warning | MetadataFormat
+PHTTP015 | PHttp | Warning | Authorization
+PHTTP016 | PHttp | Warning | DuplicateAuthorization
+PHTTP017 | PHttp | Warning | Pagination

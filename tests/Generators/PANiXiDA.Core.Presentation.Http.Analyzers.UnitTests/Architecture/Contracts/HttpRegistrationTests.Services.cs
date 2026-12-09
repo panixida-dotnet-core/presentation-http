@@ -60,7 +60,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP009", "PHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("ClosedRepository"));
     }
 
@@ -97,7 +97,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP009", "PHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("KeyedWidget"));
     }
 
@@ -140,7 +140,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP009", "PHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("BodyService"));
     }
 }

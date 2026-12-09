@@ -35,7 +35,7 @@ public sealed partial class HttpArchitectureAnalyzerTests
         }
 
         var diagnostic = diagnostics.ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PANHTTP001");
+        diagnostic.Id.ShouldBe("PHTTP001");
         diagnostic.Properties.Values.ShouldBe([target]);
         diagnostic.Location.SourceTree!.FilePath.ShouldEndWith(file);
     }
@@ -65,7 +65,7 @@ public sealed partial class HttpArchitectureAnalyzerTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(misplaced ? ["PANHTTP001"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(misplaced ? ["PHTTP001"] : []);
     }
 
     [Theory(DisplayName = "A constant route is checked even when the other metadata is computed")]
@@ -79,7 +79,7 @@ public sealed partial class HttpArchitectureAnalyzerTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP014");
+        diagnostic.Id.ShouldBe("PHTTP014");
         diagnostic.GetMessage().ShouldContain("Route");
     }
 }

@@ -5,8 +5,8 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 public sealed partial class HttpCodeFixTests
 {
     [Theory(DisplayName = "The endpoint declaration fix updates references and is stable on a second pass")]
-    [InlineData("PANHTTP006", "internal sealed", "List", "internal sealed class ListEndpoint")]
-    [InlineData("PANHTTP007", "internal", "ListEndpoint", "internal sealed class ListEndpoint")]
+    [InlineData("PHTTP006", "internal sealed", "List", "internal sealed class ListEndpoint")]
+    [InlineData("PHTTP007", "internal", "ListEndpoint", "internal sealed class ListEndpoint")]
     public async Task DeclarationFix(string id, string modifiers, string name, string expected)
     {
         using var workspace = new HttpWorkspace();
@@ -41,7 +41,7 @@ public sealed partial class HttpCodeFixTests
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         var endpoint = workspace.AddEndpoint("List", SimpleMap, metadata: $"public string Route => {route};");
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PANHTTP006");
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PHTTP006");
 
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
@@ -82,7 +82,7 @@ public sealed partial class HttpCodeFixTests
             internal static class Reader { internal static int Read() => ConvertSlice.Read(); }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PANHTTP008");
+        diagnostic.Id.ShouldBe("PHTTP008");
 
         var solution = await ApplyAsync(workspace.Project.GetDocument(mapper.Id)!, diagnostic);
 
@@ -118,7 +118,7 @@ public sealed partial class HttpCodeFixTests
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP004");
+        diagnostic.Id.ShouldBe("PHTTP004");
         (await HttpWorkspace.ActionsAsync(group, diagnostic)).ShouldBeEmpty();
     }
 
@@ -139,7 +139,7 @@ public sealed partial class HttpCodeFixTests
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP002");
+        diagnostic.Id.ShouldBe("PHTTP002");
         var solution = await ApplyAsync(group, diagnostic);
 
         (await TextAsync(solution, group)).ShouldContain("MapGroupEndpoints<WidgetsEndpoints>");
@@ -166,7 +166,7 @@ public sealed partial class HttpCodeFixTests
             }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PANHTTP002");
+        diagnostic.Id.ShouldBe("PHTTP002");
 
         var actions = await HttpWorkspace.ActionsAsync(endpoint, diagnostic);
 
@@ -207,7 +207,7 @@ public sealed partial class HttpCodeFixTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP007");
+        diagnostic.Id.ShouldBe("PHTTP007");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 }

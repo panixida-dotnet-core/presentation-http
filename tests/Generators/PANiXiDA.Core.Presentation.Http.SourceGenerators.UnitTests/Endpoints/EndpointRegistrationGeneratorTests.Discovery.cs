@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-using PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
+using PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints;
 
 namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests.Endpoints;
 

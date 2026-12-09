@@ -9,7 +9,7 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
         <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.Analyzers" />
         <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests" />
-        <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.Generators" />
+        <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.SourceGenerators" />
         <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.CodeFixes" />
     </ItemGroup>
 </Project>

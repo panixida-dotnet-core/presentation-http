@@ -27,7 +27,7 @@ internal sealed class HttpConventions
     internal const string RequestSuffix = "Request";
     internal const string ResponseSuffix = "Response";
     internal const string GeneratedFileSuffix = ".g.cs";
-    internal const string DiagnosticCategory = "PPresentationHttp";
+    internal const string DiagnosticCategory = "PHttp";
     internal const int OkStatusCode = 200;
 
     private HttpConventions(AnalyzerConfigOptions options, AnalyzerConfigOptions global, string assemblyName)

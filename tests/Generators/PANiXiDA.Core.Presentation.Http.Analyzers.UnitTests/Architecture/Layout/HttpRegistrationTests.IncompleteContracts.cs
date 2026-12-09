@@ -19,7 +19,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0535", "CS0535");
 
-        diagnostics.Count(diagnostic => diagnostic.Id == "PANHTTP004").ShouldBe(2);
+        diagnostics.Count(diagnostic => diagnostic.Id == "PHTTP004").ShouldBe(2);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Location.SourceTree != null);
     }
 
@@ -31,7 +31,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0535")).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP004");
+        diagnostic.Id.ShouldBe("PHTTP004");
     }
 
     [Fact(DisplayName = "A source folder in another namespace identifies an actionable co-location target")]
@@ -50,7 +50,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP011");
+        diagnostic.Id.ShouldBe("PHTTP011");
         diagnostic.Properties["Target"].ShouldBe("Sample.Presentation.Features.Widgets.Read.List");
     }
 

@@ -35,7 +35,7 @@ public sealed partial class HttpCodeFixTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP013");
+        diagnostic.Id.ShouldBe("PHTTP013");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 
@@ -69,7 +69,7 @@ public sealed partial class HttpCodeFixTests
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP013");
+        diagnostic.Id.ShouldBe("PHTTP013");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 
@@ -101,7 +101,7 @@ public sealed partial class HttpCodeFixTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP013");
+        diagnostic.Id.ShouldBe("PHTTP013");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 }

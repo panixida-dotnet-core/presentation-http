@@ -95,7 +95,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PANHTTP017"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
     }
 
     [Theory(DisplayName = "Pagination resolves typed result unions returned through properties")]
@@ -119,7 +119,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PANHTTP017"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
     }
 
     [Fact(DisplayName = "Typed unions and the HTTP success callback expose the paginated response")]

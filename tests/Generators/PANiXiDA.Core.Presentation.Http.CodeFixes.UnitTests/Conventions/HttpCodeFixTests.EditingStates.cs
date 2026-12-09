@@ -11,11 +11,11 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 public sealed partial class HttpCodeFixTests
 {
     private const string EndpointClass = "ListEndpoint";
-    private const string EndpointLayoutDiagnostic = "PANHTTP005";
-    private const string EndpointSuffixDiagnostic = "PANHTTP006";
-    private const string RouteNameDiagnostic = "PANHTTP012";
-    private const string MapperDiagnostic = "PANHTTP013";
-    private const string RedundantAuthorizationDiagnostic = "PANHTTP016";
+    private const string EndpointLayoutDiagnostic = "PHTTP005";
+    private const string EndpointSuffixDiagnostic = "PHTTP006";
+    private const string RouteNameDiagnostic = "PHTTP012";
+    private const string MapperDiagnostic = "PHTTP013";
+    private const string RedundantAuthorizationDiagnostic = "PHTTP016";
 
     [Theory(DisplayName = "The route fixer declines stale locations and expressions that have no constant route name")]
     [InlineData("return TypedResults.NoContent();", EndpointClass)]

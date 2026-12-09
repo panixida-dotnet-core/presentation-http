@@ -22,7 +22,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0182")).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Control flow prevents a different statement from supplying authorization")]
@@ -44,7 +44,7 @@ public sealed partial class HttpRegistrationTests
             }
             """);
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Authorization in an unconditional operand runs with its registration")]

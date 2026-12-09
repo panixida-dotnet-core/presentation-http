@@ -31,7 +31,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
     }
 
     [Fact(DisplayName = "A group declaration differs from a separately declared endpoint policy")]
@@ -51,9 +51,9 @@ public sealed partial class HttpRegistrationTests
     }
     [Theory(DisplayName = "Authorization inherited from multiple mappings applies only when each mapping makes the same decision")]
     [InlineData("RequireAuthorization()", "", null)]
-    [InlineData("RequireAuthorization()", ".RequireAuthorization()", "PANHTTP016")]
+    [InlineData("RequireAuthorization()", ".RequireAuthorization()", "PHTTP016")]
     [InlineData("AllowAnonymous()", ".RequireAuthorization()", null)]
-    [InlineData("", "", "PANHTTP015")]
+    [InlineData("", "", "PHTTP015")]
     [InlineData("", ".RequireAuthorization()", null)]
     public async Task MultipleMappingsAuthorizeIndependently(string secondDecision, string localDecision, string? expected)
     {
@@ -97,7 +97,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP015", "PANHTTP016"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP015", "PHTTP016"]);
     }
 
     [Fact(DisplayName = "Group metadata is associated with the custom route group passed to EndpointMapper")]
@@ -121,7 +121,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP016");
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PHTTP016");
     }
 
     [Theory(DisplayName = "Endpoint registration inherits authorization from its parent route groups")]
@@ -145,12 +145,12 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP016");
+        diagnostic.Id.ShouldBe("PHTTP016");
     }
 
     [Theory(DisplayName = "Registrations mapped through the builder group retain authorization and pagination checks")]
-    [InlineData("", "PANHTTP015")]
-    [InlineData("group.RequireAuthorization();", "PANHTTP016")]
+    [InlineData("", "PHTTP015")]
+    [InlineData("group.RequireAuthorization();", "PHTTP016")]
     public async Task RegistrationThroughBuilderGroup(string authorization, string expected)
     {
         using var workspace = new HttpWorkspace();
@@ -173,7 +173,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe([expected, "PANHTTP017"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe([expected, "PHTTP017"]);
     }
 
     [Theory(DisplayName = "Registrations through nested endpoint subgroups retain the originating builder")]
@@ -205,6 +205,6 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PANHTTP015"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
     }
 }

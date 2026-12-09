@@ -8,7 +8,7 @@ using System.Text;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
+namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints;
 
 /// <summary>
 /// Generates endpoint discovery results and constructor factories for the consuming assembly.

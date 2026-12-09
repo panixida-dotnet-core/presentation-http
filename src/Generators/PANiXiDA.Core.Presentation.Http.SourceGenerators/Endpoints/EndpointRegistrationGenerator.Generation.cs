@@ -6,7 +6,7 @@ using System.Text;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
+namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints;
 
 public sealed partial class EndpointRegistrationGenerator
 {

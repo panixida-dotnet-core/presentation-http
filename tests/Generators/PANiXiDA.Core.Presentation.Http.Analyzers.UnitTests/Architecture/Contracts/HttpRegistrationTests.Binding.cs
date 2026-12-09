@@ -20,7 +20,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP011");
+        diagnostic.Id.ShouldBe("PHTTP011");
         diagnostic.GetMessage().ShouldContain("ExternalMapper");
     }
     [Theory(DisplayName = "Referenced generic services use DI unless explicitly bound to the request")]
@@ -50,7 +50,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(request ? ["PANHTTP009", "PANHTTP011"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(request ? ["PHTTP009", "PHTTP011"] : []);
     }
 
     [Fact(DisplayName = "Explicit body binding takes precedence over an inferred service")]
@@ -74,7 +74,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP009", "PANHTTP011"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP009", "PHTTP011"]);
     }
 
     [Fact(DisplayName = "An inline handler produces one diagnostic per violating invocation")]
@@ -97,7 +97,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP012", "PANHTTP013"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP012", "PHTTP013"]);
     }
 
     [Theory(DisplayName = "IResult handlers enforce response conventions on their returned payloads")]
@@ -122,7 +122,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PANHTTP010", "PANHTTP011"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP010", "PHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("Payload"));
     }
     [Fact(DisplayName = "Open handler type parameters and framework-bound arrays are not request DTOs")]

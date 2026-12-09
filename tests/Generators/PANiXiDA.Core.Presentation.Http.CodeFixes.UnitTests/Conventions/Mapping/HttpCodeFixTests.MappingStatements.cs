@@ -39,7 +39,7 @@ public sealed partial class HttpCodeFixTests
             }
             """);
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PANHTTP013");
+        diagnostic.Id.ShouldBe("PHTTP013");
 
         var actions = await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
 

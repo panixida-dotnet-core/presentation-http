@@ -30,7 +30,7 @@ public sealed partial class HttpRegistrationTests
         if (invalid)
         {
             var diagnostic = diagnostics.ShouldHaveSingleItem();
-            diagnostic.Id.ShouldBe("PANHTTP012");
+            diagnostic.Id.ShouldBe("PHTTP012");
             var text = await document.GetTextAsync(HttpWorkspace.Token);
             text.ToString(diagnostic.Location.SourceSpan).ShouldBe(target);
         }

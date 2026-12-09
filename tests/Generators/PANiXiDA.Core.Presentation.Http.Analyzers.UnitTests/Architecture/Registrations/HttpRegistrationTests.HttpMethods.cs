@@ -29,7 +29,7 @@ public sealed partial class HttpRegistrationTests
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
         var source = await endpoint.GetTextAsync(HttpWorkspace.Token);
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
         source.ToString(diagnostic.Location.SourceSpan).ShouldBe(mapping);
         diagnostic.Location.SourceSpan.Start.ShouldBe(source.ToString().LastIndexOf(mapping, StringComparison.Ordinal));
     }

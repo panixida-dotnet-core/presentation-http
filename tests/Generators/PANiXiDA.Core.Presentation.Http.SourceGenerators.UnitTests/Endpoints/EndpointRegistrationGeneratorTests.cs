@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-using PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
+using PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints;
 
 namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests.Endpoints;
 
@@ -51,7 +51,10 @@ public sealed partial class EndpointRegistrationGeneratorTests
         }
         else
         {
-            diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe([expectedDiagnostic]);
+            var diagnostic = diagnostics.ShouldHaveSingleItem();
+            diagnostic.Id.ShouldBe(expectedDiagnostic);
+            diagnostic.Descriptor.Category.ShouldBe("PHttp");
+            diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
         }
         var compilerErrors = updated
             .GetDiagnostics(TestContext.Current.CancellationToken)

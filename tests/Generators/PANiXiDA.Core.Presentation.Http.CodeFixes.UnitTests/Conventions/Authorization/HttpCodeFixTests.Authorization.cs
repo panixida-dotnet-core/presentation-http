@@ -26,16 +26,16 @@ public sealed partial class HttpCodeFixTests
             private static NoContent Handle() => TypedResults.NoContent();
             """, modifiers: "internal");
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
-        var authorization = diagnostics.Where(diagnostic => diagnostic.Id == "PANHTTP016").ToArray();
+        var authorization = diagnostics.Where(diagnostic => diagnostic.Id == "PHTTP016").ToArray();
         authorization.Length.ShouldBe(3);
-        var sealing = diagnostics.Where(diagnostic => diagnostic.Id == "PANHTTP007").ShouldHaveSingleItem();
+        var sealing = diagnostics.Where(diagnostic => diagnostic.Id == "PHTTP007").ShouldHaveSingleItem();
 
         var single = (await HttpWorkspace.ActionsAsync(endpoint, authorization[0])).ShouldHaveSingleItem();
         var other = (await HttpWorkspace.ActionsAsync(endpoint, sealing)).ShouldHaveSingleItem();
-        string[] ids = ["PANHTTP007", "PANHTTP016"];
+        string[] ids = ["PHTTP007", "PHTTP016"];
         var action = await HttpWorkspace.FixAllAsync(endpoint, ids, single.EquivalenceKey!, scope);
-        var unkeyed = await HttpWorkspace.FixAllAsync(endpoint, ["PANHTTP016"], null, scope);
-        var scoped = await HttpWorkspace.FixAllAsync(endpoint, ["PANHTTP016"], other.EquivalenceKey, scope);
+        var unkeyed = await HttpWorkspace.FixAllAsync(endpoint, ["PHTTP016"], null, scope);
+        var scoped = await HttpWorkspace.FixAllAsync(endpoint, ["PHTTP016"], other.EquivalenceKey, scope);
         var solution = await HttpWorkspace.ApplyAsync(action!);
 
         (await HttpWorkspace.FixAllAsync(endpoint, ids, null, scope)).ShouldBeNull();
@@ -46,7 +46,7 @@ public sealed partial class HttpCodeFixTests
         text.ShouldNotContain("RequireAuthorization");
         text.ShouldContain("existing.AllowAnonymous();");
         var fixedEndpoint = solution.GetDocument(endpoint.Id)!;
-        (await HttpWorkspace.AnalyzeAsync(fixedEndpoint.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP007");
+        (await HttpWorkspace.AnalyzeAsync(fixedEndpoint.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP007");
         (await HttpWorkspace.FixAllAsync(fixedEndpoint, ids, single.EquivalenceKey!, scope)).ShouldBeNull();
     }
 
@@ -63,7 +63,7 @@ public sealed partial class HttpCodeFixTests
             """);
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PANHTTP016");
+        diagnostic.Id.ShouldBe("PHTTP016");
         var actions = await HttpWorkspace.ActionsAsync(endpoint, diagnostic);
 
         if (!canFix)
@@ -100,7 +100,7 @@ public sealed partial class HttpCodeFixTests
         if (duplicates)
         {
             var diagnostic = diagnostics.ShouldHaveSingleItem();
-            diagnostic.Id.ShouldBe("PANHTTP016");
+            diagnostic.Id.ShouldBe("PHTTP016");
             (await HttpWorkspace.ActionsAsync(document, diagnostic)).ShouldBeEmpty();
         }
         else

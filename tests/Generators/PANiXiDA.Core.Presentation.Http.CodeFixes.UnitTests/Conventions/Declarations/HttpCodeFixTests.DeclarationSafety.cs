@@ -4,8 +4,8 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
 public sealed partial class HttpCodeFixTests
 {
-    private const string SealedDiagnostic = "PANHTTP007";
-    private const string GroupPropertyDiagnostic = "PANHTTP004";
+    private const string SealedDiagnostic = "PHTTP007";
+    private const string GroupPropertyDiagnostic = "PHTTP004";
 
     [Theory(DisplayName = "Sealing is withheld for already sealed and abstract types and for protected or virtual members")]
     [InlineData("internal sealed", "")]

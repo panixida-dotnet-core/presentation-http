@@ -39,7 +39,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP017");
+        diagnostic.Id.ShouldBe("PHTTP017");
         diagnostic.GetMessage().ShouldContain("Invalid");
     }
 
@@ -82,7 +82,7 @@ public sealed partial class HttpRegistrationTests
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Length.ShouldBe(4);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP017");
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
     }
 
     [Theory(DisplayName = "Pagination resolves unchanged callback aliases and checks reassigned ones conservatively")]
@@ -114,7 +114,7 @@ public sealed partial class HttpRegistrationTests
 
         if (hasDiagnostic)
         {
-            diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PANHTTP017");
+            diagnostics.ShouldHaveSingleItem().Id.ShouldBe("PHTTP017");
         }
         else
         {

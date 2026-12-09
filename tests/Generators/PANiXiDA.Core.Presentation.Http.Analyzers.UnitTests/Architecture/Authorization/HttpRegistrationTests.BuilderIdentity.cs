@@ -28,7 +28,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(reassign ? [] : ["PANHTTP016"]);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(reassign ? [] : ["PHTTP016"]);
     }
 
     [Fact(DisplayName = "Different builder parameters do not share their group authorization")]
@@ -48,7 +48,7 @@ public sealed partial class HttpRegistrationTests
             }
             """);
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "An unrelated group property does not declare authorization on the endpoint builder")]
@@ -69,7 +69,7 @@ public sealed partial class HttpRegistrationTests
             private sealed record Context(RouteGroupBuilder {{property}});
             """);
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Group authorization must apply to every way the endpoint group is registered")]
@@ -87,6 +87,6 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(required ? ["PANHTTP015"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(required ? ["PHTTP015"] : []);
     }
 }

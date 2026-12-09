@@ -42,7 +42,7 @@ Reference the package in each endpoint project with its analyzer assets enabled.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.Presentation.Http" Version="5.1.1" />
+  <PackageReference Include="PANiXiDA.Core.Presentation.Http" Version="7.0.*" />
 </ItemGroup>
 ```
 
@@ -55,7 +55,7 @@ conventions during builds, set the category severity to `error`.
 ```ini
 [*.cs]
 panixida_http.architecture = true
-dotnet_analyzer_diagnostic.category-PPresentationHttp.severity = error
+dotnet_analyzer_diagnostic.category-PHttp.severity = error
 ```
 
 The analyzer checks feature folders and namespaces, endpoint groups, request and response
@@ -64,6 +64,13 @@ contracts, mediator mapping, authorization, and pagination. The default layout i
 Configure these values using `panixida_http.features_folder`, `panixida_http.read_folder`,
 `panixida_http.write_folder` and `panixida_http.root_namespace`. The endpoint registration
 generator runs independently of this setting.
+
+Version 7.0 uses the `PHttp` category for architecture warnings `PHTTP001`–`PHTTP017`
+and endpoint generator errors `PHTTP101`–`PHTTP104`. When upgrading from 6.x, replace
+`PANHTTPSG001`–`PANHTTPSG004` with `PHTTP101`–`PHTTP104` in any diagnostic-specific
+configuration and command-line filters. Update direct references to the generator
+assembly and namespace to `PANiXiDA.Core.Presentation.Http.SourceGenerators` and
+`PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints` respectively.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to verify formatter changes and

@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Generators.Endpoints;
+namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints;
 
 internal static class ConstructorFactoryBuilder
 {

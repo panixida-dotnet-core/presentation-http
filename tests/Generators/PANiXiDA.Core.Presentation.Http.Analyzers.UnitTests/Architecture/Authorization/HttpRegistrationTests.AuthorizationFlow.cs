@@ -43,7 +43,7 @@ public sealed partial class HttpRegistrationTests
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Length.ShouldBe(4);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PANHTTP015");
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP015");
     }
 
     [Theory(DisplayName = "Short-circuit and conditional-access authorization cannot cover an unconditional route")]
@@ -66,7 +66,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
     }
 
     [Fact(DisplayName = "A handler obtained at runtime still requires authorization on its registration")]
@@ -81,7 +81,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Fallback RequestDelegate registrations require authorization intent")]
@@ -98,7 +98,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PANHTTP015"] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
     }
 
     [Theory(DisplayName = "Authorization and pagination metadata stay attached after adding an endpoint filter")]
@@ -142,7 +142,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP015");
+        diagnostic.Id.ShouldBe("PHTTP015");
     }
 
     [Fact(DisplayName = "An endpoint group declaration applies to registrations through the same builder alias")]
@@ -162,6 +162,6 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
 
-        diagnostic.Id.ShouldBe("PANHTTP016");
+        diagnostic.Id.ShouldBe("PHTTP016");
     }
 }

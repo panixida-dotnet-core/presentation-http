@@ -33,7 +33,7 @@ public sealed partial class HttpRegistrationTests
             private static IResult Handle() => TypedResults.CreatedAtRoute(routeName: new Sample.Presentation.Features.Widgets.Read.List.ListEndpoint().Name);
             """, scenario: "Create", side: "Write");
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PANHTTP015");
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Authorization and response conventions stay with their route in conditional expressions")]

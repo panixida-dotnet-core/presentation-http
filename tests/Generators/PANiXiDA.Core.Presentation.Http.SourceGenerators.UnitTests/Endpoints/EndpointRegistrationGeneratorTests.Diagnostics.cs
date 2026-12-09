@@ -3,20 +3,20 @@ namespace PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests.Endpoints;
 public sealed partial class EndpointRegistrationGeneratorTests
 {
     [Theory(DisplayName = "Endpoint generator diagnoses unsupported group types and constructors")]
-    [InlineData("private class Group : Base { }", "public class Container {", "}", "PANHTTPSG001")]
-    [InlineData("file class Group : Base { }", "", "", "PANHTTPSG001")]
-    [InlineData("public class Group<T> : Base { }", "", "", "PANHTTPSG001")]
-    [InlineData("public class Group : Base { private Group() { } }", "", "", "PANHTTPSG002")]
-    [InlineData("public class Group : Base { public Group() { } public Group(string value) { } }", "", "", "PANHTTPSG002")]
-    [InlineData("public class Group : Base { public Group(ref int value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { public Group(System.Span<int> value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public unsafe class Group : Base { public Group(int* value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public unsafe class Group : Base { public Group(delegate*<void> value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { public required string Value { get; init; } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.ServiceKey] object key) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.FromKeyedServices] object value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.FromKeyedServices(new int[] { 1 })] object value) { } }", "", "", "PANHTTPSG003")]
-    [InlineData("public class Group : Base { [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor] public Group() { } [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor] public Group(string value) { } }", "", "", "PANHTTPSG002")]
+    [InlineData("private class Group : Base { }", "public class Container {", "}", "PHTTP101")]
+    [InlineData("file class Group : Base { }", "", "", "PHTTP101")]
+    [InlineData("public class Group<T> : Base { }", "", "", "PHTTP101")]
+    [InlineData("public class Group : Base { private Group() { } }", "", "", "PHTTP102")]
+    [InlineData("public class Group : Base { public Group() { } public Group(string value) { } }", "", "", "PHTTP102")]
+    [InlineData("public class Group : Base { public Group(ref int value) { } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { public Group(System.Span<int> value) { } }", "", "", "PHTTP103")]
+    [InlineData("public unsafe class Group : Base { public Group(int* value) { } }", "", "", "PHTTP103")]
+    [InlineData("public unsafe class Group : Base { public Group(delegate*<void> value) { } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { public required string Value { get; init; } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.ServiceKey] object key) { } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.FromKeyedServices] object value) { } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { public Group([Microsoft.Extensions.DependencyInjection.FromKeyedServices(new int[] { 1 })] object value) { } }", "", "", "PHTTP103")]
+    [InlineData("public class Group : Base { [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor] public Group() { } [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor] public Group(string value) { } }", "", "", "PHTTP102")]
     public void Generate_ShouldDiagnoseUnsupportedTypes(
         string declaration,
         string prefix,
@@ -43,7 +43,7 @@ public sealed partial class EndpointRegistrationGeneratorTests
             }
             """;
 
-        var (result, _) = Compile(source, "PANHTTPSG001");
+        var (result, _) = Compile(source, "PHTTP101");
 
         result.GeneratedTrees
             .Single()
@@ -61,7 +61,7 @@ public sealed partial class EndpointRegistrationGeneratorTests
     {
         var source = GroupBaseSource + "public class Group : Base { " + members + " }";
 
-        var (result, _) = Compile(source, "PANHTTPSG003", expectedCompilerDiagnostic: compilerDiagnostic);
+        var (result, _) = Compile(source, "PHTTP103", expectedCompilerDiagnostic: compilerDiagnostic);
 
         result.Results.Single().Exception.ShouldBeNull();
     }
@@ -80,7 +80,7 @@ public sealed partial class EndpointRegistrationGeneratorTests
             """;
         var (_, external) = Compile(GroupBaseSource + "public class OtherEndpointGroup : Base { }");
 
-        var (result, _) = Compile(source, "PANHTTPSG004", additionalReference: external.ToMetadataReference());
+        var (result, _) = Compile(source, "PHTTP104", additionalReference: external.ToMetadataReference());
 
         result.Diagnostics
             .Single()

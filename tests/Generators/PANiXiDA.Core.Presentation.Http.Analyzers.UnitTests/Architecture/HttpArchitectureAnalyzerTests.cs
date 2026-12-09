@@ -71,8 +71,9 @@ public sealed partial class HttpArchitectureAnalyzerTests
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(
-            ["PANHTTP002", "PANHTTP003", "PANHTTP004", "PANHTTP004", "PANHTTP005", "PANHTTP006", "PANHTTP007", "PANHTTP007",
-                "PANHTTP014", "PANHTTP014", "PANHTTP014"]);
+            ["PHTTP002", "PHTTP003", "PHTTP004", "PHTTP004", "PHTTP005", "PHTTP006", "PHTTP007", "PHTTP007",
+                "PHTTP014", "PHTTP014", "PHTTP014"]);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PHttp");
     }
 
     [Fact(DisplayName = "Computed metadata is left to runtime and architecture is opt-in")]
@@ -124,6 +125,6 @@ public sealed partial class HttpArchitectureAnalyzerTests
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(
-            ["PANHTTP008", "PANHTTP009", "PANHTTP010", "PANHTTP011", "PANHTTP011", "PANHTTP011"]);
+            ["PHTTP008", "PHTTP009", "PHTTP010", "PHTTP011", "PHTTP011", "PHTTP011"]);
     }
 }
