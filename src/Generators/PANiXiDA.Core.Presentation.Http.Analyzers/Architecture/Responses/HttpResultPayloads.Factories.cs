@@ -14,7 +14,6 @@ internal sealed partial class HttpResultPayloads
     private const string BytesResult = "Bytes";
     private const string StreamResult = "Stream";
     private const string ServerSentEventsResult = "ServerSentEvents";
-    private const string StatusCodeResult = "StatusCode";
     private const string JsonResult = "Json";
     private const string TextResult = "Text";
     private const string ContentResult = "Content";
@@ -66,13 +65,9 @@ internal sealed partial class HttpResultPayloads
 
         var argument = call is null ? null : HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter);
         var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue;
-        if (name == StatusCodeResult)
-        {
-            return status is { HasValue: true, Value: HttpConventions.OkStatusCode };
-        }
-
-        return s_optionalStatusFactories.Contains(name)
+        return status is { HasValue: true, Value: HttpConventions.OkStatusCode }
+            || s_optionalStatusFactories.Contains(name)
             && (argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
-                || status is { HasValue: true, Value: null or HttpConventions.OkStatusCode });
+                || status is { HasValue: true, Value: null });
     }
 }
