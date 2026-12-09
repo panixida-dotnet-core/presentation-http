@@ -32,7 +32,8 @@ internal sealed partial class HttpRegistrations
 
     internal bool IsMetadata(IInvocationOperation call, string name)
     {
-        var declaration = name == HttpMemberNames.WithName ? symbols.ConventionExtensions : symbols.OpenApiExtensions;
+        var declaration = name is HttpMemberNames.WithName or HttpMemberNames.WithMetadata
+            ? symbols.ConventionExtensions : symbols.OpenApiExtensions;
         return call.TargetMethod.Name == name && HttpOperations.IsDeclaredBy(call, declaration);
     }
 

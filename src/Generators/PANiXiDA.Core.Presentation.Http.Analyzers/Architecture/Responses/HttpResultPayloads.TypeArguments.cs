@@ -68,7 +68,7 @@ internal sealed partial class HttpResultPayloads
     {
         if (parameter.DeclaringMethod is { } declaringMethod)
         {
-            return HttpSymbols.Same(method.OriginalDefinition, declaringMethod.OriginalDefinition)
+            return HttpSymbols.Same(HttpSymbols.MethodDefinition(method), HttpSymbols.MethodDefinition(declaringMethod))
                 ? method.TypeArguments[parameter.Ordinal]
                 : null;
         }

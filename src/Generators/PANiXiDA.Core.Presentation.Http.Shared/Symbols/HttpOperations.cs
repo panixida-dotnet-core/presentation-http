@@ -8,7 +8,7 @@ internal static class HttpOperations
 {
     internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
     {
-        foreach (var reference in method.DeclaringSyntaxReferences)
+        foreach (var reference in HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences)
         {
             var declaration = reference.GetSyntax(cancellationToken);
             var model = compilation.GetSemanticModel(declaration.SyntaxTree);

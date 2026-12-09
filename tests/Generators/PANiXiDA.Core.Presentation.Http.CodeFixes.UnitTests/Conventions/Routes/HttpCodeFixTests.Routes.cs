@@ -44,6 +44,13 @@ public sealed partial class HttpCodeFixTests
     [InlineData(".WithName(\"Other\")", false)]
     [InlineData(".WithName(\"List\").WithName(\"List\")", false)]
     [InlineData(".WithName(Environment.GetEnvironmentVariable(\"ROUTE\")!)", false)]
+    [InlineData(".WithMetadata(new RouteNameMetadata(\"List\"))", true)]
+    [InlineData(".WithMetadata(\"marker\")", true)]
+    [InlineData(".WithMetadata(new RouteNameMetadata(\"Other\"))", false)]
+    [InlineData(".WithMetadata(new RouteNameMetadata(GetType().Name))", false)]
+    [InlineData(".WithMetadata(new EndpointNameMetadata(\"Other\"))", true)]
+    [InlineData(".WithMetadata(new RouteNameMetadata(\"List\")).WithName(\"Other\")", false)]
+    [InlineData(".WithMetadata(new object())", false)]
     public async Task TypedRouteWithExplicitName(string conventions, bool canFix)
     {
         using var workspace = new HttpWorkspace();

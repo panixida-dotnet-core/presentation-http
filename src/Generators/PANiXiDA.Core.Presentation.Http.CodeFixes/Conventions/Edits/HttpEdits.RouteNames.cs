@@ -16,7 +16,6 @@ internal static partial class HttpEdits
 {
     private const string EmptyConstructorCall = "()";
     private const string ObjectCreationPrefix = "new ";
-    private const string EndpointNameArgument = "endpointName";
 
     private static Solution? UseRouteName(Document document, SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {
@@ -63,7 +62,7 @@ internal static partial class HttpEdits
             var name = metadata?.Value;
             foreach (var registration in registrations.ForEndpoint(endpoint))
             {
-                if (!TryGetRegistrationName(registrations, registration, metadata.HasValue, name, out var registeredName))
+                if (!TryGetRegistrationName(registrations, registration, symbols, metadata, out var registeredName))
                 {
                     return null;
                 }
@@ -83,27 +82,6 @@ internal static partial class HttpEdits
         }
 
         return destination;
-    }
-
-    private static bool TryGetRegistrationName(HttpRegistrations registrations, HttpRegistrations.Registration registration,
-        bool nameKnown, string? name, out string? registeredName)
-    {
-        var explicitNames = registration.Conventions.Where(convention => registrations.IsMetadata(convention, HttpMemberNames.WithName)).ToArray();
-        if (explicitNames.Length == 0)
-        {
-            registeredName = name;
-            return nameKnown;
-        }
-
-        if (explicitNames.Length == 1
-            && HttpOperations.Argument(explicitNames[0], EndpointNameArgument)!.Value.ConstantValue is { HasValue: true } constant)
-        {
-            registeredName = constant.Value as string;
-            return true;
-        }
-
-        registeredName = null;
-        return false;
     }
 
     private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns)

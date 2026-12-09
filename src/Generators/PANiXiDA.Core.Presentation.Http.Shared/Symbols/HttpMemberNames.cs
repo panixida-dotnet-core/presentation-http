@@ -13,6 +13,7 @@ internal static class HttpMemberNames
     internal const string Accepts = "Accepts";
     internal const string Produces = "Produces";
     internal const string WithName = "WithName";
+    internal const string WithMetadata = "WithMetadata";
     internal const string WithSummary = "WithSummary";
     internal const string CreatedAtRoute = "CreatedAtRoute";
     internal const string SendAsync = "SendAsync";

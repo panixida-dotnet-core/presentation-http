@@ -13,6 +13,14 @@ public sealed partial class HttpCodeFixTests
     [InlineData("""builder.MapGet("/" + GetType().Name.ToLowerInvariant(), Handler);""", false)]
     [InlineData("""builder.MapGet(builder.Route, Handler).WithName(GetType().Name);""", false)]
     [InlineData("""builder.MapGet(builder.Route, Handler).WithSummary(GetType().Name);""", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(new EndpointNameMetadata(GetType().Name));", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(new RouteNameMetadata(GetType().Name));", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(new EndpointNameMetadata(builder.Name));", true)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).WithMetadata([new EndpointNameMetadata("List"), "marker"]);""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(new object());", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(CurrentMetadata());", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithMetadata(BuildMetadata());", false)]
+    [InlineData("""object[] items = [new EndpointNameMetadata("List")]; items[0] = new EndpointNameMetadata(GetType().Name); builder.MapGet(builder.Route, Handler).WithMetadata(items);""", false)]
     [InlineData("""var route = GetType().Name; builder.MapGet(route, Handler);""", false)]
     [InlineData("builder.MapGet(ComputeRoute(), Handler);", false)]
     [InlineData("Register(builder);", false)]
@@ -30,6 +38,8 @@ public sealed partial class HttpCodeFixTests
             private void Register(EndpointMapBuilder builder) => builder.MapGet(ComputeRoute(), Handler);
             private static void RegisterValue(int value) { }
             private static EndpointMapBuilder OtherBuilder => throw new NotSupportedException();
+            private static object[] BuildMetadata() => throw new NotSupportedException();
+            private object CurrentMetadata() => new EndpointNameMetadata(GetType().Name);
             private string ComputeRoute() => "/" + GetType().Name;
             private static NoContent Handler() => TypedResults.NoContent();
             """);

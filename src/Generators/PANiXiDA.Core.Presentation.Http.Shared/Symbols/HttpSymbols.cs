@@ -12,6 +12,8 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? Group { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
     internal INamedTypeSymbol? MapBuilder { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointMapBuilder);
     internal INamedTypeSymbol? EndpointMapper { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointMapper);
+    internal INamedTypeSymbol? EndpointNameMetadata { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointNameMetadata);
+    internal INamedTypeSymbol? RouteNameMetadata { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.RouteNameMetadata);
     internal INamedTypeSymbol? RouteExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointRouteBuilderExtensions);
     internal INamedTypeSymbol? FallbackExtensions { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FallbackEndpointRouteBuilderExtensions);
     internal INamedTypeSymbol? EndpointFilters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointFilterExtensions);
@@ -87,7 +89,19 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal static IMethodSymbol? ContractMap(INamedTypeSymbol type, INamedTypeSymbol? contract)
     {
         var method = contract?.GetMembers(HttpMemberNames.Map).OfType<IMethodSymbol>().FirstOrDefault();
-        return method is null ? null : type.FindImplementationForInterfaceMember(method) as IMethodSymbol;
+        return method is not null && type.FindImplementationForInterfaceMember(method) is IMethodSymbol map
+            ? MethodImplementation(map) : null;
+    }
+
+    internal static IMethodSymbol MethodImplementation(IMethodSymbol method)
+    {
+        return method.PartialImplementationPart ?? method.OriginalDefinition.PartialImplementationPart ?? method;
+    }
+
+    internal static IMethodSymbol MethodDefinition(IMethodSymbol method)
+    {
+        var definition = method.OriginalDefinition;
+        return definition.PartialDefinitionPart ?? definition;
     }
 
     internal static T? SingleOrDefaultIfUnique<T>(IEnumerable<T> candidates) where T : class

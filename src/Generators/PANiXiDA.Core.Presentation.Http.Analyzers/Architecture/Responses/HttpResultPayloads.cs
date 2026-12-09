@@ -29,7 +29,8 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol> visited)
     {
-        if (visited.Any(previous => HttpSymbols.Same(previous.OriginalDefinition, method.OriginalDefinition)))
+        var definition = HttpSymbols.MethodDefinition(method);
+        if (visited.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
         {
             return [];
         }
@@ -45,7 +46,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             return [];
         }
 
-        return method.DeclaringSyntaxReferences.SelectMany(reference =>
+        return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.SelectMany(reference =>
         {
             var declaration = reference.GetSyntax(cancellationToken);
             var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);

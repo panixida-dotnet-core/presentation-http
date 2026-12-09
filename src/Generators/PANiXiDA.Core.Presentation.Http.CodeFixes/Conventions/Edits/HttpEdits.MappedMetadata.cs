@@ -26,8 +26,8 @@ internal static partial class HttpEdits
         var conventionBuilder = symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointConventionBuilder);
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
         return calls.All(call => registrations.IsKnownBuilderCall(call) || !PassesBuilder(call))
-            && calls.All(call => MappedMetadataArgument(call, symbols, registrations) is not { } operation
-                || IsStableMappedValue(operation, map, symbols.MapBuilder, cancellationToken));
+            && calls.All(call => MappedMetadataArguments(call, symbols, registrations) is { } values
+                && values.All(value => IsStableMappedValue(value, map, symbols.MapBuilder, cancellationToken)));
 
         bool PassesBuilder(IInvocationOperation call)
         {
@@ -42,24 +42,30 @@ internal static partial class HttpEdits
         }
     }
 
-    private static IOperation? MappedMetadataArgument(IInvocationOperation call, HttpSymbols symbols, HttpRegistrations registrations)
+    private static IOperation[]? MappedMetadataArguments(IInvocationOperation call, HttpSymbols symbols, HttpRegistrations registrations)
     {
         if (registrations.IsMetadata(call, HttpMemberNames.WithName))
         {
-            return HttpOperations.Argument(call, EndpointNameArgument)!.Value;
+            return [HttpOperations.Argument(call, EndpointNameArgument)!.Value];
         }
 
         if (registrations.IsMetadata(call, HttpMemberNames.WithSummary))
         {
-            return HttpOperations.Argument(call, SummaryArgument)!.Value;
+            return [HttpOperations.Argument(call, SummaryArgument)!.Value];
+        }
+
+        if (registrations.IsMetadata(call, HttpMemberNames.WithMetadata))
+        {
+            return NameMetadataValues(call, symbols, includeEndpointNames: true);
         }
 
         if (HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions) || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions))
         {
-            return (HttpOperations.Argument(call, PatternArgument) ?? HttpOperations.Argument(call, PrefixArgument))?.Value;
+            var route = HttpOperations.Argument(call, PatternArgument) ?? HttpOperations.Argument(call, PrefixArgument);
+            return route is null ? [] : [route.Value];
         }
 
-        return null;
+        return [];
     }
 
     internal static bool IsStableMappedValue(IOperation operation, IMethodSymbol map, INamedTypeSymbol? mapBuilder, CancellationToken cancellationToken)

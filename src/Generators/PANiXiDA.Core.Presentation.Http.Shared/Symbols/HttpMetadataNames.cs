@@ -31,6 +31,8 @@ internal static class HttpMetadataNames
     internal const string EndpointGroup = EndpointNamespace + NamespaceSeparator + "IEndpointGroup";
     internal const string EndpointMapBuilder = EndpointNamespace + NamespaceSeparator + "EndpointMapBuilder";
     internal const string EndpointMapper = EndpointNamespace + NamespaceSeparator + "EndpointMapper";
+    internal const string EndpointNameMetadata = AspNetRoutingNamespace + NamespaceSeparator + "EndpointNameMetadata";
+    internal const string RouteNameMetadata = AspNetRoutingNamespace + NamespaceSeparator + "RouteNameMetadata";
     internal const string EndpointRouteBuilder = AspNetRoutingNamespace + NamespaceSeparator + "IEndpointRouteBuilder";
     internal const string EndpointRegistry = EndpointNamespace + NamespaceSeparator + "EndpointRegistry";
     internal const string EndpointRouteBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "EndpointRouteBuilderExtensions";
