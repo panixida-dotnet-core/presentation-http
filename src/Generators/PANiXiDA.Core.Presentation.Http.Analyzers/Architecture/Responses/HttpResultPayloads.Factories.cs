@@ -64,8 +64,8 @@ internal sealed partial class HttpResultPayloads
         }
 
         var argument = call is null ? null : HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter);
-        var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue;
-        return status is { HasValue: true, Value: HttpConventions.OkStatusCode }
+        var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue ?? default;
+        return status.Value is HttpConventions.OkStatusCode
             || s_optionalStatusFactories.Contains(name)
             && (argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
                 || status is { HasValue: true, Value: null });

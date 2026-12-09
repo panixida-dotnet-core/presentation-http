@@ -73,6 +73,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Json(\"other\", statusCode: 200)", true)]
     [InlineData("Results.Json(\"other\", statusCode: null)", true)]
     [InlineData("Results.Json(\"other\", statusCode: 400)", false)]
+    [InlineData("Results.Json(\"other\", statusCode: Environment.TickCount)", false)]
     [InlineData("TypedResults.Text(\"other\")", true)]
     [InlineData("TypedResults.StatusCode(200)", true)]
     [InlineData("TypedResults.StatusCode(404)", false)]
