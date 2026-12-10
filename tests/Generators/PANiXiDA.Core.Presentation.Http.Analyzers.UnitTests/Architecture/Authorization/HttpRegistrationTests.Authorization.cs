@@ -71,6 +71,7 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
+
     [Theory(DisplayName = "Authorization inherited from multiple mappings applies only when each mapping makes the same decision")]
     [InlineData("RequireAuthorization()", "", null)]
     [InlineData("RequireAuthorization()", ".RequireAuthorization()", "PHTTP016")]

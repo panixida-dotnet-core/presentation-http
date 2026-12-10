@@ -23,6 +23,7 @@ public sealed partial class HttpRegistrationTests
         diagnostic.Id.ShouldBe("PHTTP011");
         diagnostic.GetMessage().ShouldContain("ExternalMapper");
     }
+
     [Theory(DisplayName = "Referenced generic services use DI unless explicitly bound to the request")]
     [InlineData("System.Collections.Generic.IComparer", true, "", false)]
     [InlineData("System.Collections.Generic.IComparer", true, "[Microsoft.AspNetCore.Mvc.FromBody]", true)]
@@ -125,6 +126,7 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP010", "PHTTP011"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.GetMessage().Contains("Payload"));
     }
+
     [Fact(DisplayName = "Open handler type parameters and framework-bound arrays are not request DTOs")]
     public async Task GenericHandlerParameters()
     {
@@ -137,5 +139,4 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
-
 }
