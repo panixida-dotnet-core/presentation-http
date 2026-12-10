@@ -7,7 +7,7 @@ namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
 
 public sealed partial class HttpCodeFixTests
 {
-    [Theory(DisplayName = "Renaming an endpoint preserves route, name and summary specified in its registrations")]
+    [Theory(DisplayName = "Renaming an endpoint preserves route metadata and authorization specified in its registrations")]
     [InlineData("""builder.MapGet("/list", Handler).WithName("List").WithSummary("List widgets");""", true)]
     [InlineData("var route = builder.Route; builder.MapGet(route, Handler).WithName(builder.Name).WithSummary(builder.Summary);", true)]
     [InlineData("""builder.MapGet("/" + GetType().Name.ToLowerInvariant(), Handler);""", false)]
@@ -29,6 +29,10 @@ public sealed partial class HttpCodeFixTests
     [InlineData("builder.MapGet(OtherBuilder.Route, Handler);", false)]
     [InlineData("var route = builder.Route; if (Environment.TickCount > 0) route = builder.Name; builder.MapGet(route, Handler);", false)]
     [InlineData("""builder.MapGet("/list", Handler).RequireAuthorization("read");""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(GetType().Name);", false)]
+    [InlineData("var policy = GetType().Name; builder.MapGet(builder.Route, Handler).RequireAuthorization(policy);", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Policy = GetType().Name });", false)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Policy = "read" });""", true)]
     public async Task EndpointRenamePreservesMappedMetadata(string mapping, bool canFix)
     {
         using var workspace = new HttpWorkspace();

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Authorization;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -44,6 +45,11 @@ internal static partial class HttpEdits
 
     private static IOperation[]? MappedMetadataArguments(IInvocationOperation call, HttpSymbols symbols, HttpRegistrations registrations)
     {
+        if (registrations.IsAuthorization(call))
+        {
+            return HttpAuthorization.Declaration(call) is null ? null : [];
+        }
+
         if (registrations.IsMetadata(call, HttpMemberNames.WithName))
         {
             return [HttpOperations.Argument(call, EndpointNameArgument)!.Value];
