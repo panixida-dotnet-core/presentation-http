@@ -25,6 +25,7 @@ internal static class HttpMetadataNames
     internal const string AuthorizeAttribute = "Microsoft.AspNetCore.Authorization.AuthorizeAttribute";
     internal const string CookieRedirectEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CookieRedirectEndpointConventionBuilderExtensions";
     internal const string CorsEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CorsEndpointConventionBuilderExtensions";
+    internal const string EmptyHttpResult = AspNetHttpResultsNamespace + NamespaceSeparator + "EmptyHttpResult";
     internal const string Endpoint = EndpointNamespace + NamespaceSeparator + "IEndpoint";
     internal const string EndpointFilterExtensions = AspNetHttpNamespace + NamespaceSeparator + "EndpointFilterExtensions";
     internal const string EndpointConventionBuilder = AspNetBuilderNamespace + NamespaceSeparator + "IEndpointConventionBuilder";
@@ -43,6 +44,7 @@ internal static class HttpMetadataNames
     internal const string GenericLogger = "Microsoft.Extensions.Logging.ILogger`1";
     internal const string HttpLoggingEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "HttpLoggingEndpointConventionBuilderExtensions";
     internal const string HttpMetricsEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "HttpMetricsEndpointConventionBuilderExtensions";
+    internal const string HttpResponse = AspNetHttpNamespace + NamespaceSeparator + "HttpResponse";
     internal const string HttpResult = AspNetHttpNamespace + NamespaceSeparator + "IResult";
     internal const string IEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "IEndpointConventionBuilderExtensions";
     internal const string InternalsVisibleToAttribute = "System.Runtime.CompilerServices.InternalsVisibleToAttribute";

@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -8,6 +9,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 internal sealed partial class HttpResultPayloads
 {
     private const string ResultUnionPrefix = "Results`";
+    private const string EmptyResultProperty = "Empty";
 
     private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)
     {
@@ -16,19 +18,37 @@ internal sealed partial class HttpResultPayloads
             return [];
         }
 
-        return PayloadsFromType(BindType(type, path));
+        if (result is IPropertyReferenceOperation { Property.Name: EmptyResultProperty } reference
+            && HttpSymbols.Same(reference.Property.ContainingType, symbols.Results))
+        {
+            return Payloads(null, !AccessesResponse(path), false);
+        }
+
+        return PayloadsFromType(BindType(type, path), path);
     }
 
-    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type)
+    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, IReadOnlyList<IMethodSymbol>? path = null)
     {
         var result = ResultType(type);
         if (result is INamedTypeSymbol union && IsResultUnion(union))
         {
-            return union.TypeArguments.SelectMany(PayloadsFromType);
+            return union.TypeArguments.SelectMany(alternative => PayloadsFromType(alternative, path));
         }
 
         var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
-        return Payloads(ResultValueType(result), isTypedOk, isTypedOk);
+        var isHttpOk = isTypedOk || path is not null && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(path);
+        return Payloads(ResultValueType(result), isHttpOk, isTypedOk);
+    }
+
+    private bool AccessesResponse(IReadOnlyList<IMethodSymbol> path)
+    {
+        return path.SelectMany(method => HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences).Any(reference =>
+        {
+            var declaration = reference.GetSyntax(cancellationToken);
+            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+            return declaration.DescendantNodes().OfType<ExpressionSyntax>()
+                .Any(expression => HttpSymbols.Same(model.GetOperation(expression, cancellationToken)?.Type, httpResponse));
+        });
     }
 
     private bool IsResultUnion(INamedTypeSymbol type)
