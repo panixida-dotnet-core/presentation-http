@@ -25,42 +25,43 @@ internal sealed partial class HttpRegistrations
             HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == MapGroupEndpoints
             && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group)))
         {
-            var routeGroups = RouteGroups(call).ToArray();
-            yield return [.. authorization.Where(convention => RunsWith(convention.Syntax, call.Syntax)
-                && routeGroups.Any(groupRegistration => AppliesTo(convention, groupRegistration)))];
+            var groupArgument = HttpOperations.Argument(call, GroupArgument);
+            var receiver = groupArgument?.Value ?? HttpOperations.Argument(call, EndpointsArgument)!.Value;
+            foreach (var (_, targets) in GroupPaths(receiver, groupArgument is null ? [call] : []))
+            {
+                yield return [.. authorization.Where(convention => AppliesToRouteGroup(convention, call, targets))];
+            }
         }
     }
 
-    private IEnumerable<IInvocationOperation> RouteGroups(IInvocationOperation registration)
+    private IEnumerable<(IOperation Root, IOperation[] Targets)> GroupPaths(IOperation receiver, IOperation[] targets)
     {
-        var group = HttpOperations.Argument(registration, GroupArgument)?.Value;
-        if (group is null)
+        return Origin(receiver) switch
         {
-            yield return registration;
-            group = HttpOperations.Argument(registration, EndpointsArgument)!.Value;
-        }
-
-        foreach (var mappedGroup in MappedGroups(group))
-        {
-            yield return mappedGroup;
-        }
+            IConditionalOperation selection => GroupPaths(selection.WhenTrue, [.. targets, selection])
+                .Concat(GroupPaths(selection.WhenFalse!, [.. targets, selection])),
+            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => GroupPaths(arm.Value, [.. targets, selection])),
+            IInvocationOperation group when IsMapGroup(group) => GroupPaths(HttpOperations.Receiver(group)!, [.. targets, group]),
+            var root => [(root!, targets)]
+        };
     }
 
-    private IEnumerable<IInvocationOperation> MappedGroups(IOperation? receiver)
+    private bool AppliesToRouteGroup(IInvocationOperation convention, IInvocationOperation mapping, IOperation[] targets)
     {
-        while (Origin(receiver) is IInvocationOperation mappedGroup && IsMapGroup(mappedGroup))
-        {
-            yield return mappedGroup;
-            receiver = HttpOperations.Receiver(mappedGroup);
-        }
+        var receiver = HttpOperations.Receiver(convention);
+        var runsWithMapping = RunsWith(convention.Syntax, mapping.Syntax);
+        return targets.Any(target =>
+            (target is IInvocationOperation group ? OriginatesAt(receiver, group) : HttpOperations.SameSyntax(Origin(receiver), target))
+            && RunsWith(convention.Syntax, target.Syntax)
+            && (runsWithMapping || convention.Syntax.Span.Contains(target.Syntax.Span)));
     }
 
-    private bool AppliesToGroup(IInvocationOperation convention, IInvocationOperation[] groups, IOperation builder)
+    private bool AppliesToEndpointGroup(IInvocationOperation convention, IInvocationOperation mapping, IOperation builder, IOperation[] targets)
     {
         var origin = Origin(HttpOperations.Receiver(convention));
         return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
-            ? SameBuilder(Origin(property.Instance), builder)
-            : groups.Any(group => HttpOperations.SameSyntax(origin, group) && RunsWith(convention.Syntax, group.Syntax));
+            ? RunsWith(convention.Syntax, mapping.Syntax) && SameBuilder(Origin(property.Instance), builder)
+            : AppliesToRouteGroup(convention, mapping, targets);
     }
 
     private bool SameBuilder(IOperation? left, IOperation right)

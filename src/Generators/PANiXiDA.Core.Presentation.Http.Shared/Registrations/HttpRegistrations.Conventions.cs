@@ -44,19 +44,10 @@ internal sealed partial class HttpRegistrations
             || IsFluentConvention(call);
     }
 
-    private IOperation? RegistrationBuilder(IInvocationOperation call)
+    private bool IsRouteRegistration(IInvocationOperation call)
     {
-        if (!s_registrationNames.Contains(call.TargetMethod.Name)
-            || !(HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
-                || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions)))
-        {
-            return null;
-        }
-
-        var receiver = HttpOperations.Receiver(call)!;
-        var builder = BuilderOrigin(receiver);
-        return HttpSymbols.Same(HttpOperations.Unwrap(receiver)!.Type, symbols.MapBuilder)
-            || HttpSymbols.Same(builder.Type, symbols.MapBuilder) ? builder : null;
+        return s_registrationNames.Contains(call.TargetMethod.Name)
+            && (HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions) || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions));
     }
 
     private bool IsBuilderGroup(IPropertyReferenceOperation property)
@@ -64,17 +55,11 @@ internal sealed partial class HttpRegistrations
         return property.Property.Name == GroupProperty && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder);
     }
 
-    private IOperation BuilderOrigin(IOperation receiver)
+    private IOperation EndpointBuilder(IOperation origin)
     {
-        if (MappedGroups(receiver).LastOrDefault() is { } group)
-        {
-            receiver = HttpOperations.Receiver(group)!;
-        }
-
-        var origin = Origin(receiver);
         return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
             ? Origin(property.Instance)!
-            : origin!;
+            : origin;
     }
 
     private bool IsMapGroup(IInvocationOperation call)

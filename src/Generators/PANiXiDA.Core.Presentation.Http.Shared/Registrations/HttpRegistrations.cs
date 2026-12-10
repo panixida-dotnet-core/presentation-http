@@ -20,9 +20,13 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
         }
 
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
-        foreach (var call in calls)
+        var authorization = calls.Where(IsAuthorization).ToArray();
+        foreach (var call in calls.Where(IsRouteRegistration))
         {
-            if (RegistrationBuilder(call) is not { } builder)
+            var receiver = HttpOperations.Receiver(call)!;
+            var groups = GroupPaths(receiver, []).Select(path => (Builder: EndpointBuilder(path.Root), path.Targets)).ToArray();
+            if (!HttpSymbols.Same(HttpOperations.Unwrap(receiver)!.Type, symbols.MapBuilder)
+                && !groups.Any(path => HttpSymbols.Same(path.Builder.Type, symbols.MapBuilder)))
             {
                 continue;
             }
@@ -30,10 +34,8 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
             var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, HandlerArgument)?.Value
                 ?? HttpOperations.Argument(call, RequestDelegateArgument)!.Value, cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
-            var receiver = HttpOperations.Receiver(call);
-            var routeGroups = MappedGroups(receiver).ToArray();
-            var groupAuthorization = calls.Where(convention => IsAuthorization(convention)
-                && RunsWith(convention.Syntax, call.Syntax) && AppliesToGroup(convention, routeGroups, builder));
+            var groupAuthorization = groups.Select(path => authorization.Where(convention =>
+                AppliesToEndpointGroup(convention, call, path.Builder, path.Targets)).ToArray());
             yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);
         }
     }

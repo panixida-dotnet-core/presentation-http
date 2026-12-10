@@ -21,7 +21,8 @@ public sealed partial class HttpArchitectureAnalyzer
         HttpRegistrations.Registration registration, IInvocationOperation[][] groupAuthorization, HashSet<TextSpan> reportedDuplicates)
     {
         var local = registration.Conventions.Where(registrations.IsAuthorization).OrderBy(call => call.Syntax.Span.End).ToArray();
-        if (local.Length == 0 && registration.GroupAuthorization.Length == 0 && (groupAuthorization.Length == 0 || groupAuthorization.Any(calls => calls.Length == 0)))
+        if (local.Length == 0 && registration.GroupAuthorization.Any(calls => calls.Length == 0)
+            && (groupAuthorization.Length == 0 || groupAuthorization.Any(calls => calls.Length == 0)))
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Authorization, registration.Call.Syntax.GetLocation()));
         }
@@ -30,7 +31,8 @@ public sealed partial class HttpArchitectureAnalyzer
         foreach (var call in local)
         {
             var key = HttpAuthorization.Declaration(call);
-            if (key is not null && (!seen.Add(key) || registration.GroupAuthorization.Any(declaration => HttpAuthorization.Declaration(declaration) == key)
+            if (key is not null && (!seen.Add(key)
+                || registration.GroupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key))
                 || groupAuthorization.Length > 0
                 && groupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key)))
                 && reportedDuplicates.Add(call.Syntax.Span))
