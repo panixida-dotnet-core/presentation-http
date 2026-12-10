@@ -20,6 +20,7 @@ public sealed partial class HttpResultPayloadsTests
     [InlineData("static int Handle() => 42;", null)]
     [InlineData("static IResult Handle() => throw new NotSupportedException();", null)]
     [InlineData("static IResult Handle() => default(Result).ToHttpResult(onSuccess: TypedResults.NotFound);", null)]
+    [InlineData("static IResult Handle() => default(Result<Microsoft.AspNetCore.Mvc.ProblemDetails>).ToHttpResult(onSuccess: TypedResults.Problem);", "Microsoft.AspNetCore.Mvc.ProblemDetails|False|False")]
     [InlineData("static extern IResult Handle();", null)]
     public async Task NonFactoryResults(string handler, string? expected)
     {

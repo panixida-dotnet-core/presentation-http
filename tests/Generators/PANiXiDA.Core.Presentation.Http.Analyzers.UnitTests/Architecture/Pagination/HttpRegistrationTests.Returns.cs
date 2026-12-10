@@ -81,6 +81,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Problem(statusCode: 422)", false)]
     [InlineData("TypedResults.Problem()", false)]
     [InlineData("Results.Problem(statusCode: 200)", true)]
+    [InlineData("TypedResults.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails { Status = StatusCodes.Status200OK })", true)]
+    [InlineData("Results.Problem(problemDetails: new() { Status = 200 })", true)]
+    [InlineData("TypedResults.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails { Status = 422 })", false)]
+    [InlineData("Results.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails())", false)]
+    [InlineData("Results.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails { Status = Environment.TickCount })", false)]
+    [InlineData("""Results.Problem(new Microsoft.AspNetCore.Mvc.ProblemDetails { Title = "Problem" })""", false)]
+    [InlineData("TypedResults.Problem(new CustomProblem { Status = 200 })", false)]
     [InlineData("Results.ValidationProblem(new System.Collections.Generic.Dictionary<string, string[]>(), statusCode: 200)", true)]
     [InlineData("""Results.Content("other", statusCode: 200)""", true)]
     [InlineData("""TypedResults.Content("other", statusCode: 201)""", false)]
@@ -102,6 +109,7 @@ public sealed partial class HttpRegistrationTests
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
             internal sealed record ItemResponse(string Name);
+            internal sealed class CustomProblem : Microsoft.AspNetCore.Mvc.ProblemDetails { public new int? Status { get; init; } }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

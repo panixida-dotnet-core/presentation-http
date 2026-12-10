@@ -17,6 +17,9 @@ internal sealed partial class HttpResultPayloads
     private const string JsonResult = "Json";
     private const string TextResult = "Text";
     private const string ContentResult = "Content";
+    private const string ProblemResult = "Problem";
+    private const string ProblemDetailsArgument = "problemDetails";
+    private const string ProblemStatusProperty = "Status";
 
     private static readonly HashSet<string> s_okFactories = new(StringComparer.Ordinal)
     {
@@ -66,8 +69,23 @@ internal sealed partial class HttpResultPayloads
         var argument = call is null ? null : HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter);
         var status = HttpOperations.Unwrap(argument?.Value)?.ConstantValue ?? default;
         return status.Value is HttpConventions.OkStatusCode
+            || name == ProblemResult && call is not null && HasOkProblemDetails(call)
             || s_optionalStatusFactories.Contains(name)
             && (argument is null or { ArgumentKind: ArgumentKind.DefaultValue }
                 || status is { HasValue: true, Value: null });
+    }
+
+    private static bool HasOkProblemDetails(IInvocationOperation call)
+    {
+        if (HttpOperations.Argument(call, ProblemDetailsArgument) is not { } details
+            || HttpOperations.Unwrap(details.Value) is not IObjectCreationOperation { Initializer: { } initializer } creation
+            || !HttpSymbols.Same(creation.Type, details.Parameter!.Type))
+        {
+            return false;
+        }
+
+        return initializer.Initializers.OfType<ISimpleAssignmentOperation>().Any(assignment =>
+            assignment.Target is IPropertyReferenceOperation { Property.Name: ProblemStatusProperty }
+            && HttpOperations.Unwrap(assignment.Value)!.ConstantValue.Value is HttpConventions.OkStatusCode);
     }
 }
