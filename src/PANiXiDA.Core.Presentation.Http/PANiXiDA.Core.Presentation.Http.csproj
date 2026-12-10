@@ -34,7 +34,6 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.UnitTests" />
-        <InternalsVisibleTo Include="PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests" />
     </ItemGroup>
 
     <ItemGroup>

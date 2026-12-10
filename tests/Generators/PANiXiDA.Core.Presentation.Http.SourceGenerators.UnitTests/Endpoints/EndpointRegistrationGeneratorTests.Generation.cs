@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
-using PANiXiDA.Core.Presentation.Http.Endpoints;
+using PANiXiDA.Core.Presentation.Http.DependencyInjection;
 
 using System.Runtime.Loader;
 
@@ -130,6 +130,7 @@ public sealed partial class EndpointRegistrationGeneratorTests
         var loadContext = new AssemblyLoadContext(Guid.NewGuid().ToString(), isCollectible: true);
         var calls = new List<string>();
         var builder = WebApplication.CreateBuilder();
+        builder.Services.AddHttp(builder.Configuration);
         builder.Services.AddKeyedSingleton("calls", calls);
         if (registerOverride)
         {
@@ -141,7 +142,7 @@ public sealed partial class EndpointRegistrationGeneratorTests
         {
             var assembly = loadContext.LoadFromStream(stream);
 
-            EndpointRegistry.MapGroups(app, assembly);
+            app.UseHttp(assembly);
 
             calls.ShouldBe([expected, "mapped"]);
         }
