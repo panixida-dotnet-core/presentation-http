@@ -614,6 +614,8 @@ The NuGet package includes:
 - Source Link metadata;
 - symbols package when packed with repository settings.
 
+The package declares `Microsoft.Bcl.Cryptography` 10.0.16 as the minimum version for its OpenIddict dependencies.
+
 ## License
 
 This project is licensed under the Apache-2.0 license. See [LICENSE](LICENSE) for details.
