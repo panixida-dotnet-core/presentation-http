@@ -11,7 +11,6 @@ internal static partial class HttpEdits
 {
     private const string PatternArgument = "pattern";
     private const string PrefixArgument = "prefix";
-    private const string SummaryArgument = "summary";
 
     private static bool HasStableMappedMetadata(INamedTypeSymbol type, INamedTypeSymbol? contract, HttpSymbols symbols,
         CancellationToken cancellationToken)
@@ -50,16 +49,6 @@ internal static partial class HttpEdits
             return HttpAuthorization.Declaration(call) is null ? null : [];
         }
 
-        if (registrations.IsMetadata(call, HttpMemberNames.WithName))
-        {
-            return [HttpOperations.Argument(call, EndpointNameArgument)!.Value];
-        }
-
-        if (registrations.IsMetadata(call, HttpMemberNames.WithSummary))
-        {
-            return [HttpOperations.Argument(call, SummaryArgument)!.Value];
-        }
-
         if (registrations.IsMetadata(call, HttpMemberNames.WithMetadata))
         {
             return NameMetadataValues(call, symbols, includeEndpointNames: true);
@@ -71,11 +60,28 @@ internal static partial class HttpEdits
             return route is null ? [] : [route.Value];
         }
 
+        if (registrations.IsFluentConvention(call))
+        {
+            var receiver = HttpOperations.ReceiverArgument(call);
+            return [.. call.Arguments.Where(argument => argument != receiver).Select(argument => argument.Value)];
+        }
+
         return [];
     }
 
     internal static bool IsStableMappedValue(IOperation operation, IMethodSymbol map, INamedTypeSymbol? mapBuilder, CancellationToken cancellationToken)
     {
+        var elements = HttpOperations.Unwrap(operation) switch
+        {
+            IArrayCreationOperation { Initializer: { } array } => array.ElementValues,
+            ICollectionExpressionOperation collection => collection.Elements,
+            _ => default
+        };
+        if (!elements.IsDefault)
+        {
+            return elements.All(element => IsStableMappedValue(element, map, mapBuilder, cancellationToken));
+        }
+
         var value = HttpOperations.ResolveLocalValue(operation, cancellationToken);
         if (value?.ConstantValue.HasValue == true)
         {

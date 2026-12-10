@@ -33,6 +33,16 @@ public sealed partial class HttpCodeFixTests
     [InlineData("var policy = GetType().Name; builder.MapGet(builder.Route, Handler).RequireAuthorization(policy);", false)]
     [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Policy = GetType().Name });", false)]
     [InlineData("""builder.MapGet(builder.Route, Handler).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Policy = "read" });""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).RequireRateLimiting(GetType().Name);", false)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).RequireRateLimiting("read");""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).RequireCors(GetType().Name);", false)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).RequireCors("read");""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithRequestTimeout(GetType().Name);", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithDisplayName(GetType().Name);", false)]
+    [InlineData("builder.MapGet(builder.Route, Handler).WithTags(GetType().Name);", false)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).WithTags("Widgets", "List");""", true)]
+    [InlineData("""builder.MapGet(builder.Route, Handler).WithTags(["Widgets", "List"]);""", true)]
+    [InlineData("""string[] tags = ["Widgets"]; tags[0] = GetType().Name; builder.MapGet(builder.Route, Handler).WithTags(tags);""", false)]
     public async Task EndpointRenamePreservesMappedMetadata(string mapping, bool canFix)
     {
         using var workspace = new HttpWorkspace();

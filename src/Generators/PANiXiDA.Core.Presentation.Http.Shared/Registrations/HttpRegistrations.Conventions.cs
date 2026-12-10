@@ -82,7 +82,7 @@ internal sealed partial class HttpRegistrations
         return call.TargetMethod.Name == MapGroup && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions);
     }
 
-    private bool IsFluentConvention(IInvocationOperation invocation)
+    internal bool IsFluentConvention(IInvocationOperation invocation)
     {
         return IsAuthorization(invocation) || HttpOperations.IsDeclaredBy(invocation, symbols.ConventionExtensions)
             || HttpOperations.IsDeclaredBy(invocation, symbols.OpenApiExtensions)
