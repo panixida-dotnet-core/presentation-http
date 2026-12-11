@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -16,9 +17,16 @@ internal static class HttpMetadataInitializer
         {
             var model = compilation.GetSemanticModel(reference.SyntaxTree);
             return reference.GetSyntax(cancellationToken).DescendantNodes().OfType<AssignmentExpressionSyntax>()
-                .SelectMany(assignment => assignment.Left.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
-                .Any(name => name.Identifier.ValueText == property.Name
-                    && HttpSymbols.Same(model.GetSymbolInfo(name, cancellationToken).Symbol?.OriginalDefinition, property.OriginalDefinition));
+                .Select(assignment => model.GetOperation(assignment, cancellationToken))
+                .OfType<IAssignmentOperation>()
+                .Any(assignment => WritesProperty(assignment.Target, property));
         });
     }
+
+    private static bool WritesProperty(IOperation target, IPropertySymbol property) => target switch
+    {
+        IPropertyReferenceOperation reference => HttpSymbols.Same(reference.Property.OriginalDefinition, property.OriginalDefinition),
+        ITupleOperation tuple => tuple.Elements.Any(element => WritesProperty(element, property)),
+        _ => false
+    };
 }
