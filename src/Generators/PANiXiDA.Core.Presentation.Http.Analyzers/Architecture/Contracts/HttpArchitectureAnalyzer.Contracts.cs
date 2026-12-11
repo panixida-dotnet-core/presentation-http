@@ -48,10 +48,10 @@ public sealed partial class HttpArchitectureAnalyzer
 
     private static void AnalyzeColocation(SymbolAnalysisContext context, INamedTypeSymbol endpoint, INamedTypeSymbol component)
     {
-        var folders = endpoint.DeclaringSyntaxReferences.Where(part => !IsGeneratedPath(part.SyntaxTree.FilePath))
+        var folders = endpoint.DeclaringSyntaxReferences.Where(part => !HttpConventions.IsGeneratedPath(part.SyntaxTree.FilePath))
             .Select(part => HttpConventions.Directory(part.SyntaxTree.FilePath)).ToArray();
         var sameNamespace = HttpSymbols.Same(endpoint.ContainingNamespace, component.ContainingNamespace);
-        var parts = component.DeclaringSyntaxReferences.Where(part => !IsGeneratedPath(part.SyntaxTree.FilePath)).ToArray();
+        var parts = component.DeclaringSyntaxReferences.Where(part => !HttpConventions.IsGeneratedPath(part.SyntaxTree.FilePath)).ToArray();
         foreach (var part in parts)
         {
             var sharesFolder = folders.Contains(HttpConventions.Directory(part.SyntaxTree.FilePath), StringComparer.OrdinalIgnoreCase);

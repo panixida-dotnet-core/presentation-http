@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Host.Mef;
 using Microsoft.CodeAnalysis.Text;
 
-using PANiXiDA.Core.Presentation.Http.Analyzers;
 using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
@@ -49,7 +48,7 @@ public sealed partial class HttpCodeFixTests
         var project = workspace.AddProject("Text", TextProjectLanguageService.LanguageName);
         var document = workspace.AddDocument(project.Id, "Endpoint.txt", SourceText.From("List"));
         var node = SyntaxFactory.IdentifierName("List");
-        var descriptor = new HttpArchitectureAnalyzer().SupportedDiagnostics.Single(rule => rule.Id == EndpointSuffixDiagnostic);
+        var descriptor = HttpWorkspace.Descriptor(EndpointSuffixDiagnostic);
         var diagnostic = Diagnostic.Create(descriptor, Location.Create("Endpoint.txt", new TextSpan(0, 4), default));
         var actions = await HttpWorkspace.ActionsAsync(document, diagnostic);
 
