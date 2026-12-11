@@ -239,10 +239,6 @@ In a project named `Shop.Presentation`, place the authored `OrdersEndpoints` dec
 directly under `Features/Orders`. Generated declarations use the same feature namespace
 and class name and can be emitted anywhere.
 
-Use a statically known `Name` equal to the feature, such as `"Orders"` or the namespace
-segment `nameof(Orders)`. The public property and the value exposed through
-`IEndpointGroup` must agree.
-
 ```csharp
 using Asp.Versioning;
 
