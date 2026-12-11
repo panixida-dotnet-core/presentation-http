@@ -241,8 +241,7 @@ and class name and can be emitted anywhere.
 
 Use a statically known `Name` equal to the feature, such as `"Orders"` or the namespace
 segment `nameof(Orders)`. The public property and the value exposed through
-`IEndpointGroup` must agree. When migrating a computed name, preserve the existing
-OpenAPI tags and version metadata.
+`IEndpointGroup` must agree.
 
 ```csharp
 using Asp.Versioning;
