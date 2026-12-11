@@ -84,6 +84,37 @@ public sealed partial class HttpArchitectureAnalyzerTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "The endpoint layout still requires every authored declaration in its scenario")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EndpointPartOutsideItsScenario(bool partial)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        if (partial)
+        {
+            workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }", modifiers: "internal sealed partial");
+        }
+
+        var member = partial ? string.Empty : "public void Map(EndpointMapBuilder builder) { }";
+        var metadata = partial ? string.Empty : """
+            public string Route => "/";
+            public string Name => "ListWidgets";
+            public string Summary => "List widgets";
+            """;
+        workspace.Add("Other/ListEndpoint.cs", $$"""
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+
+            internal sealed partial class ListEndpoint : IEndpoint<WidgetsEndpoints>
+            {
+                {{metadata}}
+                {{member}}
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP005");
+    }
+
     [Theory(DisplayName = "A constant route is checked even when the other metadata is computed")]
     [InlineData("""public string Route { get => ""; }""")]
     [InlineData(@"public string Route => null!;")]
