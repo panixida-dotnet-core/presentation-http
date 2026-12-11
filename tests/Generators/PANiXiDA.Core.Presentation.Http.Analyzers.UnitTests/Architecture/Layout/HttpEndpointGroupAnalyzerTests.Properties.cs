@@ -72,6 +72,15 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
         AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project), HttpDiagnosticIds.GroupName);
     }
 
+    [Fact(DisplayName = "A group without a Name implementation cannot establish its feature metadata")]
+    public async Task MissingName()
+    {
+        using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory);
+        workspace.Add(FeatureFolder + GroupFile, GroupSource(WidgetsNamespace, GroupType, string.Empty));
+
+        AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0535"), HttpDiagnosticIds.GroupName);
+    }
+
     [Theory(DisplayName = "A group auto-initializer is constant only when the backing value cannot be reassigned")]
     [InlineData("""public string Name { get; } = nameof(Widgets);""", "public WidgetsEndpoints() { }", true)]
     [InlineData("""public string Name { get; } = nameof(Widgets);""", "public WidgetsEndpoints() => _ = this.Name;", true)]
@@ -87,6 +96,18 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
         workspace.Add(FeatureFolder + GroupFile, GroupSource(WidgetsNamespace, GroupType, name + "\n" + constructor));
 
         AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project), valid ? [] : [HttpDiagnosticIds.GroupName]);
+    }
+
+    [Fact(DisplayName = "An unresolved constructor member is not a write to the group Name")]
+    public async Task UnresolvedConstructorMember()
+    {
+        using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory);
+        workspace.Add(FeatureFolder + GroupFile, GroupSource(WidgetsNamespace, GroupType, """
+            public string Name { get; } = nameof(Widgets);
+            public WidgetsEndpoints() => MissingReceiver.Name = "Other";
+            """));
+
+        AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0103"));
     }
 
     [Theory(DisplayName = "Generated partial Name is evaluated once and cannot hide an authored file outside its feature")]

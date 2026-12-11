@@ -75,11 +75,11 @@ public sealed partial class HttpArchitectureAnalyzerTests
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
-        workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }", modifiers: "internal sealed partial");
         workspace.Add("Generated/ListEndpoint.g.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
             internal sealed partial class ListEndpoint;
             """);
+        workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }", modifiers: "internal sealed partial");
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
