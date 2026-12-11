@@ -52,10 +52,7 @@ public sealed partial class HttpEndpointTypeAnalyzer
     private static void AnalyzeMetadata(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
         Location location, bool includeSummary)
     {
-        var options = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-        var strict = type.TypeKind == TypeKind.Class
-            && options.TryGetValue(StrictMetadataOption, out var configured) && bool.TryParse(configured, out var enabled) && enabled;
-
+        var strict = UsesStrictMetadata(context, type);
         Check(HttpMemberNames.Route, RouteFormat, value =>
             !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
                 .All(segment => s_routeSegment.IsMatch(segment) || s_routeParameter.IsMatch(segment)));
@@ -65,33 +62,43 @@ public sealed partial class HttpEndpointTypeAnalyzer
             Check(HttpMemberNames.Summary, SummaryFormat, value => s_summary.IsMatch(value));
         }
 
-        void Check(string name, string format, Func<string, bool> valid)
+        void Check(string name, string format, Func<string, bool> valid) =>
+            AnalyzeMetadataProperty(context, type, contract, location, strict, (name, format, valid));
+    }
+
+    private static bool UsesStrictMetadata(SymbolAnalysisContext context, INamedTypeSymbol type)
+    {
+        var options = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
+        return type.TypeKind == TypeKind.Class
+            && options.TryGetValue(StrictMetadataOption, out var configured) && bool.TryParse(configured, out var enabled) && enabled;
+    }
+
+    private static void AnalyzeMetadataProperty(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
+        Location location, bool strict, (string Name, string Format, Func<string, bool> IsValid) rule)
+    {
+        var property = HttpPublicProperties.Find(type, rule.Name);
+        if (!strict)
         {
-            var property = HttpPublicProperties.Find(type, name);
+            property ??= HttpSymbols.ContractProperty(type, contract, rule.Name);
+        }
+
+        var known = strict
+            ? HttpStrictMetadata.ConstantString(context.Compilation, property, context.CancellationToken)
+            : KnownValue(context, property?.PartialImplementationPart ?? property);
+        if (known is not { } metadata)
+        {
             if (strict)
             {
-                var constant = HttpStrictMetadata.ConstantString(context.Compilation, property, context.CancellationToken);
-                if (constant is null)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, location, type.Name, name, StrictMetadataFormat));
-                    return;
-                }
-
-                CheckFormat(property, constant);
-                return;
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, location, type.Name, rule.Name, StrictMetadataFormat));
             }
 
-            property ??= HttpSymbols.ContractProperty(type, contract, name);
-            CheckFormat(property, KnownValue(context, property?.PartialImplementationPart ?? property));
+            return;
+        }
 
-            void CheckFormat(IPropertySymbol? candidate, (string? Value, Location Location)? known)
-            {
-                if (known is { } metadata && !valid(metadata.Value ?? string.Empty))
-                {
-                    var diagnosticLocation = HttpSymbols.Same(candidate!.ContainingType, type) ? metadata.Location : location;
-                    context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, diagnosticLocation, type.Name, name, format));
-                }
-            }
+        if (!rule.IsValid(metadata.Value ?? string.Empty))
+        {
+            var diagnosticLocation = HttpSymbols.Same(property!.ContainingType, type) ? metadata.Location : location;
+            context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, diagnosticLocation, type.Name, rule.Name, rule.Format));
         }
     }
 
