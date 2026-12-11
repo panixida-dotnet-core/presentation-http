@@ -15,6 +15,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 public sealed partial class HttpEndpointTypeAnalyzer
 {
+    private const string StrictMetadataFormat = "a public instance property with a statically known string value";
     private const string RouteSegmentPattern = @"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$";
     private const string RouteParameterPattern = @"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$";
     private const string NamePattern = @"^[A-Z][A-Za-z0-9]*$";
@@ -50,6 +51,7 @@ public sealed partial class HttpEndpointTypeAnalyzer
     private static void AnalyzeMetadata(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
         Location location, bool includeSummary)
     {
+        var requiresConstant = type.TypeKind == TypeKind.Class;
         Check(HttpMemberNames.Route, RouteFormat, value =>
             !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
                 .All(segment => s_routeSegment.IsMatch(segment) || s_routeParameter.IsMatch(segment)));
@@ -59,15 +61,36 @@ public sealed partial class HttpEndpointTypeAnalyzer
             Check(HttpMemberNames.Summary, SummaryFormat, value => s_summary.IsMatch(value));
         }
 
-        void Check(string name, string format, Func<string, bool> valid)
+        void Check(string name, string format, Func<string, bool> valid) =>
+            AnalyzeMetadataProperty(context, type, contract, location, requiresConstant, (name, format, valid));
+    }
+
+    private static void AnalyzeMetadataProperty(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
+        Location location, bool requiresConstant, (string Name, string Format, Func<string, bool> IsValid) rule)
+    {
+        var property = HttpPublicProperties.Find(type, rule.Name);
+        if (!requiresConstant)
         {
-            var property = HttpPublicProperties.Find(type, name) ?? HttpSymbols.ContractProperty(type, contract, name);
-            if (KnownValue(context, property?.PartialImplementationPart ?? property) is { } metadata
-                && !valid(metadata.Value ?? string.Empty))
+            property ??= HttpSymbols.ContractProperty(type, contract, rule.Name);
+        }
+
+        var known = requiresConstant
+            ? HttpStrictMetadata.ConstantString(context.Compilation, property, context.CancellationToken)
+            : KnownValue(context, property?.PartialImplementationPart ?? property);
+        if (known is not { } metadata)
+        {
+            if (requiresConstant)
             {
-                var diagnosticLocation = HttpSymbols.Same(property!.ContainingType, type) ? metadata.Location : location;
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, diagnosticLocation, type.Name, name, format));
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, location, type.Name, rule.Name, StrictMetadataFormat));
             }
+
+            return;
+        }
+
+        if (!rule.IsValid(metadata.Value ?? string.Empty))
+        {
+            var diagnosticLocation = HttpSymbols.Same(property!.ContainingType, type) ? metadata.Location : location;
+            context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, diagnosticLocation, type.Name, rule.Name, rule.Format));
         }
     }
 

@@ -5,7 +5,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Decla
 
 public sealed partial class HttpEndpointTypeAnalyzerTests
 {
-    [Theory(DisplayName = "Known HTTP metadata uses the runtime format rules in authored and generated declarations")]
+    [Theory(DisplayName = "HTTP metadata requires provable class values and applies format rules to known struct values")]
     [InlineData(SourceExtension, false)]
     [InlineData(GeneratedExtension, false)]
     [InlineData(SourceExtension, true)]
@@ -85,9 +85,12 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
         var metadata = diagnostics.Where(diagnostic => diagnostic.Id == HttpDiagnosticIds.MetadataFormat)
             .Select(diagnostic => diagnostic.GetMessage()).ToArray();
 
-        metadata.Length.ShouldBe(9);
+        metadata.Length.ShouldBe(16);
         metadata.Count(message => message.Contains("'InvalidEndpoint.", StringComparison.Ordinal)).ShouldBe(3);
         metadata.Count(message => message.Contains("'PublicInsteadOfExplicitEndpoint.", StringComparison.Ordinal)).ShouldBe(2);
+        metadata.Count(message => message.Contains("'ExplicitMetadataEndpoint.", StringComparison.Ordinal)).ShouldBe(3);
+        metadata.Count(message => message.Contains("'RuntimeMetadataEndpoint.", StringComparison.Ordinal)).ShouldBe(3);
+        metadata.ShouldContain(message => message.Contains("'ConfiguredEndpoint.Name'", StringComparison.Ordinal));
         metadata.ShouldContain(message => message.Contains("'DefaultedEndpoint.Name'", StringComparison.Ordinal));
         metadata.ShouldContain(message => message.Contains("'InheritedMetadataEndpoint.Route'", StringComparison.Ordinal));
         metadata.ShouldContain(message => message.Contains("'StructMetadataEndpoint.Route'", StringComparison.Ordinal));

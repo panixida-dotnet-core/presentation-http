@@ -69,12 +69,12 @@ public sealed partial class HttpArchitectureAnalyzerTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(
             ["PHTTP002", "PHTTP003", "PHTTP004", "PHTTP004", "PHTTP005", "PHTTP006", "PHTTP007", "PHTTP007",
-                "PHTTP014", "PHTTP014", "PHTTP014"]);
+                "PHTTP014", "PHTTP014", "PHTTP014", "PHTTP014"]);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PHttp"
             && diagnostic.Severity == DiagnosticSeverity.Warning);
     }
 
-    [Fact(DisplayName = "Group Name must be constant while computed route metadata stays a runtime check")]
+    [Fact(DisplayName = "Computed class metadata is diagnosed without analyzer configuration")]
     public async Task ComputedMetadata()
     {
         using var workspace = new HttpWorkspace();
@@ -84,7 +84,9 @@ public sealed partial class HttpArchitectureAnalyzerTests
         workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }",
             metadata: """public string Route => string.Concat("/Wid", "gets");""");
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP003");
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP003", "PHTTP014", "PHTTP014"]);
     }
 
     [Fact(DisplayName = "Mapped handler and typed metadata determine the HTTP request, response and mapper")]
