@@ -15,7 +15,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 public sealed partial class HttpEndpointTypeAnalyzer
 {
-    private const string StrictMetadataOption = "panixida_http.strict_metadata";
     private const string StrictMetadataFormat = "a public instance property with a statically known string value";
     private const string RouteSegmentPattern = @"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$";
     private const string RouteParameterPattern = @"^\{[a-z][a-z0-9]*(?::[a-z][a-z0-9]*)?\}$";
@@ -52,7 +51,7 @@ public sealed partial class HttpEndpointTypeAnalyzer
     private static void AnalyzeMetadata(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
         Location location, bool includeSummary)
     {
-        var strict = UsesStrictMetadata(context, type);
+        var requiresConstant = type.TypeKind == TypeKind.Class;
         Check(HttpMemberNames.Route, RouteFormat, value =>
             !string.IsNullOrWhiteSpace(value) && value.Split(['/'], StringSplitOptions.RemoveEmptyEntries)
                 .All(segment => s_routeSegment.IsMatch(segment) || s_routeParameter.IsMatch(segment)));
@@ -63,31 +62,24 @@ public sealed partial class HttpEndpointTypeAnalyzer
         }
 
         void Check(string name, string format, Func<string, bool> valid) =>
-            AnalyzeMetadataProperty(context, type, contract, location, strict, (name, format, valid));
-    }
-
-    private static bool UsesStrictMetadata(SymbolAnalysisContext context, INamedTypeSymbol type)
-    {
-        var options = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-        return type.TypeKind == TypeKind.Class
-            && options.TryGetValue(StrictMetadataOption, out var configured) && bool.TryParse(configured, out var enabled) && enabled;
+            AnalyzeMetadataProperty(context, type, contract, location, requiresConstant, (name, format, valid));
     }
 
     private static void AnalyzeMetadataProperty(SymbolAnalysisContext context, INamedTypeSymbol type, INamedTypeSymbol? contract,
-        Location location, bool strict, (string Name, string Format, Func<string, bool> IsValid) rule)
+        Location location, bool requiresConstant, (string Name, string Format, Func<string, bool> IsValid) rule)
     {
         var property = HttpPublicProperties.Find(type, rule.Name);
-        if (!strict)
+        if (!requiresConstant)
         {
             property ??= HttpSymbols.ContractProperty(type, contract, rule.Name);
         }
 
-        var known = strict
+        var known = requiresConstant
             ? HttpStrictMetadata.ConstantString(context.Compilation, property, context.CancellationToken)
             : KnownValue(context, property?.PartialImplementationPart ?? property);
         if (known is not { } metadata)
         {
-            if (strict)
+            if (requiresConstant)
             {
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.MetadataFormat, location, type.Name, rule.Name, StrictMetadataFormat));
             }

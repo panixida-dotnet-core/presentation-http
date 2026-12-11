@@ -7,17 +7,15 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Decla
 
 public sealed partial class HttpEndpointTypeAnalyzerTests
 {
-    private const string StrictMetadataOption = "panixida_http.strict_metadata";
-    private const string StrictMetadataConfig = StrictMetadataOption + " = true";
     private const string StrictMetadataNamespace = "Sample.Presentation.Features.Widgets.Read.List";
 
-    [Theory(DisplayName = "Global strict metadata applies to authored source, generated files and incremental generator output")]
+    [Theory(DisplayName = "Metadata requirements apply to authored and generated code without configuration")]
     [InlineData(SourceExtension, false)]
     [InlineData(GeneratedExtension, false)]
     [InlineData(SourceExtension, true)]
     public async Task StrictMetadataSource(string extension, bool useGenerator)
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         var compilation = await CompileAsync(workspace, useGenerator, (WidgetsScenario + extension, """
             namespace Sample.Presentation.Features.Widgets.Read.List;
@@ -72,22 +70,6 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
             "Write 'IncorrectEndpoint.Name' as one PascalCase identifier and account for the published HTTP contract",
             "Write 'IncorrectEndpoint.Route' as a lowercase kebab-case route with lowercase parameter names and account for the published HTTP contract"
         ]);
-    }
-
-    [Theory(DisplayName = "Runtime metadata remains supported with absent, false or invalid strict configuration")]
-    [InlineData(null)]
-    [InlineData(StrictMetadataOption + " = false")]
-    [InlineData(StrictMetadataOption + " = invalid")]
-    public async Task StrictMetadataIsOptIn(string? config)
-    {
-        using var workspace = new HttpWorkspace(globalOptions: config);
-        workspace.AddGroup();
-        workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }", metadata:
-            """public string Route => string.Concat("/", "widgets");""");
-
-        var compilation = (await workspace.Project.GetCompilationAsync(HttpWorkspace.Token))!;
-
-        (await StrictDiagnosticsAsync(compilation, workspace)).ShouldBeEmpty();
     }
 
     private static async Task<IEnumerable<Diagnostic>> StrictDiagnosticsAsync(Compilation compilation, HttpWorkspace workspace) =>

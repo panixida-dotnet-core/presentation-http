@@ -10,7 +10,7 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
     [InlineData("string.Concat(\"List \", \"widgets\")", false)]
     public async Task StrictPartialMetadata(string expression, bool valid)
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.Add(WidgetsScenario + SourceExtension, $$"""
             namespace {{StrictMetadataNamespace}};
@@ -39,7 +39,7 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
     [Fact(DisplayName = "Strict group metadata checks Route and Name while the existing struct checks retain their scope")]
     public async Task StrictGroupMetadata()
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.Add("Features/Widgets/WidgetsEndpoints.cs", """
             namespace Sample.Presentation.Features.Widgets;
 

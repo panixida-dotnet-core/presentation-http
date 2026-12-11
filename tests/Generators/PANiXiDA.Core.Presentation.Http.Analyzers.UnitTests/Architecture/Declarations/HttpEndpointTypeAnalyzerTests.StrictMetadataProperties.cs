@@ -24,7 +24,7 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
     [InlineData("""public new string Name { get { throw new InvalidOperationException(); } }""", false)]
     public async Task EffectiveMetadataProperty(string member, bool valid)
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.Add(WidgetsScenario + SourceExtension, $$"""
             namespace {{StrictMetadataNamespace}};
@@ -51,7 +51,7 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
     [Fact(DisplayName = "Strict metadata follows reflection instead of interface dispatch and rejects unreadable metadata")]
     public async Task ReflectionMetadataProperties()
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.Add(WidgetsScenario + SourceExtension, $$"""
             namespace {{StrictMetadataNamespace}};
@@ -117,7 +117,7 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
     [InlineData("""public override string Route => "/";""", true)]
     public async Task StrictMetadataFromCompiledBase(string member, bool valid)
     {
-        using var workspace = new HttpWorkspace(globalOptions: StrictMetadataConfig);
+        using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.Add(WidgetsScenario + SourceExtension, $$"""
             namespace {{StrictMetadataNamespace}};
