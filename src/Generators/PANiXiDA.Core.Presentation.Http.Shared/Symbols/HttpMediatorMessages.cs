@@ -69,10 +69,9 @@ internal sealed class HttpMediatorMessages(Compilation compilation)
             GeneratedKind.NotGenerated => false,
             _ => HttpConventions.IsGeneratedPath(tree.FilePath)
                 || tree.GetRoot(token).GetLeadingTrivia().Any(trivia =>
-                    trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
-                        ? trivia.ToString().IndexOf(GeneratedHeader, StringComparison.OrdinalIgnoreCase) >= 0
-                            || trivia.ToString().IndexOf(OldGeneratedHeader, StringComparison.OrdinalIgnoreCase) >= 0
-                        : false)
+                    (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia))
+                    && (trivia.ToString().IndexOf(GeneratedHeader, StringComparison.OrdinalIgnoreCase) >= 0
+                        || trivia.ToString().IndexOf(OldGeneratedHeader, StringComparison.OrdinalIgnoreCase) >= 0))
         };
     }
 }

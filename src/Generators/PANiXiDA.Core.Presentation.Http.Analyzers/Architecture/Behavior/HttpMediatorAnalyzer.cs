@@ -32,7 +32,7 @@ internal static class HttpMediatorAnalyzer
                 return;
             }
 
-            var diagnostic = Check(messages, operation, endpoint, context.Compilation, context.CancellationToken, context.IsGeneratedCode);
+            var diagnostic = Check(messages, operation, endpoint, context.Compilation, context.IsGeneratedCode, context.CancellationToken);
             if (diagnostic is not null)
             {
                 context.ReportDiagnostic(diagnostic);
@@ -54,7 +54,7 @@ internal static class HttpMediatorAnalyzer
             .Distinct<IMethodSymbol>(SymbolEqualityComparer.Default);
         foreach (var operation in handlers.SelectMany(handler => HttpOperations.Invocations(handler, context.Compilation, context.CancellationToken)))
         {
-            var diagnostic = Check(messages, operation, endpoint, context.Compilation, context.CancellationToken, context.IsGeneratedCode);
+            var diagnostic = Check(messages, operation, endpoint, context.Compilation, context.IsGeneratedCode, context.CancellationToken);
             if (diagnostic is not null)
             {
                 context.ReportDiagnostic(diagnostic);
@@ -63,7 +63,7 @@ internal static class HttpMediatorAnalyzer
     }
 
     private static Diagnostic? Check(HttpMediatorMessages messages, IInvocationOperation operation, INamedTypeSymbol endpoint, Compilation compilation,
-        CancellationToken token, bool generated)
+        bool generated, CancellationToken token)
     {
         if (messages.MessageArgument(operation) is not { } argument
             || HttpOperations.Unwrap(argument.Value) is IInvocationOperation mapper
