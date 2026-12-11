@@ -1,7 +1,5 @@
 using Microsoft.CodeAnalysis;
 
-using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
-
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal sealed class HttpSymbols(Compilation compilation)
@@ -38,7 +36,6 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? Results { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.Results);
     internal INamedTypeSymbol? ResultMapper { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.ResultHttpMapper);
     internal INamedTypeSymbol? MapperAttribute { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
-    internal INamedTypeSymbol? Mediator { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.Mediator);
     internal INamedTypeSymbol? FromServiceMetadata { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromServiceMetadata);
     internal INamedTypeSymbol? FromKeyedServices { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromKeyedServicesAttribute);
     internal INamedTypeSymbol? PageParameters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.PaginationParameters);
@@ -57,16 +54,6 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal static bool IsConcrete(INamedTypeSymbol type)
     {
         return type is { TypeKind: TypeKind.Class, IsAbstract: false } or { TypeKind: TypeKind.Struct, IsRefLikeType: false };
-    }
-
-    internal static bool IsMapperMethod(IMethodSymbol method, INamedTypeSymbol endpoint)
-    {
-        var mapper = method.ContainingType;
-        return mapper.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal)
-            && Same(mapper.ContainingAssembly, endpoint.ContainingAssembly)
-            && Same(mapper.ContainingNamespace, endpoint.ContainingNamespace)
-            && mapper.DeclaringSyntaxReferences.Any(part => endpoint.DeclaringSyntaxReferences.Any(owner =>
-                HttpConventions.Directory(part.SyntaxTree.FilePath) == HttpConventions.Directory(owner.SyntaxTree.FilePath)));
     }
 
     internal bool IsMapper(INamedTypeSymbol type)

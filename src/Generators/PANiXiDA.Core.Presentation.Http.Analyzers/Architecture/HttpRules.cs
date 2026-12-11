@@ -97,7 +97,7 @@ internal static class HttpRules
     internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [
         EndpointLayout,
-        RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, MediatorMapping, Authorization,
+        RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, Authorization,
         DuplicateAuthorization, Pagination
     ];
 

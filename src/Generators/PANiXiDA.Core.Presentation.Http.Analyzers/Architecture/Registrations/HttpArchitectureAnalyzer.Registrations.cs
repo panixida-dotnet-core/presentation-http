@@ -56,7 +56,7 @@ public sealed partial class HttpArchitectureAnalyzer
                 mappers.Add(owner);
             }
 
-            AnalyzeBehavior(context, symbols, endpoint, call);
+            AnalyzeCreatedRoute(context, symbols, call);
         }
 
         AnalyzeSuffixes(context, inputs, HttpRules.RequestSuffix, HttpConventions.RequestSuffix);

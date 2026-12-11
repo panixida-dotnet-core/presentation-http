@@ -26,7 +26,7 @@ internal static partial class HttpEdits
 
         var matches = endpoint.ContainingNamespace.GetTypeMembers()
             .SelectMany(type => type.GetMembers().OfType<IMethodSymbol>())
-            .Where(method => method.IsStatic && method.Arity == 0 && HttpSymbols.IsMapperMethod(method, endpoint)
+            .Where(method => method.IsStatic && method.Arity == 0 && HttpMediatorMessages.IsSliceMapper(method, endpoint, model.Compilation, cancellationToken)
                 && HttpSymbols.Same(method.ReturnType, creation.Type) && model.Compilation.IsSymbolAccessibleWithin(method, endpoint))
             .Select(method => ArgumentsForEquivalentMapper(method, creation, model.Compilation, cancellationToken))
             .OfType<MapperCall>();
