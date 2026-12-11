@@ -116,7 +116,7 @@ public sealed partial class HttpCodeFixTests
             public string Name { get; private init; } = "Widgets";
             public WidgetsEndpoints() => Name = "Widgets";
             """);
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(diagnostic => diagnostic.Id == "PHTTP004");
 
         diagnostic.Id.ShouldBe("PHTTP004");
         (await HttpWorkspace.ActionsAsync(group, diagnostic)).ShouldBeEmpty();

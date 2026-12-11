@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
@@ -113,7 +114,7 @@ internal sealed class HttpWorkspace : IDisposable
     {
         compilation.GetDiagnostics(Token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Select(diagnostic => diagnostic.Id).Order(StringComparer.Ordinal).ShouldBe(expectedErrors.Order(StringComparer.Ordinal));
-        return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer()], options)
+        return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer(), new HttpEndpointGroupAnalyzer()], options)
             .GetAnalyzerDiagnosticsAsync(Token);
     }
 

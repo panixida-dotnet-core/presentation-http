@@ -134,8 +134,7 @@ public sealed partial class HttpCodeFixTests
             public string Name { get; private set; } = "Widgets";
             private void UseName() { {{use}} }
             """);
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe(GroupPropertyDiagnostic);
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == GroupPropertyDiagnostic);
 
         var actions = await HttpWorkspace.ActionsAsync(group, diagnostic);
 

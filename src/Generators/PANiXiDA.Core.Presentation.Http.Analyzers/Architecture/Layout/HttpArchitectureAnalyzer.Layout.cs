@@ -4,40 +4,12 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
-using PANiXiDA.Core.Presentation.Http.Shared.Metadata;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
-    private static void AnalyzeGroup(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions, INamedTypeSymbol type, Location location)
-    {
-        var feature = conventions.GroupFeature(type.ContainingNamespace);
-        var pathNamespace = conventions.FileNamespace(location.SourceTree!.FilePath);
-        if (feature is null || !MatchesFolder(type, conventions))
-        {
-            var target = pathNamespace is not null && IsGroupPath(pathNamespace, conventions) ? pathNamespace : string.Empty;
-            ReportTarget(context, HttpRules.GroupLayout, location, target, type.Name, HttpConventions.FeaturesFolder);
-        }
-
-        if (feature is not null)
-        {
-            var expected = feature + HttpConventions.GroupSuffix;
-            if (type.Name != expected)
-            {
-                ReportTarget(context, HttpRules.GroupTypeName, location, expected, type.Name, expected);
-            }
-
-            var name = HttpSymbols.ContractProperty(type, symbols.Group, HttpMemberNames.Name);
-            if (HttpMetadata.ConstantString(context.Compilation, name, context.CancellationToken) is { } property
-                && property.Value != feature)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupName, property.Location, type.Name, feature));
-            }
-        }
-    }
-
     private static void AnalyzeEndpoint(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions,
         HttpHandlerServices services, INamedTypeSymbol type, Location location)
     {
@@ -52,12 +24,6 @@ public sealed partial class HttpArchitectureAnalyzer
         }
 
         AnalyzeRegistrations(context, symbols, services, type, group);
-    }
-
-    private static bool IsGroupPath(string pathNamespace, HttpConventions conventions)
-    {
-        var prefix = conventions.RootNamespace + HttpMetadataNames.NamespaceSeparator + HttpConventions.FeaturesFolder + HttpMetadataNames.NamespaceSeparator;
-        return pathNamespace.IndexOf(HttpMetadataNames.NamespaceSeparatorChar, prefix.Length) < 0;
     }
 
     private static bool IsSlicePath(string pathNamespace, INamespaceSymbol groupNamespace)

@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
@@ -16,7 +17,7 @@ internal sealed partial class HttpWorkspace : IDisposable
     private const string TestAssembly = "Sample.Presentation";
     private const string ProjectPath = "/project/";
 
-    private static readonly ImmutableArray<DiagnosticAnalyzer> s_analyzers = [new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer()];
+    private static readonly ImmutableArray<DiagnosticAnalyzer> s_analyzers = [new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer(), new HttpEndpointGroupAnalyzer()];
 
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
