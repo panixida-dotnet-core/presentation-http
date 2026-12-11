@@ -9,16 +9,17 @@ using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 /// <summary>
-/// Checks the names and sealing of HTTP classes, including generated types.
+/// Checks declarations of HTTP endpoints, groups, and mappers, including generated types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
+public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 {
     private static readonly ImmutableDictionary<string, string?> s_generatedProperties =
         ImmutableDictionary<string, string?>.Empty.Add(HttpDiagnosticProperties.GeneratedDeclaration, null);
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [HttpRules.EndpointSuffix, HttpRules.Sealed];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
+        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -29,26 +30,47 @@ public sealed class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
         {
             var endpointContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.Endpoint);
             var groupContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
-            start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, endpointContract, groupContract), SymbolKind.NamedType);
+            var mapperAttribute = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
+            start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, endpointContract, groupContract, mapperAttribute), SymbolKind.NamedType);
         });
     }
 
-    private static void AnalyzeType(SymbolAnalysisContext context, INamedTypeSymbol? endpointContract, INamedTypeSymbol? groupContract)
+    private static void AnalyzeType(SymbolAnalysisContext context, INamedTypeSymbol? endpointContract,
+        INamedTypeSymbol? groupContract, INamedTypeSymbol? mapperAttribute)
     {
-        if (context.Symbol is not INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false } type)
+        var type = (INamedTypeSymbol)context.Symbol;
+        if (type.TypeKind != TypeKind.Class)
+        {
+            return;
+        }
+
+        AnalyzeMapper(context, type, mapperAttribute);
+        if (type.IsAbstract)
         {
             return;
         }
 
         var endpoint = HttpSymbols.Implements(type, endpointContract);
-        if (!endpoint && !HttpSymbols.Implements(type, groupContract))
+        var group = HttpSymbols.Implements(type, groupContract);
+        if (!endpoint && !group)
         {
             return;
         }
 
-        var location = type.Locations.FirstOrDefault(part => !HttpConventions.IsGeneratedPath(part.SourceTree!.FilePath))
-            ?? type.Locations[0];
+        var location = DeclarationLocation(type);
         ImmutableDictionary<string, string?> properties = context.IsGeneratedCode ? s_generatedProperties : [];
+        AnalyzeShape(context, type, location, properties, endpoint);
+        if (group)
+        {
+            AnalyzeGroupProperties(context, type, location, properties);
+        }
+
+        AnalyzeMetadata(context, type, endpoint ? endpointContract : groupContract, location, includeSummary: endpoint);
+    }
+
+    private static void AnalyzeShape(SymbolAnalysisContext context, INamedTypeSymbol type, Location location,
+        ImmutableDictionary<string, string?> properties, bool endpoint)
+    {
         if (!type.IsSealed)
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, properties, type.Name));
@@ -62,4 +84,7 @@ public sealed class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.EndpointSuffix, location, renameProperties, type.MetadataName));
         }
     }
+
+    private static Location DeclarationLocation(INamedTypeSymbol type) =>
+        type.Locations.FirstOrDefault(part => !HttpConventions.IsGeneratedPath(part.SourceTree!.FilePath)) ?? type.Locations[0];
 }

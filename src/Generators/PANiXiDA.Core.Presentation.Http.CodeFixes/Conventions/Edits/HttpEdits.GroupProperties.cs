@@ -16,7 +16,7 @@ internal static partial class HttpEdits
 
         var symbol = model.GetDeclaredSymbol(property, cancellationToken)!;
         if (symbol.GetMethod?.DeclaredAccessibility != Accessibility.Public || symbol.SetMethod?.DeclaredAccessibility != Accessibility.Private
-            || symbol.IsVirtual || symbol.IsOverride || symbol.IsRequired
+            || symbol.IsVirtual || symbol.IsOverride || symbol.IsRequired || symbol.IsPartialDefinition || symbol.PartialDefinitionPart is not null
             || accessors.Accessors.FirstOrDefault(accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration)
                 || accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) is not { Body: null, ExpressionBody: null } setter
             || HasSignificantTrivia(setter))

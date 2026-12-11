@@ -18,7 +18,7 @@ internal static class HttpRules
     private const string GroupNameMessage = "Set '{0}.Name' to '{1}' after checking OpenAPI tags and version metadata";
 
     private const string GroupPropertyTitle = "Expose read-only HTTP group metadata";
-    private const string GroupPropertyMessage = "Expose '{0}.{1}' with a public getter and remove any set or init accessor";
+    private const string GroupPropertyMessage = "Expose '{0}.{1}' as one public get-only instance property";
 
     private const string EndpointLayoutTitle = "Place the HTTP endpoint under its group";
     private const string EndpointLayoutMessage = "Place '{0}' in a {1} or {2} scenario under its single IEndpoint<TGroup> feature root and match the namespace to the folder";
@@ -30,7 +30,7 @@ internal static class HttpRules
     private const string SealedMessage = "Seal concrete HTTP type '{0}'";
 
     private const string MapperSuffixTitle = "Use the Mapper suffix";
-    private const string MapperSuffixMessage = "Rename Mapperly type '{0}' to end with 'Mapper'";
+    private const string MapperSuffixMessage = "Declare '{0}' as a non-generic Mapperly class with a name ending in 'Mapper'";
 
     private const string RequestSuffixTitle = "Use the Request suffix";
     private const string RequestSuffixMessage = "Rename HTTP input '{0}' to end with 'Request' and account for its OpenAPI schema name";
@@ -96,8 +96,8 @@ internal static class HttpRules
 
     internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [
-        GroupLayout, GroupTypeName, GroupName, GroupProperty, EndpointLayout, MapperSuffix,
-        RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, MediatorMapping, MetadataFormat, Authorization,
+        GroupLayout, GroupTypeName, GroupName, EndpointLayout,
+        RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, MediatorMapping, Authorization,
         DuplicateAuthorization, Pagination
     ];
 

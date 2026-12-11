@@ -41,11 +41,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     {
         var type = (INamedTypeSymbol)context.Symbol;
         var location = type.Locations[0];
-        if (symbols.IsMapper(type) && !type.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal))
-        {
-            ReportTarget(context, HttpRules.MapperSuffix, location, type.Name + HttpConventions.MapperSuffix, type.Name);
-        }
-
         if (!HttpSymbols.IsConcrete(type))
         {
             return;
