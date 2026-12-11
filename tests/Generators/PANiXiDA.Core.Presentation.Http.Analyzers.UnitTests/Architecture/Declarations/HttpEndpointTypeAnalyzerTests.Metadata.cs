@@ -64,15 +64,33 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
             internal sealed class DefaultedEndpoint : EndpointBase { public new string Name { get; } }
             internal abstract class InvalidRoute : EndpointBase { public new string Route => "/UpperCase"; }
             internal sealed class InheritedMetadataEndpoint : InvalidRoute;
+
+            internal readonly struct StructMetadataEndpoint : IEndpoint<WidgetsEndpoints>
+            {
+                public string Route => "/UpperCase";
+                public string Name => nameof(StructMetadataEndpoint);
+                public string Summary => "List widgets";
+                public void Map(EndpointMapBuilder builder) { }
+            }
+
+            internal readonly struct StructMetadataGroup : IEndpointGroup
+            {
+                public ApiVersion ApiVersion => new(1, 0);
+                public string Route => "/widgets";
+                public string Name => "";
+                public void Map(IEndpointRouteBuilder endpoints) { }
+            }
             """));
         var diagnostics = await HttpWorkspace.AnalyzeAsync(compilation, workspace.Project.AnalyzerOptions);
         var metadata = diagnostics.Where(diagnostic => diagnostic.Id == HttpDiagnosticIds.MetadataFormat)
             .Select(diagnostic => diagnostic.GetMessage()).ToArray();
 
-        metadata.Length.ShouldBe(7);
+        metadata.Length.ShouldBe(9);
         metadata.Count(message => message.Contains("'InvalidEndpoint.", StringComparison.Ordinal)).ShouldBe(3);
         metadata.Count(message => message.Contains("'PublicInsteadOfExplicitEndpoint.", StringComparison.Ordinal)).ShouldBe(2);
         metadata.ShouldContain(message => message.Contains("'DefaultedEndpoint.Name'", StringComparison.Ordinal));
         metadata.ShouldContain(message => message.Contains("'InheritedMetadataEndpoint.Route'", StringComparison.Ordinal));
+        metadata.ShouldContain(message => message.Contains("'StructMetadataEndpoint.Route'", StringComparison.Ordinal));
+        metadata.ShouldContain(message => message.Contains("'StructMetadataGroup.Name'", StringComparison.Ordinal));
     }
 }

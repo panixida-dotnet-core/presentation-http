@@ -61,6 +61,8 @@ public sealed partial class HttpEndpointTypeAnalyzerTests
             internal sealed class GenericOverride : GenericBase<string> { public override string Name => "Widgets"; }
             internal abstract class MiddleOverride<T> : GenericBase<T> { public override T? Name => default; }
             internal sealed class DeepOverride : MiddleOverride<string> { public override string Name => "Widgets"; }
+            internal abstract class FixedMiddleOverride : GenericBase<string> { public override string Name => "Widgets"; }
+            internal sealed class HiddenOverride : FixedMiddleOverride { public new string Name => "Widgets"; }
             internal sealed class GenericShadow : GenericBase<string> { public new string Name => "Widgets"; }
             internal abstract class GenericContainer<T> : GroupBase { public new T? Name => default; }
             internal sealed class GenericSameSlot<T> : GenericContainer<T> { public new T? Name => default; }

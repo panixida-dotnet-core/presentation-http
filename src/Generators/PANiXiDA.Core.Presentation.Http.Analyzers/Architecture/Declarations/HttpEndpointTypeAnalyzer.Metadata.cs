@@ -85,7 +85,7 @@ public sealed partial class HttpEndpointTypeAnalyzer
 
     private static (string? Value, Location Location)? DefaultMetadataValue(IPropertySymbol property, SyntaxNode syntax) =>
         syntax is PropertyDeclarationSyntax { Initializer: null, AccessorList.Accessors.Count: 1 } declaration
-            && declaration.AccessorList!.Accessors[0] is { RawKind: (int)SyntaxKind.GetAccessorDeclaration, Body: null, ExpressionBody: null }
+            && declaration.AccessorList.Accessors[0] is { RawKind: (int)SyntaxKind.GetAccessorDeclaration, Body: null, ExpressionBody: null }
             && property.GetMethod is { IsAbstract: false, IsExtern: false }
             && property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared)
             ? (null, syntax.GetLocation())

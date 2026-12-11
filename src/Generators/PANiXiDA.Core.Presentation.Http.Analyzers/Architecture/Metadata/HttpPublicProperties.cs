@@ -14,17 +14,27 @@ internal static class HttpPublicProperties
     internal static IPropertySymbol? Find(INamedTypeSymbol type, string name)
     {
         var properties = new List<IPropertySymbol>();
+        var overrides = new List<IPropertySymbol>();
+        var signatures = new HashSet<string>(StringComparer.Ordinal);
         for (var declaring = type; declaring is not null; declaring = declaring.BaseType)
         {
             foreach (var property in declaring.GetMembers().OfType<IPropertySymbol>().Where(property => property.MetadataName == name && !property.IsStatic))
             {
                 if ((!HttpSymbols.Same(declaring, type) && property.DeclaredAccessibility == Accessibility.Private)
-                    || properties.Any(derived => Hides(derived, property)))
+                    || overrides.Any(derived => OverridesSlot(derived, property)))
                 {
                     continue;
                 }
 
-                properties.Add(property);
+                if (property.OverriddenProperty is not null)
+                {
+                    overrides.Add(property);
+                }
+
+                if (signatures.Add(PropertySignature(property)))
+                {
+                    properties.Add(property);
+                }
             }
         }
 
@@ -34,9 +44,6 @@ internal static class HttpPublicProperties
     internal static bool IsGetOnly(INamedTypeSymbol type, IPropertySymbol? property) =>
         property?.GetMethod is not null && (property.SetMethod is null
             || property.SetMethod.DeclaredAccessibility == Accessibility.Private && !HttpSymbols.Same(property.ContainingType, type));
-
-    private static bool Hides(IPropertySymbol derived, IPropertySymbol inherited) =>
-        PropertySignature(derived) == PropertySignature(inherited) || OverridesSlot(derived, inherited);
 
     private static bool OverridesSlot(IPropertySymbol derived, IPropertySymbol inherited)
     {

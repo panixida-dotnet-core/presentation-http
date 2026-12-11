@@ -39,13 +39,13 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? groupContract, INamedTypeSymbol? mapperAttribute)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.TypeKind != TypeKind.Class)
+        var isClass = type.TypeKind == TypeKind.Class;
+        if (isClass)
         {
-            return;
+            AnalyzeMapper(context, type, mapperAttribute);
         }
 
-        AnalyzeMapper(context, type, mapperAttribute);
-        if (type.IsAbstract)
+        if (!HttpSymbols.IsConcrete(type))
         {
             return;
         }
@@ -59,7 +59,11 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 
         var location = DeclarationLocation(type);
         ImmutableDictionary<string, string?> properties = context.IsGeneratedCode ? s_generatedProperties : [];
-        AnalyzeShape(context, type, location, properties, endpoint);
+        if (isClass)
+        {
+            AnalyzeShape(context, type, location, properties, endpoint);
+        }
+
         if (group)
         {
             AnalyzeGroupProperties(context, type, location, properties);
