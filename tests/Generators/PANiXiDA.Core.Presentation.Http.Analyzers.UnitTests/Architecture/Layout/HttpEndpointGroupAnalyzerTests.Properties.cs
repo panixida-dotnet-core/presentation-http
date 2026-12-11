@@ -18,6 +18,8 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
     [InlineData("""string IEndpointGroup.Name => "Other";""", ConstantName, false)]
     [InlineData("""string IEndpointGroup.Name => "Widgets";""", ConstantName, true)]
     [InlineData("""public string Name => "Widgets";""", """public new int Name => 0;""", false)]
+    [InlineData("""public string Name => "Widgets";""", """public new static string Name => "Widgets";""", false)]
+    [InlineData("""public string Name => "Widgets";""", """private new static string Name => "Other";""", true)]
     public async Task InheritedAndHidden(string inherited, string declared, bool valid)
     {
         using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory);
@@ -41,9 +43,38 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
         AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project), valid ? [] : [HttpDiagnosticIds.GroupName]);
     }
 
+    [Fact(DisplayName = "An override of a hidden Name does not change the IEndpointGroup slot")]
+    public async Task HiddenVirtualSlot()
+    {
+        using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory);
+        workspace.Add(FeatureFolder + GroupFile, $$"""
+            namespace {{WidgetsNamespace}};
+
+            internal abstract class GroupBase : IEndpointGroup
+            {
+                public virtual string Name => "Other";
+                public string Route => "/widgets";
+                public ApiVersion ApiVersion => new(1, 0);
+                public void Map(IEndpointRouteBuilder endpoints) { }
+            }
+
+            internal abstract class GroupAlias : GroupBase
+            {
+                public new virtual string Name => "Widgets";
+            }
+
+            internal sealed class WidgetsEndpoints : GroupAlias
+            {
+                public override string Name => "Widgets";
+            }
+            """);
+
+        AssertDiagnostics(await HttpWorkspace.AnalyzeAsync(workspace.Project), HttpDiagnosticIds.GroupName);
+    }
+
     [Theory(DisplayName = "A group auto-initializer is constant only when the backing value cannot be reassigned")]
     [InlineData("""public string Name { get; } = nameof(Widgets);""", "public WidgetsEndpoints() { }", true)]
-    [InlineData("""public string Name { get; } = nameof(Widgets);""", "public WidgetsEndpoints() => _ = Name;", true)]
+    [InlineData("""public string Name { get; } = nameof(Widgets);""", "public WidgetsEndpoints() => _ = this.Name;", true)]
     [InlineData("""public string Name { get; } = nameof(Widgets);""", """public WidgetsEndpoints() => Name = "Other";""", false)]
     [InlineData("""public string Name { get; } = nameof(Widgets);""", """public WidgetsEndpoints() : this(0) { } private WidgetsEndpoints(int _) { this.Name = "Other"; }""", false)]
     [InlineData("""public string Name { get; set; } = nameof(Widgets);""", "", false)]

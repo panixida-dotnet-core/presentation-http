@@ -58,7 +58,8 @@ dotnet_analyzer_diagnostic.category-PHttp.severity = error
 ```
 
 Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
-name as the root namespace.
+name as the root namespace. The endpoint group convention applies to authored and
+generated declarations.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
@@ -234,7 +235,14 @@ builder.Services.AddHealthChecks()
 ## Endpoint Groups
 
 An endpoint group owns a route prefix, resource name, API version, and the call to map endpoints that belong to the group.
-In a project named `Shop.Presentation`, place this group in `Features/Orders/OrdersEndpoints.cs`.
+In a project named `Shop.Presentation`, place the authored `OrdersEndpoints` declarations
+directly under `Features/Orders`. Generated declarations use the same feature namespace
+and class name and can be emitted anywhere.
+
+Use a statically known `Name` equal to the feature, such as `"Orders"` or the namespace
+segment `nameof(Orders)`. The public property and the value exposed through
+`IEndpointGroup` must agree. When migrating a computed name, preserve the existing
+OpenAPI tags and version metadata.
 
 ```csharp
 using Asp.Versioning;

@@ -14,7 +14,9 @@ public sealed partial class HttpEndpointGroupAnalyzer
     {
         var publicName = HttpPublicProperties.Find(type, HttpMemberNames.Name);
         var contractName = DispatchProperty(type, HttpSymbols.ContractProperty(type, contract, HttpMemberNames.Name));
-        if (HttpGroupName.MatchesFeature(context.Compilation, publicName, feature, context.CancellationToken)
+        if (!type.GetMembers(HttpMemberNames.Name).OfType<IPropertySymbol>().Any(property =>
+                property is { IsStatic: true, DeclaredAccessibility: Accessibility.Public })
+            && HttpGroupName.MatchesFeature(context.Compilation, publicName, feature, context.CancellationToken)
             && HttpGroupName.MatchesFeature(context.Compilation, contractName, feature, context.CancellationToken))
         {
             return;
@@ -25,12 +27,12 @@ public sealed partial class HttpEndpointGroupAnalyzer
 
     private static IPropertySymbol? DispatchProperty(INamedTypeSymbol type, IPropertySymbol? property)
     {
-        if (property?.GetMethod is not { IsVirtual: true } and not { IsOverride: true } and not { IsAbstract: true })
+        if (property is null)
         {
-            return property;
+            return null;
         }
 
-        for (var current = type; current is not null && !HttpSymbols.Same(current, property.ContainingType); current = current.BaseType)
+        for (var current = type; current is not null; current = current.BaseType)
         {
             var implementation = current.GetMembers(property.Name).OfType<IPropertySymbol>()
                 .FirstOrDefault(candidate => Overrides(candidate, property));

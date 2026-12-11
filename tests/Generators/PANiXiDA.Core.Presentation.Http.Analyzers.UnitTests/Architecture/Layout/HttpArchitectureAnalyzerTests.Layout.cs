@@ -70,6 +70,20 @@ public sealed partial class HttpArchitectureAnalyzerTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(misplaced ? ["PHTTP001"] : []);
     }
 
+    [Fact(DisplayName = "An endpoint's existing layout rule still ignores its generated partial declaration")]
+    public async Task GeneratedEndpointPartialDoesNotChangeLayout()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }", modifiers: "internal sealed partial");
+        workspace.Add("Generated/ListEndpoint.g.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed partial class ListEndpoint;
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "A constant route is checked even when the other metadata is computed")]
     [InlineData("""public string Route { get => ""; }""")]
     [InlineData(@"public string Route => null!;")]
