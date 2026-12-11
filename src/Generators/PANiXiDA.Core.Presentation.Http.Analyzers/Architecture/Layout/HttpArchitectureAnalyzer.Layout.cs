@@ -36,17 +36,6 @@ public sealed partial class HttpArchitectureAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupName, property.Location, type.Name, feature));
             }
         }
-
-        foreach (var name in new[] { HttpMemberNames.Route, HttpMemberNames.Name, HttpMemberNames.ApiVersion })
-        {
-            var property = HttpSymbols.ContractProperty(type, symbols.Group, name);
-            if (property?.GetMethod?.DeclaredAccessibility != Accessibility.Public || property.SetMethod is not null)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupProperty, SourceLocation(property, location), type.Name, name));
-            }
-        }
-
-        AnalyzeMetadata(context, type, symbols.Group, includeSummary: false);
     }
 
     private static void AnalyzeEndpoint(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions,
@@ -62,7 +51,6 @@ public sealed partial class HttpArchitectureAnalyzer
             ReportTarget(context, HttpRules.EndpointLayout, location, target, type.Name, HttpConventions.ReadFolder, HttpConventions.WriteFolder);
         }
 
-        AnalyzeMetadata(context, type, symbols.Endpoint, includeSummary: true);
         AnalyzeRegistrations(context, symbols, services, type, group);
     }
 
