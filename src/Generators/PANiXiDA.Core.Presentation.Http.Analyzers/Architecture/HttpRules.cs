@@ -42,7 +42,7 @@ internal static class HttpRules
     private const string ColocationMessage = "Move '{0}' to the folder and namespace of '{1}'";
 
     private const string CreatedRouteTitle = "Use a typed endpoint name for CreatedAtRoute";
-    private const string CreatedRouteMessage = "Pass routeName as new <Target>Endpoint().Name for the registered destination";
+    private const string CreatedRouteMessage = "Pass routeName: new <Target>Endpoint().Name for the registered destination";
 
     private const string MediatorMappingTitle = "Map mediator messages in their HTTP scenario";
     private const string MediatorMappingMessage = "Pass the message to '{0}' directly from a mapper in the endpoint's scenario";
@@ -97,7 +97,7 @@ internal static class HttpRules
     internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [
         EndpointLayout,
-        RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, Authorization,
+        RequestSuffix, ResponseSuffix, Colocation, Authorization,
         DuplicateAuthorization, Pagination
     ];
 

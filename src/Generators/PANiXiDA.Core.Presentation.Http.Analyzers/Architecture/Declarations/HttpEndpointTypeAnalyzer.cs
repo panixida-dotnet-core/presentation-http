@@ -21,7 +21,7 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat, HttpRules.MediatorMapping];
+        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat, HttpRules.CreatedRoute, HttpRules.MediatorMapping];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -32,6 +32,7 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
         {
             var endpointContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.Endpoint);
             var groupContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
+            HttpCreatedRouteAnalyzer.Register(start, endpointContract);
             HttpMediatorAnalyzer.Register(start, endpointContract);
             var mapperAttribute = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
             start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, endpointContract, groupContract, mapperAttribute), SymbolKind.NamedType);

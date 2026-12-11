@@ -59,7 +59,8 @@ dotnet_analyzer_diagnostic.category-PHttp.severity = error
 
 Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
 name as the root namespace. The endpoint group convention applies to authored and
-generated declarations.
+generated declarations. For a created response, pass the destination's endpoint name
+as a named argument, for example `TypedResults.CreatedAtRoute(routeName: new GetOrderEndpoint().Name)`.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
