@@ -57,24 +57,13 @@ receive its analyzer assets. To treat the default warnings as errors, add this t
 dotnet_analyzer_diagnostic.category-PHttp.severity = error
 ```
 
-The analyzer checks feature folders and namespaces, endpoint groups, request and response
-contracts, mediator mapping, authorization, and pagination. The default layout is
-`Features/<Feature>/{Read,Write}/<Scenario>`, with the assembly name as the root namespace.
-Configure these values using `panixida_http.features_folder`, `panixida_http.read_folder`,
-`panixida_http.write_folder` and `panixida_http.root_namespace`.
-
-Version 7.0 uses the `PHttp` category for architecture warnings `PHTTP001`–`PHTTP017`
-and endpoint generator errors `PHTTP101`–`PHTTP104`. When upgrading from 6.x, replace
-`PANHTTPSG001`–`PANHTTPSG004` with `PHTTP101`–`PHTTP104` in any diagnostic-specific
-configuration and command-line filters. Update direct references to the generator
-assembly and namespace to `PANiXiDA.Core.Presentation.Http.SourceGenerators` and
-`PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints` respectively.
+The default layout is `Features/<Feature>/{Read,Write}/<Scenario>`, with the assembly
+name as the root namespace. Customize it with `panixida_http.features_folder`,
+`panixida_http.read_folder`, `panixida_http.write_folder` and `panixida_http.root_namespace`.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
-Use `dotnet format analyzers --verify-no-changes` to verify formatter changes and
-`dotnet build` to enforce diagnostics configured as errors. Keep API tests for computed
-routes, names and summaries. Changes to published metadata, authorization policy and
-pagination contracts require a decision by the API author.
+Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
+`dotnet build` to enforce diagnostics configured as errors.
 
 ## Quick Start
 
@@ -246,15 +235,19 @@ builder.Services.AddHealthChecks()
 ## Endpoint Groups
 
 An endpoint group owns a route prefix, resource name, API version, and the call to map endpoints that belong to the group.
+In a project named `Shop.Presentation`, place this group in `Features/Orders/OrdersEndpoints.cs`.
 
 ```csharp
 using Asp.Versioning;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 
 using PANiXiDA.Core.Presentation.Http.Endpoints;
 
-public sealed class OrdersEndpointGroup : IEndpointGroup
+namespace Shop.Presentation.Features.Orders;
+
+public sealed class OrdersEndpoints : IEndpointGroup
 {
     public string Route { get; } = "/orders";
 
@@ -264,12 +257,13 @@ public sealed class OrdersEndpointGroup : IEndpointGroup
 
     public void Map(IEndpointRouteBuilder endpoints)
     {
-        EndpointMapper.MapGroupEndpoints<OrdersEndpointGroup>(endpoints);
+        EndpointMapper.MapGroupEndpoints<OrdersEndpoints>(endpoints)
+            .RequireAuthorization();
     }
 }
 ```
 
-The final route prefix is `/api/v{version}/orders`.
+The final route prefix is `/api/v{version}/orders`. The group uses the host's default authorization policy.
 
 Groups that require a custom root route can map their endpoints through an explicit `RouteGroupBuilder`.
 Custom groups retain their HTTP module metadata for OpenAPI documents.
@@ -280,7 +274,7 @@ public void Map(IEndpointRouteBuilder endpoints)
     var group = endpoints.MapGroup("/connect")
         .WithTags(Name);
 
-    EndpointMapper.MapGroupEndpoints<OAuthEndpointGroup>(
+    EndpointMapper.MapGroupEndpoints<OAuthEndpoints>(
         group,
         endpoints.ServiceProvider);
 }
@@ -293,19 +287,23 @@ Endpoint metadata is declared as public properties so it can be required by the 
 
 Keep each group and its endpoints in the same assembly. Use non-generic `public` or `internal` classes with one public constructor; for multiple constructors, mark one with `[ActivatorUtilitiesConstructor]`. Dependencies are resolved from DI, including keyed services and optional parameters.
 
+Place this endpoint in `Features/Orders/Read/GetOrder/GetOrderEndpoint.cs`.
+
 ```csharp
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
 using PANiXiDA.Core.Presentation.Http.Endpoints;
 
-public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpointGroup>
+namespace Shop.Presentation.Features.Orders.Read.GetOrder;
+
+public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpoints>
 {
     public string Route { get; } = "/{id:guid}";
 
     public string Name { get; } = "GetOrder";
 
-    public string Summary { get; } = "Gets an order by identifier.";
+    public string Summary { get; } = "Gets an order by identifier";
 
     public void Map(EndpointMapBuilder builder)
     {
@@ -590,6 +588,13 @@ The package configures URL segment API versioning:
 ```
 
 The default API version is `1.0`, and the version must be present in the route.
+
+## Upgrade from 6.x
+
+Replace `PANHTTPSG001`–`PANHTTPSG004` with `PHTTP101`–`PHTTP104` in diagnostic-specific
+configuration and command-line filters. Update direct references to the generator
+assembly and namespace to `PANiXiDA.Core.Presentation.Http.SourceGenerators` and
+`PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints` respectively.
 
 ## Project Structure
 
