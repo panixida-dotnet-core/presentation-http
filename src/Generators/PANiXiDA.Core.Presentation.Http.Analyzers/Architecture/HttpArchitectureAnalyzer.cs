@@ -11,7 +11,7 @@ using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 /// <summary>
-/// Checks opt-in HTTP endpoint architecture conventions.
+/// Checks HTTP endpoint architecture conventions.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
@@ -35,13 +35,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (type.Locations.FirstOrDefault(location => HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider,
-            location.SourceTree!, context.Compilation).Enabled) is not { } location)
-        {
-            return;
-        }
-
-        var conventions = HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, location.SourceTree!, context.Compilation);
+        var location = type.Locations[0];
         if (symbols.IsMapper(type) && !type.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal))
         {
             ReportTarget(context, HttpRules.MapperSuffix, location, type.Name + HttpConventions.MapperSuffix, type.Name);
@@ -59,6 +53,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        var conventions = HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, location.SourceTree!, context.Compilation);
         if (type.TypeKind == TypeKind.Class && !type.IsSealed)
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, type.Name));

@@ -34,7 +34,6 @@ public sealed class HttpConventionsTests
         var conventions = HttpConventions.For(document.Project.AnalyzerOptions.AnalyzerConfigOptionsProvider, tree, compilation);
 
         conventions.RootNamespace.ShouldBeEmpty();
-        conventions.Enabled.ShouldBeTrue();
         HttpConventions.Directory("Endpoint.cs").ShouldBeEmpty();
         HttpConventions.Directory(@"Features\Widgets\Endpoint.cs").ShouldBe("Features/Widgets");
     }
@@ -47,7 +46,6 @@ public sealed class HttpConventionsTests
     public async Task ConfiguredSliceFolders(string folder, bool expected)
     {
         using var workspace = new HttpWorkspace("""
-            panixida_http.architecture = true
             panixida_http.read_folder = Reads
             panixida_http.write_folder = Writes
             """);

@@ -8,7 +8,6 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 internal sealed class HttpConventions
 {
     private const string ConfigurationPrefix = "panixida_http.";
-    private const string ArchitectureOption = ConfigurationPrefix + "architecture";
     private const string RootNamespaceOption = "root_namespace";
     private const string ProjectDirectoryOption = "build_property.ProjectDir";
     private const string FeaturesFolderOption = "features_folder";
@@ -17,7 +16,6 @@ internal sealed class HttpConventions
     private const string DefaultFeaturesFolder = "Features";
     private const string DefaultReadFolder = "Read";
     private const string DefaultWriteFolder = "Write";
-    private const string EnabledValue = "true";
     private const char DirectorySeparator = '/';
     private const char AlternateDirectorySeparator = '\\';
 
@@ -32,7 +30,6 @@ internal sealed class HttpConventions
 
     private HttpConventions(AnalyzerConfigOptions options, AnalyzerConfigOptions global, string assemblyName)
     {
-        Enabled = options.TryGetValue(ArchitectureOption, out var enabled) && enabled == EnabledValue;
         RootNamespace = Value(options, RootNamespaceOption, assemblyName);
         ProjectDirectory = global.TryGetValue(ProjectDirectoryOption, out var directory)
             ? directory.Replace(AlternateDirectorySeparator, DirectorySeparator).TrimEnd(DirectorySeparator) + DirectorySeparator : null;
@@ -41,7 +38,6 @@ internal sealed class HttpConventions
         Write = Value(options, WriteFolderOption, DefaultWriteFolder);
     }
 
-    internal bool Enabled { get; }
     internal string RootNamespace { get; }
     private string? ProjectDirectory { get; }
     internal string Features { get; }

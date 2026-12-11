@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
@@ -8,7 +10,6 @@ public sealed partial class HttpArchitectureAnalyzerTests
     public async Task ConfiguredFeatureFoldersAndNamespace()
     {
         using var workspace = new HttpWorkspace("""
-            panixida_http.architecture = true
             panixida_http.root_namespace = Web
             panixida_http.features_folder = Areas
             panixida_http.read_folder = Queries
@@ -41,7 +42,7 @@ public sealed partial class HttpArchitectureAnalyzerTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "Group metadata, names, sealing and a non-generic endpoint are diagnosed")]
+    [Fact(DisplayName = "Group metadata, names, sealing and endpoint contracts report warnings without configuration")]
     public async Task GroupAndEndpointShape()
     {
         using var workspace = new HttpWorkspace();
@@ -73,20 +74,17 @@ public sealed partial class HttpArchitectureAnalyzerTests
         diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(
             ["PHTTP002", "PHTTP003", "PHTTP004", "PHTTP004", "PHTTP005", "PHTTP006", "PHTTP007", "PHTTP007",
                 "PHTTP014", "PHTTP014", "PHTTP014"]);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PHttp");
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PHttp"
+            && diagnostic.Severity == DiagnosticSeverity.Warning);
     }
 
-    [Fact(DisplayName = "Computed metadata is left to runtime and architecture is opt-in")]
-    public async Task ComputedMetadataAndOptIn()
+    [Fact(DisplayName = "Computed metadata is left to runtime")]
+    public async Task ComputedMetadata()
     {
-        using var enabled = new HttpWorkspace();
-        enabled.AddGroup(metadata: """public string Name => string.Concat("widget", "-name");""");
-        (await HttpWorkspace.AnalyzeAsync(enabled.Project)).ShouldBeEmpty();
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(metadata: """public string Name => string.Concat("widget", "-name");""");
 
-        using var disabled = new HttpWorkspace(string.Empty);
-        disabled.AddGroup(metadata: """public string Name => "incorrect name";""");
-        disabled.AddEndpoint("List", "public void Map(EndpointMapBuilder builder) { }", modifiers: "internal");
-        (await HttpWorkspace.AnalyzeAsync(disabled.Project)).ShouldBeEmpty();
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "Mapped handler and typed metadata determine the HTTP request, response and mapper")]

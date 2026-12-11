@@ -14,9 +14,6 @@ internal sealed partial class HttpWorkspace : IDisposable
     private const string TrustedAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
     private const string TestAssembly = "Sample.Presentation";
     private const string ProjectPath = "/project/";
-    private const string EditorConfigName = ".editorconfig";
-    private const string EditorConfigHeader = "root = true\n[*.cs]\n";
-    private const string EnabledArchitecture = "panixida_http.architecture = true";
 
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
@@ -32,10 +29,7 @@ internal sealed partial class HttpWorkspace : IDisposable
         var project = ProjectInfo.Create(projectId, VersionStamp.Create(), TestAssembly, TestAssembly, LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             parseOptions: new CSharpParseOptions(LanguageVersion.Latest), metadataReferences: s_references);
-        var solution = workspace.CurrentSolution.AddProject(project)
-            .AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), EditorConfigName, SourceText.From(
-                EditorConfigHeader + EnabledArchitecture), filePath: ProjectPath + EditorConfigName);
-        workspace.TryApplyChanges(solution).ShouldBeTrue();
+        workspace.TryApplyChanges(workspace.CurrentSolution.AddProject(project)).ShouldBeTrue();
         Add("Imports.cs", """
             global using System;
             global using System.Threading;

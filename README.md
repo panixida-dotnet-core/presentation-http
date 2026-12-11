@@ -48,13 +48,12 @@ Reference the package in each endpoint project with its analyzer assets enabled.
 
 ## HTTP conventions
 
-Reference the package directly in each project you want to analyze. Enable the HTTP
-architecture analyzer in `.editorconfig`. It reports warnings by default. To enforce the
-conventions during builds, set the category severity to `error`.
+The package enables HTTP architecture diagnostics automatically in projects that
+receive its analyzer assets. To treat the default warnings as errors, add this to
+`.editorconfig`.
 
 ```ini
 [*.cs]
-panixida_http.architecture = true
 dotnet_analyzer_diagnostic.category-PHttp.severity = error
 ```
 
@@ -62,8 +61,7 @@ The analyzer checks feature folders and namespaces, endpoint groups, request and
 contracts, mediator mapping, authorization, and pagination. The default layout is
 `Features/<Feature>/{Read,Write}/<Scenario>`, with the assembly name as the root namespace.
 Configure these values using `panixida_http.features_folder`, `panixida_http.read_folder`,
-`panixida_http.write_folder` and `panixida_http.root_namespace`. The endpoint registration
-generator runs independently of this setting.
+`panixida_http.write_folder` and `panixida_http.root_namespace`.
 
 Version 7.0 uses the `PHttp` category for architecture warnings `PHTTP001`–`PHTTP017`
 and endpoint generator errors `PHTTP101`–`PHTTP104`. When upgrading from 6.x, replace
