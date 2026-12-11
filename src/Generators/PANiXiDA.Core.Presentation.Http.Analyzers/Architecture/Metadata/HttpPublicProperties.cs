@@ -35,15 +35,8 @@ internal static class HttpPublicProperties
         property?.GetMethod is not null && (property.SetMethod is null
             || property.SetMethod.DeclaredAccessibility == Accessibility.Private && !HttpSymbols.Same(property.ContainingType, type));
 
-    private static bool Hides(IPropertySymbol derived, IPropertySymbol inherited)
-    {
-        var derivedDefinition = derived.OriginalDefinition;
-        var inheritedDefinition = inherited.OriginalDefinition;
-        return derivedDefinition.RefKind == inheritedDefinition.RefKind
-            && Signature(derivedDefinition.Type) == Signature(inheritedDefinition.Type)
-            && derivedDefinition.Parameters.Select(Signature).SequenceEqual(inheritedDefinition.Parameters.Select(Signature))
-            || OverridesSlot(derived, inherited);
-    }
+    private static bool Hides(IPropertySymbol derived, IPropertySymbol inherited) =>
+        PropertySignature(derived) == PropertySignature(inherited) || OverridesSlot(derived, inherited);
 
     private static bool OverridesSlot(IPropertySymbol derived, IPropertySymbol inherited)
     {
@@ -59,7 +52,12 @@ internal static class HttpPublicProperties
         return false;
     }
 
-    private static (RefKind RefKind, string Type) Signature(IParameterSymbol parameter) => (parameter.RefKind, Signature(parameter.Type));
+    private static string PropertySignature(IPropertySymbol property)
+    {
+        var definition = property.OriginalDefinition;
+        var parameters = string.Join(";", definition.Parameters.Select(parameter => $"{parameter.RefKind}:{Signature(parameter.Type)}"));
+        return $"{definition.RefKind}:{Signature(definition.Type)}({parameters})";
+    }
 
     private static string Signature(ITypeSymbol type) => string.Concat(type.ToDisplayParts(s_signatureFormat).Select(part => part.Symbol switch
     {
