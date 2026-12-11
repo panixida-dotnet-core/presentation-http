@@ -22,7 +22,7 @@ internal static class HttpMetadata
     }
 
     internal static ExpressionSyntax? SourceExpression(IPropertySymbol? property, CancellationToken cancellationToken,
-        Func<IPropertySymbol, bool>? hasReadOnlyInitializer = null)
+        Func<IPropertySymbol, bool>? hasReadOnlyInitializer = null, Func<BlockSyntax, ExpressionSyntax?>? blockExpression = null)
     {
         if (property?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not PropertyDeclarationSyntax syntax)
         {
@@ -38,7 +38,8 @@ internal static class HttpMetadata
         return getter switch
         {
             { ExpressionBody: { } body } => body.Expression,
-            { Body: { Statements.Count: 1 } block } when block.Statements[0] is ReturnStatementSyntax statement => statement.Expression,
+            { Body: { } block } => block.Statements.Count == 1 && block.Statements[0] is ReturnStatementSyntax statement
+                ? statement.Expression : blockExpression?.Invoke(block),
             { Body: null } when property.SetMethod is null
                 && (hasReadOnlyInitializer?.Invoke(property)
                     ?? property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared)) =>

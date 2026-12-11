@@ -267,6 +267,16 @@ public sealed class OrdersEndpoints : IEndpointGroup
 
 The final route prefix is `/api/v{version}/orders`. The group uses the host's default authorization policy.
 
+Set `panixida_http.strict_metadata = true` in a project-wide `.globalconfig` to require
+statically known public `Route` and `Name` values on endpoint and group classes and a
+statically known public `Summary` on endpoint classes. This also applies to source
+generator output. Runtime metadata remains supported by default.
+
+```ini
+is_global = true
+panixida_http.strict_metadata = true
+```
+
 Groups that require a custom root route can map their endpoints through an explicit `RouteGroupBuilder`.
 Custom groups retain their HTTP module metadata for OpenAPI documents.
 

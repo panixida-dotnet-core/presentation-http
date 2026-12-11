@@ -26,16 +26,17 @@ internal sealed class HttpWorkspace : IDisposable
     private readonly AdhocWorkspace workspace = new();
     private readonly ProjectId projectId = ProjectId.CreateNewId();
 
-    internal HttpWorkspace(string? projectDirectory = null)
+    internal HttpWorkspace(string? projectDirectory = null, string? globalOptions = null)
     {
         var project = ProjectInfo.Create(projectId, VersionStamp.Create(), TestAssembly, TestAssembly, LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             parseOptions: new CSharpParseOptions(LanguageVersion.Latest), metadataReferences: s_references);
         var solution = workspace.CurrentSolution.AddProject(project);
-        if (projectDirectory is not null)
+        if (projectDirectory is not null || globalOptions is not null)
         {
+            var projectOption = projectDirectory is null ? string.Empty : $"build_property.ProjectDir = {projectDirectory}\n";
             solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), GlobalConfigName,
-                SourceText.From($"is_global = true\nbuild_property.ProjectDir = {projectDirectory}"), filePath: ProjectPath + GlobalConfigName);
+                SourceText.From($"is_global = true\n{projectOption}{globalOptions}"), filePath: ProjectPath + GlobalConfigName);
         }
 
         workspace.TryApplyChanges(solution).ShouldBeTrue();
