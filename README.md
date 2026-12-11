@@ -60,10 +60,6 @@ dotnet_analyzer_diagnostic.category-PHttp.severity = error
 Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
 name as the root namespace.
 
-`PHTTP006` checks that concrete endpoint classes have CLR names ending in `Endpoint`.
-`PHTTP007` checks that concrete endpoint and group classes are sealed. Both rules also
-check generated types.
-
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
 `dotnet build` to enforce diagnostics configured as errors.
