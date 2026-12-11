@@ -9,13 +9,13 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 internal static class HttpRules
 {
     private const string GroupLayoutTitle = "Place the HTTP group at its feature root";
-    private const string GroupLayoutMessage = "Move '{0}' to {1}/<Feature> and use the namespace that matches its folder";
+    private const string GroupLayoutMessage = "Use namespace '{1}' for HTTP group '{0}' and place authored declarations in the matching project folder";
 
     private const string GroupTypeNameTitle = "Name the HTTP group after its feature";
     private const string GroupTypeNameMessage = "Rename HTTP group '{0}' to '{1}'";
 
     private const string GroupNameTitle = "Use the feature name as HTTP group metadata";
-    private const string GroupNameMessage = "Set '{0}.Name' to '{1}' after checking OpenAPI tags and version metadata";
+    private const string GroupNameMessage = "Make '{0}.Name' a statically known string equal to '{1}' after checking OpenAPI tags and version metadata";
 
     private const string GroupPropertyTitle = "Expose read-only HTTP group metadata";
     private const string GroupPropertyMessage = "Expose '{0}.{1}' as one public get-only instance property";
@@ -96,7 +96,7 @@ internal static class HttpRules
 
     internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [
-        GroupLayout, GroupTypeName, GroupName, EndpointLayout,
+        EndpointLayout,
         RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, Authorization,
         DuplicateAuthorization, Pagination
     ];

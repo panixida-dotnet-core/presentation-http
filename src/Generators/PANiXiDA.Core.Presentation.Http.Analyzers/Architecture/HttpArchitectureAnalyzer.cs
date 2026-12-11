@@ -16,8 +16,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
 {
-    private const string ProjectDirectoryOption = "build_property.ProjectDir";
-
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => HttpRules.Architecture;
 
@@ -31,7 +29,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var symbols = new HttpSymbols(start.Compilation);
             var services = new HttpHandlerServices(symbols, start.CancellationToken);
             var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-            var projectDirectory = options.TryGetValue(ProjectDirectoryOption, out var directory) ? directory : null;
+            var projectDirectory = options.TryGetValue(HttpConventions.ProjectDirectoryOption, out var directory) ? directory : null;
             var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
             start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, symbols, services, conventions), SymbolKind.NamedType);
         });
@@ -46,19 +44,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var group = HttpSymbols.Implements(type, symbols.Group);
-        var endpoint = HttpSymbols.Implements(type, symbols.Endpoint);
-        if (!group && !endpoint)
-        {
-            return;
-        }
-
-        if (group)
-        {
-            AnalyzeGroup(context, symbols, conventions, type, location);
-        }
-
-        if (endpoint)
+        if (HttpSymbols.Implements(type, symbols.Endpoint))
         {
             AnalyzeEndpoint(context, symbols, conventions, services, type, location);
         }

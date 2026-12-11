@@ -95,7 +95,7 @@ public sealed partial class HttpCodeFixTests
     {
         using var workspace = new HttpWorkspace();
         var group = workspace.AddGroup(metadata: """public string Name { get; private set; } = "Widgets";""");
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(item => item.Id == "PHTTP004");
 
         var solution = await ApplyAsync(group, diagnostic);
 
@@ -104,7 +104,7 @@ public sealed partial class HttpCodeFixTests
 
         using var writable = new HttpWorkspace();
         var writableGroup = writable.AddGroup(metadata: """public string Name { get; set; } = "Widgets";""");
-        var violation = (await HttpWorkspace.AnalyzeAsync(writable.Project)).ShouldHaveSingleItem();
+        var violation = (await HttpWorkspace.AnalyzeAsync(writable.Project)).Single(diagnostic => diagnostic.Id == "PHTTP004");
         (await HttpWorkspace.ActionsAsync(writableGroup, violation)).ShouldBeEmpty();
     }
 
@@ -116,7 +116,7 @@ public sealed partial class HttpCodeFixTests
             public string Name { get; private init; } = "Widgets";
             public WidgetsEndpoints() => Name = "Widgets";
             """);
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).Single(diagnostic => diagnostic.Id == "PHTTP004");
 
         diagnostic.Id.ShouldBe("PHTTP004");
         (await HttpWorkspace.ActionsAsync(group, diagnostic)).ShouldBeEmpty();
