@@ -5,6 +5,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
+
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 internal sealed class HttpWorkspace : IDisposable

@@ -3,11 +3,10 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers;
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 /// <summary>
 /// Checks the names and sealing of HTTP classes, including generated types.
@@ -49,7 +48,7 @@ public sealed class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 
         var location = type.Locations.FirstOrDefault(part => !HttpConventions.IsGeneratedPath(part.SourceTree!.FilePath))
             ?? type.Locations[0];
-        var properties = context.IsGeneratedCode ? s_generatedProperties : ImmutableDictionary<string, string?>.Empty;
+        ImmutableDictionary<string, string?> properties = context.IsGeneratedCode ? s_generatedProperties : [];
         if (!type.IsSealed)
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, properties, type.Name));
