@@ -6,16 +6,12 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpArchitectureAnalyzerTests
 {
-    [Fact(DisplayName = "Configured feature folders and namespace work with constants and root routes")]
-    public async Task ConfiguredFeatureFoldersAndNamespace()
+    [Fact(DisplayName = "HTTP feature layout accepts constant metadata and root routes")]
+    public async Task FeatureLayoutWithConstantMetadata()
     {
-        using var workspace = new HttpWorkspace("""
-            panixida_http.root_namespace = Web
-            panixida_http.features_folder = Areas
-            panixida_http.read_folder = Queries
-            """);
-        workspace.Add("Areas/Widgets/WidgetsEndpoints.cs", """
-            namespace Web.Areas.Widgets;
+        using var workspace = new HttpWorkspace();
+        workspace.Add("Features/Widgets/WidgetsEndpoints.cs", """
+            namespace Sample.Presentation.Features.Widgets;
 
             internal sealed class WidgetsEndpoints : IEndpointGroup
             {
@@ -26,8 +22,8 @@ public sealed partial class HttpArchitectureAnalyzerTests
                     EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();
             }
             """);
-        workspace.Add("Areas/Widgets/Queries/List/ListEndpoint.cs", """
-            namespace Web.Areas.Widgets.Queries.List;
+        workspace.Add("Features/Widgets/Read/List/ListEndpoint.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
 
             internal sealed class ListEndpoint : IEndpoint<WidgetsEndpoints>
             {

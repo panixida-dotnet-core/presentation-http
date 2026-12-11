@@ -13,8 +13,6 @@ internal sealed class HttpWorkspace : IDisposable
     private const string TestAssembly = "Sample.Presentation";
     private const string ProjectPath = "/project/";
     private const string GlobalConfigName = ".globalconfig";
-    private const string EditorConfigName = ".editorconfig";
-    private const string EditorConfigHeader = "root = true\n[*.cs]\n";
 
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
@@ -25,18 +23,12 @@ internal sealed class HttpWorkspace : IDisposable
     private readonly AdhocWorkspace workspace = new();
     private readonly ProjectId projectId = ProjectId.CreateNewId();
 
-    internal HttpWorkspace(string? config = null, string? projectDirectory = null)
+    internal HttpWorkspace(string? projectDirectory = null)
     {
         var project = ProjectInfo.Create(projectId, VersionStamp.Create(), TestAssembly, TestAssembly, LanguageNames.CSharp,
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             parseOptions: new CSharpParseOptions(LanguageVersion.Latest), metadataReferences: s_references);
         var solution = workspace.CurrentSolution.AddProject(project);
-        if (config is not null)
-        {
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), EditorConfigName, SourceText.From(
-                EditorConfigHeader + config), filePath: ProjectPath + EditorConfigName);
-        }
-
         if (projectDirectory is not null)
         {
             solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), GlobalConfigName,

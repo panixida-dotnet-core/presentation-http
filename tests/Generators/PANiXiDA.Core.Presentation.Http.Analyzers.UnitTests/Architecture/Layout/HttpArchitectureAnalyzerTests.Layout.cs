@@ -6,6 +6,8 @@ public sealed partial class HttpArchitectureAnalyzerTests
 {
     [Theory(DisplayName = "Group layout uses the project folder and offers a namespace only for a feature root")]
     [InlineData("Features/Widgets/WidgetsEndpoints.cs", "Sample.Presentation", "Sample.Presentation.Features.Widgets")]
+    [InlineData("Features/Widgets/WidgetsEndpoints.cs", "Web.Features.Widgets", "Sample.Presentation.Features.Widgets")]
+    [InlineData("Areas/Widgets/WidgetsEndpoints.cs", "Sample.Presentation.Areas.Widgets", "")]
     [InlineData("Features/Widgets/Read/WidgetsEndpoints.cs", "Sample.Presentation", "")]
     [InlineData("Other/Features/Widgets/WidgetsEndpoints.cs", "Sample.Presentation", "")]
     [InlineData("Features/WidgetsEndpoints.cs", "Sample.Presentation", "")]

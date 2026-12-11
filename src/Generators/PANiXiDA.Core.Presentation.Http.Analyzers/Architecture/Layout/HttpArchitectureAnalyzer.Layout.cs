@@ -20,7 +20,7 @@ public sealed partial class HttpArchitectureAnalyzer
         if (feature is null || !MatchesFolder(type, conventions))
         {
             var target = pathNamespace is not null && IsGroupPath(pathNamespace, conventions) ? pathNamespace : string.Empty;
-            ReportTarget(context, HttpRules.GroupLayout, location, target, type.Name, conventions.Features);
+            ReportTarget(context, HttpRules.GroupLayout, location, target, type.Name, HttpConventions.FeaturesFolder);
         }
 
         if (feature is not null)
@@ -62,11 +62,11 @@ public sealed partial class HttpArchitectureAnalyzer
         var group = symbols.EndpointGroup(type);
         var pathNamespace = conventions.FileNamespace(location.SourceTree!.FilePath);
         if (group is null || !HttpSymbols.IsConcrete(group) || conventions.GroupFeature(group.ContainingNamespace) is null
-            || !conventions.IsSlice(type.ContainingNamespace, group.ContainingNamespace) || !MatchesFolder(type, conventions))
+            || !HttpConventions.IsSlice(type.ContainingNamespace, group.ContainingNamespace) || !MatchesFolder(type, conventions))
         {
-            var target = group is not null && pathNamespace is not null && IsSlicePath(pathNamespace, group.ContainingNamespace, conventions)
+            var target = group is not null && pathNamespace is not null && IsSlicePath(pathNamespace, group.ContainingNamespace)
                 ? pathNamespace : string.Empty;
-            ReportTarget(context, HttpRules.EndpointLayout, location, target, type.Name, conventions.Read, conventions.Write);
+            ReportTarget(context, HttpRules.EndpointLayout, location, target, type.Name, HttpConventions.ReadFolder, HttpConventions.WriteFolder);
         }
 
         AnalyzeMetadata(context, type, symbols.Endpoint, includeSummary: true);
@@ -75,14 +75,14 @@ public sealed partial class HttpArchitectureAnalyzer
 
     private static bool IsGroupPath(string pathNamespace, HttpConventions conventions)
     {
-        var prefix = conventions.RootNamespace + HttpMetadataNames.NamespaceSeparator + conventions.Features + HttpMetadataNames.NamespaceSeparator;
+        var prefix = conventions.RootNamespace + HttpMetadataNames.NamespaceSeparator + HttpConventions.FeaturesFolder + HttpMetadataNames.NamespaceSeparator;
         return pathNamespace.IndexOf(HttpMetadataNames.NamespaceSeparatorChar, prefix.Length) < 0;
     }
 
-    private static bool IsSlicePath(string pathNamespace, INamespaceSymbol groupNamespace, HttpConventions conventions)
+    private static bool IsSlicePath(string pathNamespace, INamespaceSymbol groupNamespace)
     {
         var group = groupNamespace.ToDisplayString();
-        return new[] { conventions.Read, conventions.Write }.Any(side =>
+        return new[] { HttpConventions.ReadFolder, HttpConventions.WriteFolder }.Any(side =>
         {
             var prefix = group + HttpMetadataNames.NamespaceSeparator + side + HttpMetadataNames.NamespaceSeparator;
             return pathNamespace.StartsWith(prefix, StringComparison.Ordinal) && pathNamespace.Length > prefix.Length;

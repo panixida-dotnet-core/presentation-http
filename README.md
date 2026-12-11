@@ -57,9 +57,8 @@ receive its analyzer assets. To treat the default warnings as errors, add this t
 dotnet_analyzer_diagnostic.category-PHttp.severity = error
 ```
 
-The default layout is `Features/<Feature>/{Read,Write}/<Scenario>`, with the assembly
-name as the root namespace. Customize it with `panixida_http.features_folder`,
-`panixida_http.read_folder`, `panixida_http.write_folder` and `panixida_http.root_namespace`.
+Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
+name as the root namespace.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and

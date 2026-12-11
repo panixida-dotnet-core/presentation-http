@@ -16,6 +16,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
 {
+    private const string ProjectDirectoryOption = "build_property.ProjectDir";
+
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => HttpRules.All;
 
@@ -28,11 +30,14 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
         {
             var symbols = new HttpSymbols(start.Compilation);
             var services = new HttpHandlerServices(symbols, start.CancellationToken);
-            start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, symbols, services), SymbolKind.NamedType);
+            var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
+            var projectDirectory = options.TryGetValue(ProjectDirectoryOption, out var directory) ? directory : null;
+            var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
+            start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, symbols, services, conventions), SymbolKind.NamedType);
         });
     }
 
-    private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services)
+    private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         var location = type.Locations[0];
@@ -53,7 +58,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var conventions = HttpConventions.For(context.Options.AnalyzerConfigOptionsProvider, location.SourceTree!, context.Compilation);
         if (type.TypeKind == TypeKind.Class && !type.IsSealed)
         {
             context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, type.Name));
