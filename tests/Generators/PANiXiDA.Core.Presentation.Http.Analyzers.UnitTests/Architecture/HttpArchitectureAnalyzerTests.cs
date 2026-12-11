@@ -74,13 +74,17 @@ public sealed partial class HttpArchitectureAnalyzerTests
             && diagnostic.Severity == DiagnosticSeverity.Warning);
     }
 
-    [Fact(DisplayName = "Computed metadata is left to runtime")]
+    [Fact(DisplayName = "Group Name must be constant while computed route metadata stays a runtime check")]
     public async Task ComputedMetadata()
     {
         using var workspace = new HttpWorkspace();
-        workspace.AddGroup(metadata: """public string Name => string.Concat("widget", "-name");""");
+        workspace.AddGroup(metadata: """
+            public string Name => string.Concat("Wid", "gets");
+            """);
+        workspace.AddEndpoint("ListEndpoint", "public void Map(EndpointMapBuilder builder) { }",
+            metadata: """public string Route => string.Concat("/Wid", "gets");""");
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP003");
     }
 
     [Fact(DisplayName = "Mapped handler and typed metadata determine the HTTP request, response and mapper")]

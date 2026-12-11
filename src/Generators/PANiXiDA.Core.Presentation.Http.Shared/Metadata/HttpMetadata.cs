@@ -21,7 +21,8 @@ internal static class HttpMetadata
             : null;
     }
 
-    internal static ExpressionSyntax? SourceExpression(IPropertySymbol? property, CancellationToken cancellationToken)
+    internal static ExpressionSyntax? SourceExpression(IPropertySymbol? property, CancellationToken cancellationToken,
+        Func<IPropertySymbol, bool>? hasReadOnlyInitializer = null)
     {
         if (property?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not PropertyDeclarationSyntax syntax)
         {
@@ -39,7 +40,8 @@ internal static class HttpMetadata
             { ExpressionBody: { } body } => body.Expression,
             { Body: { Statements.Count: 1 } block } when block.Statements[0] is ReturnStatementSyntax statement => statement.Expression,
             { Body: null } when property.SetMethod is null
-                && property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared) =>
+                && (hasReadOnlyInitializer?.Invoke(property)
+                    ?? property.ContainingType.InstanceConstructors.All(constructor => constructor.IsImplicitlyDeclared)) =>
                 syntax.Initializer?.Value,
             _ => null
         };

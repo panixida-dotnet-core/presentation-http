@@ -29,9 +29,9 @@ public sealed partial class HttpRegistrationTests
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(metadata: "public string Name { set { } }");
 
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0535")).ShouldHaveSingleItem();
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0535");
 
-        diagnostic.Id.ShouldBe("PHTTP004");
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP003", "PHTTP004"]);
     }
 
     [Fact(DisplayName = "A source folder in another namespace identifies an actionable co-location target")]

@@ -10,6 +10,7 @@ internal sealed class HttpConventions
     private const char AlternateDirectorySeparator = '\\';
     private const string GeneratedSourceSuffix = ".generated.cs";
 
+    internal const string ProjectDirectoryOption = "build_property.ProjectDir";
     internal const string FeaturesFolder = "Features";
     internal const string ReadFolder = "Read";
     internal const string WriteFolder = "Write";
@@ -30,7 +31,7 @@ internal sealed class HttpConventions
     }
 
     internal string RootNamespace { get; }
-    private string? ProjectDirectory { get; }
+    internal string? ProjectDirectory { get; }
 
     internal string? GroupFeature(INamespaceSymbol ns)
     {
