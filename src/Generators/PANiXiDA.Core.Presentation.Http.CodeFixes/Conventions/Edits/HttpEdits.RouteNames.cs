@@ -22,10 +22,19 @@ internal static partial class HttpEdits
         var symbols = new HttpSymbols(model.Compilation);
         var invocation = node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
         if (invocation is null || model.GetOperation(invocation, cancellationToken) is not IInvocationOperation call
-            || call.TargetMethod.Name != HttpMemberNames.CreatedAtRoute
-            || !(HttpOperations.IsDeclaredBy(call, symbols.TypedResults) || HttpOperations.IsDeclaredBy(call, symbols.Results))
-            || HttpOperations.Argument(call, HttpMemberNames.RouteNameParameter) is not { IsImplicit: false, Syntax: ArgumentSyntax argument } route
-            || route.Value.ConstantValue is not { HasValue: true, Value: string name } || HasSignificantTrivia(argument.Expression))
+            || HttpCreatedRoutes.RouteNameArgument(call) is not { IsImplicit: false, Syntax: ArgumentSyntax argument } route)
+        {
+            return null;
+        }
+
+        if (argument.NameColon is null && HttpCreatedRoutes.IsEndpointName(route.Value, symbols.Endpoint))
+        {
+            var named = NameRouteArgument(argument);
+            return EditIfBound(model, invocation.SpanStart, invocation.ReplaceNode(argument, named), call.TargetMethod,
+                () => Replace(document, argument, named, cancellationToken));
+        }
+
+        if (route.Value.ConstantValue is not { HasValue: true, Value: string name } || HasSignificantTrivia(argument.Expression))
         {
             return null;
         }
@@ -41,13 +50,16 @@ internal static partial class HttpEdits
         var updated = argument.WithExpression(expression);
         if (updated.NameColon is null)
         {
-            updated = updated.WithNameColon(SyntaxFactory.NameColon(HttpMemberNames.RouteNameParameter));
+            updated = NameRouteArgument(updated);
         }
 
         var property = HttpSymbols.ContractProperty(destination, symbols.Endpoint, HttpMemberNames.Name);
         return EditIfBound(model, argument.Expression.SpanStart, expression, property,
             () => Replace(document, argument, updated, cancellationToken));
     }
+
+    private static ArgumentSyntax NameRouteArgument(ArgumentSyntax argument) =>
+        argument.WithNameColon(SyntaxFactory.NameColon(HttpMemberNames.RouteNameParameter));
 
     private static INamedTypeSymbol? FindRouteDestination(HttpSymbols symbols, string routeName, CancellationToken cancellationToken)
     {
