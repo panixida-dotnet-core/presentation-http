@@ -5,6 +5,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
+
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
 
 internal sealed class HttpWorkspace : IDisposable
@@ -104,9 +106,15 @@ internal sealed class HttpWorkspace : IDisposable
     internal static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(Project project, params string[] expectedErrors)
     {
         var compilation = (await project.GetCompilationAsync(Token))!;
+        return await AnalyzeAsync(compilation, project.AnalyzerOptions, expectedErrors);
+    }
+
+    internal static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(Compilation compilation, AnalyzerOptions options, params string[] expectedErrors)
+    {
         compilation.GetDiagnostics(Token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Select(diagnostic => diagnostic.Id).Order(StringComparer.Ordinal).ShouldBe(expectedErrors.Order(StringComparer.Ordinal));
-        return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer()], project.AnalyzerOptions).GetAnalyzerDiagnosticsAsync(Token);
+        return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer()], options)
+            .GetAnalyzerDiagnosticsAsync(Token);
     }
 
     public void Dispose()

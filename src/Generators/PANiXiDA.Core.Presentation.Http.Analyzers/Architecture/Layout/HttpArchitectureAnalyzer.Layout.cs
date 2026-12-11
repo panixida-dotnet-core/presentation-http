@@ -11,8 +11,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
-    private const string GeneratedSourceSuffix = ".generated.cs";
-
     private static void AnalyzeGroup(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions, INamedTypeSymbol type, Location location)
     {
         var feature = conventions.GroupFeature(type.ContainingNamespace);
@@ -54,11 +52,6 @@ public sealed partial class HttpArchitectureAnalyzer
     private static void AnalyzeEndpoint(SymbolAnalysisContext context, HttpSymbols symbols, HttpConventions conventions,
         HttpHandlerServices services, INamedTypeSymbol type, Location location)
     {
-        if (!type.Name.EndsWith(HttpConventions.EndpointSuffix, StringComparison.Ordinal))
-        {
-            ReportTarget(context, HttpRules.EndpointSuffix, location, type.Name + HttpConventions.EndpointSuffix, type.Name);
-        }
-
         var group = symbols.EndpointGroup(type);
         var pathNamespace = conventions.FileNamespace(location.SourceTree!.FilePath);
         if (group is null || !HttpSymbols.IsConcrete(group) || conventions.GroupFeature(group.ContainingNamespace) is null
@@ -93,13 +86,7 @@ public sealed partial class HttpArchitectureAnalyzer
     {
         var expected = type.ContainingNamespace.ToDisplayString();
         return type.DeclaringSyntaxReferences.Any(part => conventions.FileNamespace(part.SyntaxTree.FilePath) == expected)
-            && type.DeclaringSyntaxReferences.Where(part => !IsGeneratedPath(part.SyntaxTree.FilePath))
+            && type.DeclaringSyntaxReferences.Where(part => !HttpConventions.IsGeneratedPath(part.SyntaxTree.FilePath))
                 .All(part => conventions.FileNamespace(part.SyntaxTree.FilePath) == expected);
-    }
-
-    internal static bool IsGeneratedPath(string path)
-    {
-        return path.EndsWith(HttpConventions.GeneratedFileSuffix, StringComparison.OrdinalIgnoreCase)
-            || path.EndsWith(GeneratedSourceSuffix, StringComparison.OrdinalIgnoreCase);
     }
 }

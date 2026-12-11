@@ -8,6 +8,7 @@ internal sealed class HttpConventions
 {
     private const char DirectorySeparator = '/';
     private const char AlternateDirectorySeparator = '\\';
+    private const string GeneratedSourceSuffix = ".generated.cs";
 
     internal const string FeaturesFolder = "Features";
     internal const string ReadFolder = "Read";
@@ -80,4 +81,8 @@ internal sealed class HttpConventions
         var separator = normalized.LastIndexOf(DirectorySeparator);
         return separator < 0 ? string.Empty : normalized.Substring(0, separator);
     }
+
+    internal static bool IsGeneratedPath(string path) =>
+        path.EndsWith(GeneratedFileSuffix, StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(GeneratedSourceSuffix, StringComparison.OrdinalIgnoreCase);
 }

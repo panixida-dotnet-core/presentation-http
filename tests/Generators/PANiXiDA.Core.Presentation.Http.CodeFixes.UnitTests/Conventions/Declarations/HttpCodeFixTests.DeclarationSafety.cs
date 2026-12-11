@@ -7,6 +7,36 @@ public sealed partial class HttpCodeFixTests
     private const string SealedDiagnostic = "PHTTP007";
     private const string GroupPropertyDiagnostic = "PHTTP004";
 
+    [Theory(DisplayName = "Declaration fixes leave generated source and generic endpoint arity to the author")]
+    [InlineData("List.g.cs", "List", true)]
+    [InlineData("ListEndpoint.cs", "ListEndpoint<T>", false)]
+    public async Task GeneratedAndGenericDeclarationsHaveNoFix(string file, string declaration, bool generated)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        var modifiers = generated ? "internal" : "internal sealed";
+        var endpoint = workspace.Add("Features/Widgets/Read/List/" + file, $$"""
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+
+            {{modifiers}} class {{declaration}} : IEndpoint<WidgetsEndpoints>
+            {
+                public string Name => "List";
+                public string Route => "/";
+                public string Summary => "List widgets";
+                {{SimpleMap}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(generated
+            ? [EndpointSuffixDiagnostic, SealedDiagnostic] : [EndpointSuffixDiagnostic]);
+        foreach (var diagnostic in diagnostics)
+        {
+            (await HttpWorkspace.ActionsAsync(endpoint, diagnostic)).ShouldBeEmpty();
+        }
+    }
+
     [Theory(DisplayName = "Sealing is withheld for already sealed and abstract types and for protected or virtual members")]
     [InlineData("internal sealed", "")]
     [InlineData("internal abstract", "")]

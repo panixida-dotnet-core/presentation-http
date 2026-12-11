@@ -19,7 +19,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     private const string ProjectDirectoryOption = "build_property.ProjectDir";
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => HttpRules.All;
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => HttpRules.Architecture;
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -56,11 +56,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
         if (!group && !endpoint)
         {
             return;
-        }
-
-        if (type.TypeKind == TypeKind.Class && !type.IsSealed)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(HttpRules.Sealed, location, type.Name));
         }
 
         if (group)

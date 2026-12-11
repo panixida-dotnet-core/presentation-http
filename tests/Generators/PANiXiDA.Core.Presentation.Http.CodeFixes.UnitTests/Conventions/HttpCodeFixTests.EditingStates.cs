@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
-using PANiXiDA.Core.Presentation.Http.Analyzers;
 using PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests;
@@ -120,7 +119,7 @@ public sealed partial class HttpCodeFixTests
         var text = (await document.GetTextAsync(HttpWorkspace.Token)).ToString();
         var tree = (await document.GetSyntaxTreeAsync(HttpWorkspace.Token)).ShouldNotBeNull();
         var span = new TextSpan(text.IndexOf(marker, StringComparison.Ordinal), marker.Length);
-        var descriptor = new HttpArchitectureAnalyzer().SupportedDiagnostics.Single(rule => rule.Id == id);
+        var descriptor = HttpWorkspace.Descriptor(id);
         return Diagnostic.Create(descriptor, Location.Create(tree, span), properties);
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 namespace PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests.Workspace;
 
@@ -14,6 +15,8 @@ internal sealed partial class HttpWorkspace : IDisposable
     private const string TrustedAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
     private const string TestAssembly = "Sample.Presentation";
     private const string ProjectPath = "/project/";
+
+    private static readonly ImmutableArray<DiagnosticAnalyzer> s_analyzers = [new HttpArchitectureAnalyzer(), new HttpEndpointTypeAnalyzer()];
 
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
@@ -99,8 +102,11 @@ internal sealed partial class HttpWorkspace : IDisposable
     {
         var compilation = (await project.GetCompilationAsync(Token))!;
         compilation.GetDiagnostics(Token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-        return await compilation.WithAnalyzers([new HttpArchitectureAnalyzer()], project.AnalyzerOptions).GetAnalyzerDiagnosticsAsync(Token);
+        return await compilation.WithAnalyzers(s_analyzers, project.AnalyzerOptions).GetAnalyzerDiagnosticsAsync(Token);
     }
+
+    internal static DiagnosticDescriptor Descriptor(string id) =>
+        s_analyzers.SelectMany(analyzer => analyzer.SupportedDiagnostics).Single(rule => rule.Id == id);
 
     public void Dispose()
     {

@@ -12,7 +12,8 @@ internal static partial class HttpEdits
 {
     internal static async Task<Solution?> ApplyAsync(Document document, SyntaxNode node, Diagnostic diagnostic, CancellationToken cancellationToken)
     {
-        if (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+        if (diagnostic.Properties.ContainsKey(HttpDiagnosticProperties.GeneratedDeclaration)
+            || await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
         {
             return null;
         }

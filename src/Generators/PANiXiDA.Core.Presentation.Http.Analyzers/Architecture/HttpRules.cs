@@ -24,7 +24,7 @@ internal static class HttpRules
     private const string EndpointLayoutMessage = "Place '{0}' in a {1} or {2} scenario under its single IEndpoint<TGroup> feature root and match the namespace to the folder";
 
     private const string EndpointSuffixTitle = "Use the Endpoint suffix";
-    private const string EndpointSuffixMessage = "Rename '{0}' to end with 'Endpoint'";
+    private const string EndpointSuffixMessage = "Declare '{0}' as a non-generic endpoint class with a name ending in 'Endpoint'";
 
     private const string SealedTitle = "Seal the concrete HTTP type";
     private const string SealedMessage = "Seal concrete HTTP type '{0}'";
@@ -94,9 +94,9 @@ internal static class HttpRules
     internal static readonly DiagnosticDescriptor Pagination = Create(
         HttpDiagnosticIds.Pagination, PaginationTitle, PaginationMessage);
 
-    internal static ImmutableArray<DiagnosticDescriptor> All { get; } =
+    internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [
-        GroupLayout, GroupTypeName, GroupName, GroupProperty, EndpointLayout, EndpointSuffix, Sealed, MapperSuffix,
+        GroupLayout, GroupTypeName, GroupName, GroupProperty, EndpointLayout, MapperSuffix,
         RequestSuffix, ResponseSuffix, Colocation, CreatedRoute, MediatorMapping, MetadataFormat, Authorization,
         DuplicateAuthorization, Pagination
     ];
