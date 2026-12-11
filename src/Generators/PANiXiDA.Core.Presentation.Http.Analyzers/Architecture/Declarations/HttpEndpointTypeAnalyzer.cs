@@ -3,6 +3,8 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Behavior;
+
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -19,7 +21,7 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat];
+        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat, HttpRules.MediatorMapping];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -30,6 +32,7 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
         {
             var endpointContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.Endpoint);
             var groupContract = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointGroup);
+            HttpMediatorAnalyzer.Register(start, endpointContract);
             var mapperAttribute = start.Compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
             start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, endpointContract, groupContract, mapperAttribute), SymbolKind.NamedType);
         });

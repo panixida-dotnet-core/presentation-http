@@ -49,6 +49,8 @@ internal static class HttpMetadataNames
     internal const string IEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "IEndpointConventionBuilderExtensions";
     internal const string InternalsVisibleToAttribute = "System.Runtime.CompilerServices.InternalsVisibleToAttribute";
     internal const string MapperAttribute = "Riok.Mapperly.Abstractions.MapperAttribute";
+    internal const string Command = ApplicationNamespace + NamespaceSeparator + "Messaging.Mediator.Contracts.ICommand`1";
+    internal const string Query = ApplicationNamespace + NamespaceSeparator + "Messaging.Mediator.Contracts.IQuery`1";
     internal const string Mediator = ApplicationNamespace + NamespaceSeparator + "Messaging.Mediator.IMediator";
     internal const string OpenApiRouteHandlerBuilderExtensions = AspNetHttpNamespace + NamespaceSeparator + "OpenApiRouteHandlerBuilderExtensions";
     internal const string OutputCacheConventionBuilderExtensions = DependencyInjectionNamespace + NamespaceSeparator + "OutputCacheConventionBuilderExtensions";

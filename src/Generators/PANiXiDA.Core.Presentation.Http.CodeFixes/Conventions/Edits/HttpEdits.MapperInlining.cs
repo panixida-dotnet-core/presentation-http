@@ -15,10 +15,8 @@ internal static partial class HttpEdits
         var argument = node.FirstAncestorOrSelf<ArgumentSyntax>();
         if (argument is null || argument.Parent!.Parent is not InvocationExpressionSyntax syntax
             || model.GetOperation(syntax, cancellationToken) is not IInvocationOperation send
-            || send.TargetMethod.Name is not (HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync)
-            || !HttpOperations.IsDeclaredBy(send, new HttpSymbols(model.Compilation).Mediator)
-            || send.Arguments.FirstOrDefault(value => value.Parameter!.Ordinal == 0
-                && value.Value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>() == argument) is not { } message
+            || new HttpMediatorMessages(model.Compilation).MessageArgument(send) is not { } message
+            || message.Value.Syntax.FirstAncestorOrSelf<ArgumentSyntax>() != argument
             || model.GetEnclosingSymbol(argument.SpanStart, cancellationToken)!.ContainingType is not { } endpoint)
         {
             return null;
@@ -37,7 +35,7 @@ internal static partial class HttpEdits
     {
         if (argument.Parent is not ArgumentListSyntax arguments || arguments.Arguments[0] != argument
             || HttpOperations.Unwrap(HttpOperations.LocalValue(local, cancellationToken)) is not IInvocationOperation mapper
-            || !HttpSymbols.IsMapperMethod(mapper.TargetMethod, endpoint) || !HttpSymbols.Same(mapper.Type, local.Type)
+            || !HttpMediatorMessages.IsSliceMapper(mapper.TargetMethod, endpoint, model.Compilation, cancellationToken) || !HttpSymbols.Same(mapper.Type, local.Type)
             || mapper.Syntax is not ExpressionSyntax mapperExpression
             || !HasStableReceiver(HttpOperations.Unwrap(send.Instance), mapperExpression, model, cancellationToken)
             || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax

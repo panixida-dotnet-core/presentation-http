@@ -10,7 +10,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 
 public sealed partial class HttpArchitectureAnalyzer
 {
-    private static void AnalyzeBehavior(SymbolAnalysisContext context, HttpSymbols symbols, INamedTypeSymbol endpoint, IInvocationOperation call)
+    private static void AnalyzeCreatedRoute(SymbolAnalysisContext context, HttpSymbols symbols, IInvocationOperation call)
     {
         var name = call.TargetMethod.Name;
         if (name == HttpMemberNames.CreatedAtRoute && (HttpOperations.IsDeclaredBy(call, symbols.TypedResults) || HttpOperations.IsDeclaredBy(call, symbols.Results)))
@@ -25,18 +25,6 @@ public sealed partial class HttpArchitectureAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.CreatedRoute,
                     argument.IsImplicit ? call.Syntax.GetLocation() : argument.Value.Syntax.GetLocation()));
             }
-        }
-
-        if (name is not (HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync) || !HttpOperations.IsDeclaredBy(call, symbols.Mediator))
-        {
-            return;
-        }
-
-        var message = call.Arguments.First(argument => argument.Parameter!.Ordinal == 0);
-        if (HttpOperations.Unwrap(message.Value) is not IInvocationOperation mapped
-            || !HttpSymbols.IsMapperMethod(mapped.TargetMethod, endpoint))
-        {
-            context.ReportDiagnostic(Diagnostic.Create(HttpRules.MediatorMapping, message.Value.Syntax.GetLocation(), name));
         }
     }
 }
