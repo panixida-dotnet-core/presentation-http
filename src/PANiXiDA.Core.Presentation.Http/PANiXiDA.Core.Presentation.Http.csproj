@@ -37,9 +37,21 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../PANiXiDA.Core.Presentation.Http.Generators/PANiXiDA.Core.Presentation.Http.Generators.csproj"
-                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
-        <None Include="../PANiXiDA.Core.Presentation.Http.Generators/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Presentation.Http.Generators.dll"
+        <ProjectReference Include="../Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators/PANiXiDA.Core.Presentation.Http.SourceGenerators.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="Analyzer" />
+        <None Include="../Generators/PANiXiDA.Core.Presentation.Http.SourceGenerators/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Presentation.Http.SourceGenerators.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        <ProjectReference Include="../Generators/PANiXiDA.Core.Presentation.Http.Shared/PANiXiDA.Core.Presentation.Http.Shared.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="Analyzer" />
+        <None Include="../Generators/PANiXiDA.Core.Presentation.Http.Shared/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Presentation.Http.Shared.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        <ProjectReference Include="../Generators/PANiXiDA.Core.Presentation.Http.Analyzers/PANiXiDA.Core.Presentation.Http.Analyzers.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" OutputItemType="Analyzer" />
+        <None Include="../Generators/PANiXiDA.Core.Presentation.Http.Analyzers/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Presentation.Http.Analyzers.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        <ProjectReference Include="../Generators/PANiXiDA.Core.Presentation.Http.CodeFixes/PANiXiDA.Core.Presentation.Http.CodeFixes.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <None Include="../Generators/PANiXiDA.Core.Presentation.Http.CodeFixes/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Presentation.Http.CodeFixes.dll"
               Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     </ItemGroup>
 </Project>

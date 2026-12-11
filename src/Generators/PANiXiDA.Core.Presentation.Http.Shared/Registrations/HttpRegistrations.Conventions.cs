@@ -1,0 +1,78 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
+
+internal sealed partial class HttpRegistrations
+{
+    private const string MapGet = "MapGet";
+    private const string MapPost = "MapPost";
+    private const string MapPut = "MapPut";
+    private const string MapDelete = "MapDelete";
+    private const string MapPatch = "MapPatch";
+    private const string MapMethods = "MapMethods";
+    private const string MapFallback = "MapFallback";
+    private const string MapGroup = "MapGroup";
+    private const string GroupProperty = "Group";
+
+    private static readonly HashSet<string> s_registrationNames = new(StringComparer.Ordinal)
+    {
+        HttpMemberNames.Map, MapGet, MapPost, MapPut, MapDelete, MapPatch, MapMethods, MapFallback
+    };
+
+    internal bool IsAuthorization(IInvocationOperation call)
+    {
+        return call.TargetMethod.Name is HttpMemberNames.AllowAnonymous or HttpMemberNames.RequireAuthorization
+            && HttpOperations.IsDeclaredBy(call, symbols.AuthorizationExtensions);
+    }
+
+    internal bool IsMetadata(IInvocationOperation call, string name)
+    {
+        var declaration = name is HttpMemberNames.WithName or HttpMemberNames.WithMetadata
+            ? symbols.ConventionExtensions : symbols.OpenApiExtensions;
+        return call.TargetMethod.Name == name && HttpOperations.IsDeclaredBy(call, declaration);
+    }
+
+    internal bool IsKnownBuilderCall(IInvocationOperation call)
+    {
+        return HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions)
+            || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions)
+            || HttpOperations.IsDeclaredBy(call, symbols.EndpointMapper)
+            || HttpOperations.IsDeclaredBy(call, symbols.MapBuilder)
+            || IsFluentConvention(call);
+    }
+
+    private bool IsRouteRegistration(IInvocationOperation call)
+    {
+        return s_registrationNames.Contains(call.TargetMethod.Name)
+            && (HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions) || HttpOperations.IsDeclaredBy(call, symbols.FallbackExtensions));
+    }
+
+    private bool IsBuilderGroup(IPropertyReferenceOperation property)
+    {
+        return property.Property.Name == GroupProperty && HttpSymbols.Same(property.Property.ContainingType, symbols.MapBuilder);
+    }
+
+    private IOperation EndpointBuilder(IOperation origin)
+    {
+        return origin is IPropertyReferenceOperation property && IsBuilderGroup(property)
+            ? Origin(property.Instance)!
+            : origin;
+    }
+
+    private bool IsMapGroup(IInvocationOperation call)
+    {
+        return call.TargetMethod.Name == MapGroup && HttpOperations.IsDeclaredBy(call, symbols.RouteExtensions);
+    }
+
+    internal bool IsFluentConvention(IInvocationOperation invocation)
+    {
+        return IsAuthorization(invocation) || HttpOperations.IsDeclaredBy(invocation, symbols.ConventionExtensions)
+            || HttpOperations.IsDeclaredBy(invocation, symbols.OpenApiExtensions)
+            || HttpOperations.IsDeclaredBy(invocation, symbols.VersioningExtensions)
+            || symbols.MiddlewareConventionExtensions.Any(type => HttpOperations.IsDeclaredBy(invocation, type))
+            || HttpOperations.IsDeclaredBy(invocation, symbols.EndpointFilters);
+    }
+}

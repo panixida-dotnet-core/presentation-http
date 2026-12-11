@@ -42,9 +42,27 @@ Reference the package in each endpoint project with its analyzer assets enabled.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.Presentation.Http" Version="5.1.1" />
+  <PackageReference Include="PANiXiDA.Core.Presentation.Http" Version="7.0.*" />
 </ItemGroup>
 ```
+
+## HTTP conventions
+
+The package enables HTTP architecture diagnostics automatically in projects that
+receive its analyzer assets. To treat the default warnings as errors, add this to
+`.editorconfig`.
+
+```ini
+[*.cs]
+dotnet_analyzer_diagnostic.category-PHttp.severity = error
+```
+
+Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
+name as the root namespace.
+
+Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
+Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
+`dotnet build` to enforce diagnostics configured as errors.
 
 ## Quick Start
 
@@ -216,15 +234,19 @@ builder.Services.AddHealthChecks()
 ## Endpoint Groups
 
 An endpoint group owns a route prefix, resource name, API version, and the call to map endpoints that belong to the group.
+In a project named `Shop.Presentation`, place this group in `Features/Orders/OrdersEndpoints.cs`.
 
 ```csharp
 using Asp.Versioning;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 
 using PANiXiDA.Core.Presentation.Http.Endpoints;
 
-public sealed class OrdersEndpointGroup : IEndpointGroup
+namespace Shop.Presentation.Features.Orders;
+
+public sealed class OrdersEndpoints : IEndpointGroup
 {
     public string Route { get; } = "/orders";
 
@@ -234,12 +256,13 @@ public sealed class OrdersEndpointGroup : IEndpointGroup
 
     public void Map(IEndpointRouteBuilder endpoints)
     {
-        EndpointMapper.MapGroupEndpoints<OrdersEndpointGroup>(endpoints);
+        EndpointMapper.MapGroupEndpoints<OrdersEndpoints>(endpoints)
+            .RequireAuthorization();
     }
 }
 ```
 
-The final route prefix is `/api/v{version}/orders`.
+The final route prefix is `/api/v{version}/orders`. The group uses the host's default authorization policy.
 
 Groups that require a custom root route can map their endpoints through an explicit `RouteGroupBuilder`.
 Custom groups retain their HTTP module metadata for OpenAPI documents.
@@ -250,7 +273,7 @@ public void Map(IEndpointRouteBuilder endpoints)
     var group = endpoints.MapGroup("/connect")
         .WithTags(Name);
 
-    EndpointMapper.MapGroupEndpoints<OAuthEndpointGroup>(
+    EndpointMapper.MapGroupEndpoints<OAuthEndpoints>(
         group,
         endpoints.ServiceProvider);
 }
@@ -263,19 +286,23 @@ Endpoint metadata is declared as public properties so it can be required by the 
 
 Keep each group and its endpoints in the same assembly. Use non-generic `public` or `internal` classes with one public constructor; for multiple constructors, mark one with `[ActivatorUtilitiesConstructor]`. Dependencies are resolved from DI, including keyed services and optional parameters.
 
+Place this endpoint in `Features/Orders/Read/GetOrder/GetOrderEndpoint.cs`.
+
 ```csharp
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
 using PANiXiDA.Core.Presentation.Http.Endpoints;
 
-public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpointGroup>
+namespace Shop.Presentation.Features.Orders.Read.GetOrder;
+
+public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpoints>
 {
     public string Route { get; } = "/{id:guid}";
 
     public string Name { get; } = "GetOrder";
 
-    public string Summary { get; } = "Gets an order by identifier.";
+    public string Summary { get; } = "Gets an order by identifier";
 
     public void Map(EndpointMapBuilder builder)
     {
@@ -561,19 +588,37 @@ The package configures URL segment API versioning:
 
 The default API version is `1.0`, and the version must be present in the route.
 
+## Upgrade from 6.x
+
+Replace `PANHTTPSG001`–`PANHTTPSG004` with `PHTTP101`–`PHTTP104` in diagnostic-specific
+configuration and command-line filters. Update direct references to the generator
+assembly and namespace to `PANiXiDA.Core.Presentation.Http.SourceGenerators` and
+`PANiXiDA.Core.Presentation.Http.SourceGenerators.Endpoints` respectively.
+
 ## Project Structure
 
 ```text
-src/
-  PANiXiDA.Core.Presentation.Http.Generators/
-  PANiXiDA.Core.Presentation.Http/
-    Configurations/
-    DependencyInjection/
-    Endpoints/
-    Helpers/
-    Middlewares/
-tests/
-  PANiXiDA.Core.Presentation.Http.UnitTests/
+.
+├── src/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Analyzers/
+│   │   ├── PANiXiDA.Core.Presentation.Http.CodeFixes/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Shared/
+│   │   └── PANiXiDA.Core.Presentation.Http.SourceGenerators/
+│   └── PANiXiDA.Core.Presentation.Http/
+├── tests/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests/
+│   │   ├── PANiXiDA.Core.Presentation.Http.CodeFixes.UnitTests/
+│   │   └── PANiXiDA.Core.Presentation.Http.SourceGenerators.UnitTests/
+│   └── PANiXiDA.Core.Presentation.Http.UnitTests/
+├── Directory.Build.props
+├── Directory.Packages.props
+├── global.json
+├── version.json
+├── icon.png
+├── LICENSE
+└── README.md
 ```
 
 ## Development
@@ -594,7 +639,9 @@ Run coverage:
 dotnet test --configuration Release -- --coverage --coverage-output coverage.xml --coverage-output-format xml
 ```
 
-The source files under `src/PANiXiDA.Core.Presentation.Http` are covered by unit tests. Coverage excludes generated files under `obj/` from ASP.NET Core and validation source generators.
+The runtime and generator tests collect coverage with the standard .NET test coverage
+extension. Coverage excludes generated files under `obj/` from ASP.NET Core and validation
+source generators.
 
 ### Continuous integration
 
@@ -607,7 +654,7 @@ Quality Gate succeeds.
 The NuGet package includes:
 
 - compiled library for `net10.0`;
-- the Roslyn generator for `netstandard2.0`, packaged under `analyzers/dotnet/cs`;
+- the Roslyn analyzers, code fixes, and source generator for `netstandard2.0` under `analyzers/dotnet/cs`;
 - XML documentation;
 - README;
 - package icon;

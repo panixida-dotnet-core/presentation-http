@@ -1,0 +1,40 @@
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Theory(DisplayName = "An empty result violates the page contract when the response is left at its default status")]
+    [InlineData("TypedResults.Empty", "", true)]
+    [InlineData("Results.Empty", "", true)]
+    [InlineData("EmptyHttpResult.Instance", "", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Results.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    public async Task PaginationChecksEmptyResults(string empty, string response, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
+            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage)
+            {
+                if (usePage)
+                {
+                    return TypedResults.Ok(Page());
+                }
+
+                {{response}}
+                return {{empty}};
+            }
+            private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
+            """);
+        workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
+            namespace Sample.Presentation.Features.Widgets.Read.List;
+            internal sealed record ItemResponse(string Name);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
+    }
+}
