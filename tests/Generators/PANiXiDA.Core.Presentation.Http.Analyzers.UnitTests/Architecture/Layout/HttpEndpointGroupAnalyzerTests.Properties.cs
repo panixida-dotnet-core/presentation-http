@@ -11,6 +11,8 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
     [InlineData("""public string Name => "Other";""", """public new string Name => "Widgets";""", false)]
     [InlineData("""public string Name => "Widgets";""", """public new string Name => "Other";""", false)]
     [InlineData("""public virtual string Name => "Widgets";""", """public override string Name => "Other";""", false)]
+    [InlineData("""public virtual string Name => "Widgets";""", """public new string Name => "Widgets";""", true)]
+    [InlineData("""public virtual string Name => "Widgets";""", "", true)]
     [InlineData("""public virtual string Name => "Other";""", """public override string Name => "Widgets";""", true)]
     [InlineData("""string IEndpointGroup.Name => "Widgets";""", "", false)]
     [InlineData("""string IEndpointGroup.Name => "Other";""", ConstantName, false)]

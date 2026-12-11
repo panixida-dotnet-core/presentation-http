@@ -25,7 +25,7 @@ public sealed partial class HttpEndpointGroupAnalyzer
             return;
         }
 
-        var target = folders.Length == type.DeclaringSyntaxReferences.Length
+        var target = feature is null && folders.Length == type.DeclaringSyntaxReferences.Length
             && folders[0].Namespace is { } folderNamespace
             && folders.All(folder => string.Equals(folder.Namespace, folderNamespace, StringComparison.Ordinal))
             ? folderNamespace : string.Empty;

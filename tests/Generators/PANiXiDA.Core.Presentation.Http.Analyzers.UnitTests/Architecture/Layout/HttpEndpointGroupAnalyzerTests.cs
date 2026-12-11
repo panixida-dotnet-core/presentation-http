@@ -69,6 +69,28 @@ public sealed partial class HttpEndpointGroupAnalyzerTests
         AssertDiagnostics(await AnalyzeWithGeneratorAsync(workspace, source), expected);
     }
 
+    [Fact(DisplayName = "The group feature directory belongs to the project and file-local CLR names are rejected")]
+    public async Task DeclaredOutsideProject()
+    {
+        using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory + "/App");
+        var source = GroupSource(WidgetsNamespace, GroupType, ConstantName).Replace("internal sealed partial", "file sealed", StringComparison.Ordinal);
+        workspace.Add(FeatureFolder + GroupFile, source);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        AssertDiagnostics(diagnostics, HttpDiagnosticIds.GroupLayout, HttpDiagnosticIds.GroupTypeName);
+        diagnostics.Single(diagnostic => diagnostic.Id == HttpDiagnosticIds.GroupTypeName).Properties.Values.ShouldBe([""]);
+    }
+
+    [Fact(DisplayName = "Unmarked compiler-generated groups in SDK intermediate output have a logical feature root")]
+    public async Task IntermediateOutput()
+    {
+        using var workspace = new HttpWorkspace(projectDirectory: ProjectDirectory);
+        workspace.Add("obj/Release/net10.0/Probe/Probe.GroupGenerator/" + GroupFile, GroupSource(WidgetsNamespace, GroupType, ConstantName));
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     private static string GroupSource(string groupNamespace, string type, string name) => $$"""
         namespace {{groupNamespace}};
 
