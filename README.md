@@ -64,6 +64,11 @@ Apply available fixes in the IDE or run `dotnet format analyzers` from the solut
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
 `dotnet build` to enforce diagnostics configured as errors.
 
+Pass commands and queries directly from the endpoint's slice mapper, for example
+`mediator.SendAsync(CreateOrderMapper.ToCommand(request), cancellationToken)`.
+The same convention applies to calls in partial declarations, local functions and
+generated endpoint code.
+
 ## Quick Start
 
 ```csharp

@@ -26,8 +26,8 @@ internal static class HttpMediatorAnalyzer
         {
             var syntax = (InvocationExpressionSyntax)context.Node;
             if (MethodName(syntax) is not (HttpMemberNames.SendAsync or HttpMemberNames.QueryAsync)
-                || HttpMediatorMessages.OwningEndpoint(context.ContainingSymbol?.ContainingType, endpointContract) is not { } endpoint
-                || context.SemanticModel.GetOperation(syntax, context.CancellationToken) is not IInvocationOperation operation)
+                || context.SemanticModel.GetOperation(syntax, context.CancellationToken) is not IInvocationOperation operation
+                || HttpMediatorMessages.OwningEndpoint(context.ContainingSymbol!.ContainingType, endpointContract) is not { } endpoint)
             {
                 return;
             }
