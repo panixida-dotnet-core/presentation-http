@@ -48,7 +48,7 @@ public sealed partial class HttpEndpointGroupAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(node =>
         {
             var declaration = (TypeDeclarationSyntax)node.Node;
-            if (!node.IsGeneratedCode && !IsVirtualSource(declaration.SyntaxTree.FilePath, conventions)
+            if (!node.IsGeneratedCode && !conventions.IsVirtualSource(declaration.SyntaxTree.FilePath)
                 && HttpSymbols.Same(node.SemanticModel.GetDeclaredSymbol(declaration, node.CancellationToken), type))
             {
                 authored.TryAdd(declaration.Identifier.GetLocation(), declaration.SyntaxTree.FilePath);

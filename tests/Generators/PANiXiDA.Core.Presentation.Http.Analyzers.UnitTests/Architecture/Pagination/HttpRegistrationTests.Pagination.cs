@@ -154,6 +154,9 @@ public sealed partial class HttpRegistrationTests
             }
             """);
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PHTTP010");
+        diagnostic.GetMessage().ShouldContain("WrappedResponse`1");
     }
 }

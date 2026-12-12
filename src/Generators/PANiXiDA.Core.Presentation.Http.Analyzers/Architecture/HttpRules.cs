@@ -21,7 +21,7 @@ internal static class HttpRules
     private const string GroupPropertyMessage = "Expose '{0}.{1}' as one public get-only instance property";
 
     private const string EndpointLayoutTitle = "Place the HTTP endpoint under its group";
-    private const string EndpointLayoutMessage = "Place '{0}' in a {1} or {2} scenario under its single IEndpoint<TGroup> feature root and match the namespace to the folder";
+    private const string EndpointLayoutMessage = "Place '{0}' in a {1} or {2} scenario namespace under its single IEndpoint<TGroup> feature root and match authored folders to the namespace";
 
     private const string EndpointSuffixTitle = "Use the Endpoint suffix";
     private const string EndpointSuffixMessage = "Declare '{0}' as a non-generic endpoint class with a name ending in 'Endpoint'";
@@ -39,7 +39,7 @@ internal static class HttpRules
     private const string ResponseSuffixMessage = "Rename HTTP output '{0}' to end with 'Response' and account for its OpenAPI schema name";
 
     private const string ColocationTitle = "Keep HTTP scenario components together";
-    private const string ColocationMessage = "Move '{0}' to the folder and namespace of '{1}'";
+    private const string ColocationMessage = "Place '{0}' in the namespace of '{1}' and keep authored declarations in the same scenario folder";
 
     private const string CreatedRouteTitle = "Use a typed endpoint name for CreatedAtRoute";
     private const string CreatedRouteMessage = "Pass routeName: new <Target>Endpoint().Name for the registered destination";
