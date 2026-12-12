@@ -55,11 +55,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(node =>
         {
             var declaration = (TypeDeclarationSyntax)node.Node;
-            if (!HttpSymbols.Same(node.SemanticModel.GetDeclaredSymbol(declaration, node.CancellationToken), type))
-            {
-                return;
-            }
-
             lock (components)
             {
                 if (!node.IsGeneratedCode && !conventions.IsVirtualSource(node.Node.SyntaxTree.FilePath))
