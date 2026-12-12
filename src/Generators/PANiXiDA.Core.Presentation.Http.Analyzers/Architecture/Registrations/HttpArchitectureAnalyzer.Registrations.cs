@@ -2,12 +2,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Registrations;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
-using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -16,52 +13,53 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers;
 public sealed partial class HttpArchitectureAnalyzer
 {
     private static void AnalyzeRegistrations(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services,
-        INamedTypeSymbol endpoint, INamedTypeSymbol? group)
+        INamedTypeSymbol endpoint, INamedTypeSymbol? group, HttpRegistrations registrations, SliceComponents components)
     {
-        var registrations = new HttpRegistrations(symbols, context.CancellationToken);
         var resultPayloads = new HttpResultPayloads(symbols, context.CancellationToken);
-        var groupAuthorization = group is null ? [] : registrations.GroupAuthorization(group).ToArray();
-        var inputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        var outputs = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        var methods = new HashSet<IMethodSymbol>(endpoint.GetMembers().OfType<IMethodSymbol>(), SymbolEqualityComparer.Default);
+        var groupAuthorization = context.IsGeneratedCode || group is null ? [] : registrations.GroupAuthorization(group).ToArray();
+        var externalHandlers = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         var reportedDuplicates = new HashSet<TextSpan>();
 
         foreach (var registration in registrations.ForEndpoint(endpoint))
         {
-            AnalyzeAuthorization(context, registrations, registration, groupAuthorization, reportedDuplicates);
-            var accepts = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Accepts));
-            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces)).ToArray();
-            AddContracts(accepts.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpRouteMetadata.RequestTypeArgument)), inputs, endpoint);
-            AddContracts(produces.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpMemberNames.ResponseTypeParameter)), outputs, endpoint);
+            if (!context.IsGeneratedCode)
+            {
+                AnalyzeAuthorization(context, registrations, registration, groupAuthorization, reportedDuplicates);
+            }
+
+            foreach (var call in registration.Conventions)
+            {
+                AddMetadataContracts(registrations, call, endpoint, components);
+            }
 
             if (registration.HandlerMethod is { } handler)
             {
-                methods.Add(handler);
-                AddContracts(handler.Parameters.Where(parameter => !services.IsService(parameter)).Select(parameter => parameter.Type), inputs, endpoint);
+                if (!HttpSymbols.Same(handler.ContainingType, endpoint))
+                {
+                    externalHandlers.Add(handler);
+                }
+
+                AddContracts(handler.Parameters.Where(parameter => !services.IsService(parameter)).Select(parameter => parameter.Type), components.Inputs, endpoint);
                 var payloads = resultPayloads.ForHandler(handler, registration.Handler).ToArray();
-                AddContracts(payloads.Select(payload => payload.Type).OfType<ITypeSymbol>().Prepend(handler.ReturnType), outputs, endpoint);
-                HttpPagination.Analyze(context, symbols, registration, handler, produces, payloads);
+                AddContracts(payloads.Select(payload => payload.Type).OfType<ITypeSymbol>().Prepend(handler.ReturnType), components.Outputs, endpoint);
+                AnalyzeRegistrationPagination(context, symbols, registrations, registration, handler, payloads);
             }
         }
 
-        var mappers = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        var visited = new HashSet<(SyntaxTree, TextSpan)>();
-        var calls = methods.SelectMany(method => HttpOperations.Invocations(method, context.Compilation, context.CancellationToken));
-        foreach (var call in calls.Where(call => visited.Add((call.Syntax.SyntaxTree, call.Syntax.Span))))
+        AddDeclaredInputs(services, endpoint, components.Inputs);
+        foreach (var call in externalHandlers.SelectMany(method => HttpOperations.Invocations(method, context.Compilation, context.CancellationToken)))
         {
-            var owner = call.TargetMethod.ContainingType;
-            if (HttpSymbols.Same(owner.ContainingAssembly, endpoint.ContainingAssembly)
-                && (symbols.IsMapper(owner) || owner.Name.EndsWith(HttpConventions.MapperSuffix, StringComparison.Ordinal)))
-            {
-                mappers.Add(owner);
-            }
+            AddMapper(symbols, endpoint, call.TargetMethod.ContainingType, components.Mappers);
         }
+    }
 
-        AnalyzeSuffixes(context, inputs, HttpRules.RequestSuffix, HttpConventions.RequestSuffix);
-        AnalyzeSuffixes(context, outputs, HttpRules.ResponseSuffix, HttpConventions.ResponseSuffix);
-        foreach (var component in inputs.Concat(outputs).Concat(mappers).Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default))
+    private static void AnalyzeRegistrationPagination(SymbolAnalysisContext context, HttpSymbols symbols, HttpRegistrations registrations,
+        HttpRegistrations.Registration registration, IMethodSymbol handler, HttpResultPayloads.Payload[] payloads)
+    {
+        if (!context.IsGeneratedCode)
         {
-            AnalyzeColocation(context, endpoint, component);
+            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces));
+            HttpPagination.Analyze(context, symbols, registration, handler, produces, payloads);
         }
     }
 }

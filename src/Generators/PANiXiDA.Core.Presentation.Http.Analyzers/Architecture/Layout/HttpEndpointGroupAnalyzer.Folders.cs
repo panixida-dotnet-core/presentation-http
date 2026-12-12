@@ -10,7 +10,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
 public sealed partial class HttpEndpointGroupAnalyzer
 {
     private const char DirectorySeparator = '/';
-    private const string IntermediateFolder = "obj/";
     private const string FeaturePlaceholder = "<Feature>";
 
     private static void AnalyzeGroupLayout(SymbolAnalysisContext context, INamedTypeSymbol type, HttpConventions conventions,
@@ -30,18 +29,6 @@ public sealed partial class HttpEndpointGroupAnalyzer
             && folders.All(folder => string.Equals(folder.Namespace, folderNamespace, StringComparison.Ordinal))
             ? folderNamespace : string.Empty;
         context.ReportDiagnostic(Diagnostic.Create(HttpRules.GroupLayout, violation.Location ?? location, Target(target), type.Name, expected));
-    }
-
-    private static bool IsVirtualSource(string path, HttpConventions conventions)
-    {
-        var directory = HttpConventions.Directory(path);
-        if (conventions.ProjectDirectory is { } project && directory.StartsWith(project, StringComparison.OrdinalIgnoreCase))
-        {
-            return directory.Substring(project.Length).StartsWith(IntermediateFolder, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return directory.Length > 0 && directory[0] != DirectorySeparator && directory.IndexOf(':') < 0
-            && directory.IndexOf(DirectorySeparator) > 0;
     }
 
     private static string? FolderNamespace(string path, HttpConventions conventions)

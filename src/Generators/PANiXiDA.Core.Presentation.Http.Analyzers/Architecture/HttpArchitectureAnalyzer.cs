@@ -1,11 +1,15 @@
 using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers;
@@ -23,31 +27,52 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
     public override void Initialize(AnalysisContext context)
     {
         context.EnableConcurrentExecution();
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
         context.RegisterCompilationStartAction(start =>
         {
             var symbols = new HttpSymbols(start.Compilation);
             var services = new HttpHandlerServices(symbols, start.CancellationToken);
-            var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-            var projectDirectory = options.TryGetValue(HttpConventions.ProjectDirectoryOption, out var directory) ? directory : null;
+            var options = start.Options.AnalyzerConfigOptionsProvider;
+            var projectDirectory = options.GlobalOptions.TryGetValue(HttpConventions.ProjectDirectoryOption, out var directory) ? directory : null;
             var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
-            start.RegisterSymbolAction(symbolContext => AnalyzeType(symbolContext, symbols, services, conventions), SymbolKind.NamedType);
+            var sources = new HttpSliceSources(conventions, options, start.CancellationToken);
+            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources), SymbolKind.NamedType);
         });
     }
 
-    private static void AnalyzeType(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions)
+    private static void RegisterEndpoint(SymbolStartAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions,
+        HttpSliceSources sources)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        var location = type.Locations[0];
-        if (!HttpSymbols.IsConcrete(type))
+        if (!HttpSymbols.IsConcrete(type) || !HttpSymbols.Implements(type, symbols.Endpoint))
         {
             return;
         }
 
-        if (HttpSymbols.Implements(type, symbols.Endpoint))
+        var components = new SliceComponents();
+        var authoredDeclarations = new HashSet<Location>();
+        var registrations = new HttpRegistrations(symbols, context.CancellationToken);
+        context.RegisterSyntaxNodeAction(node =>
         {
-            AnalyzeEndpoint(context, symbols, conventions, services, type, location);
-        }
+            var declaration = (TypeDeclarationSyntax)node.Node;
+            lock (components)
+            {
+                if (!node.IsGeneratedCode && !conventions.IsVirtualSource(node.Node.SyntaxTree.FilePath))
+                {
+                    authoredDeclarations.Add(declaration.Identifier.GetLocation());
+                }
+
+                AddReferencedParts(node, symbols, registrations, type, components);
+            }
+        }, SyntaxKind.ClassDeclaration, SyntaxKind.RecordDeclaration, SyntaxKind.StructDeclaration, SyntaxKind.RecordStructDeclaration);
+        context.RegisterSymbolEndAction(end =>
+        {
+            var authored = type.Locations.Where(authoredDeclarations.Contains).ToArray();
+            var group = symbols.EndpointGroup(type);
+            AnalyzeEndpointLayout(end, conventions, type, group, authored);
+            AnalyzeRegistrations(end, symbols, services, type, group, registrations, components);
+            ReportContractDiagnostics(end, type, sources, authored, components);
+        });
     }
 
     private static void ReportTarget(SymbolAnalysisContext context, DiagnosticDescriptor rule, Location location, string target, params object[] arguments)

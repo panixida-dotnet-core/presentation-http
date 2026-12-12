@@ -7,6 +7,9 @@ public sealed class HttpConventionsTests
 {
     [Theory(DisplayName = "A project directory constrains the folders that can supply an HTTP namespace")]
     [InlineData("/project/app/Features/Widgets/Read/ListEndpoint.cs", "Sample.Presentation.Features.Widgets.Read")]
+    [InlineData("/project/app/features/Widgets/Read/ListEndpoint.cs", "Sample.Presentation.Features.Widgets.Read")]
+    [InlineData("/project/app/Features/Widgets/Read/List.Part/ListEndpoint.cs", null)]
+    [InlineData("/project/app/Features//Widgets/Read/ListEndpoint.cs", null)]
     [InlineData("/project/app/Areas/Features/Widgets/Read/ListEndpoint.cs", null)]
     [InlineData("/project/outside/Features/Widgets/Read/ListEndpoint.cs", null)]
     public void ProjectLayout(string path, string? expected)
@@ -43,6 +46,6 @@ public sealed class HttpConventionsTests
         var group = compilation.GetTypeByMetadataName("Sample.Presentation.Features.Widgets.Container").ShouldNotBeNull();
         var type = compilation.GetTypeByMetadataName($"Sample.Presentation.Features.Widgets.{folder}.Sample").ShouldNotBeNull();
 
-        HttpConventions.IsSlice(type.ContainingNamespace, group.ContainingNamespace).ShouldBe(expected);
+        HttpConventions.IsSlice(type.ContainingNamespace.ToDisplayString(), group.ContainingNamespace).ShouldBe(expected);
     }
 }

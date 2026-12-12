@@ -9,6 +9,7 @@ internal sealed class HttpConventions
     private const char DirectorySeparator = '/';
     private const char AlternateDirectorySeparator = '\\';
     private const string GeneratedSourceSuffix = ".generated.cs";
+    private const string IntermediateFolder = "obj/";
 
     internal const string ProjectDirectoryOption = "build_property.ProjectDir";
     internal const string FeaturesFolder = "Features";
@@ -43,10 +44,9 @@ internal sealed class HttpConventions
             : null;
     }
 
-    internal static bool IsSlice(INamespaceSymbol ns, INamespaceSymbol groupNamespace)
+    internal static bool IsSlice(string name, INamespaceSymbol groupNamespace)
     {
         var prefix = groupNamespace.ToDisplayString() + HttpMetadataNames.NamespaceSeparator;
-        var name = ns.ToDisplayString();
         if (!name.StartsWith(prefix, StringComparison.Ordinal))
         {
             return false;
@@ -70,10 +70,24 @@ internal sealed class HttpConventions
         }
 
         var folders = directory.Split(DirectorySeparator);
-        var features = Array.IndexOf(folders, FeaturesFolder);
+        var features = Array.FindIndex(folders, folder => string.Equals(folder, FeaturesFolder, StringComparison.OrdinalIgnoreCase));
         return features >= 0 && (ProjectDirectory is null || features == 0) && features + 1 < folders.Length
-            ? RootNamespace + HttpMetadataNames.NamespaceSeparator + string.Join(HttpMetadataNames.NamespaceSeparator, folders.Skip(features))
+            && folders.Skip(features + 1).All(folder => folder.Length > 0 && folder.IndexOf(HttpMetadataNames.NamespaceSeparatorChar) < 0)
+            ? RootNamespace + HttpMetadataNames.NamespaceSeparator + FeaturesFolder + HttpMetadataNames.NamespaceSeparator
+                + string.Join(HttpMetadataNames.NamespaceSeparator, folders.Skip(features + 1))
             : null;
+    }
+
+    internal bool IsVirtualSource(string path)
+    {
+        var directory = Directory(path);
+        if (ProjectDirectory is { } project && directory.StartsWith(project, StringComparison.OrdinalIgnoreCase))
+        {
+            return directory.Substring(project.Length).StartsWith(IntermediateFolder, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return directory.Length > 0 && directory[0] != DirectorySeparator && directory.IndexOf(':') < 0
+            && directory.IndexOf(DirectorySeparator) > 0;
     }
 
     internal static string Directory(string path)
