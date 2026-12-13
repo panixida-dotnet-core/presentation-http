@@ -9,6 +9,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = SetAfterOptionalWait(context, false);", false)]
     [InlineData("_ = SetAfterOptionalWait(context, true);", true)]
     [InlineData("_ = SetAfterOptionalWait(context, Environment.TickCount > 0);", true)]
+    [InlineData("_ = SetAfterAwait(context, Task.CompletedTask);", false)]
+    [InlineData("SetAfterAwait(context, Task.FromResult(1));", false)]
+    [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask);", false)]
+    [InlineData("var gate = new TaskCompletionSource(); var done = new TaskCompletionSource(); _ = ResetAndSignal(context, gate.Task, done); context.Response.StatusCode = 404; gate.SetResult(); await done.Task;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var done = new TaskCompletionSource(); var pending = ResetAndSignal(context, gate.Task, done); gate.SetResult(); await pending; context.Response.StatusCode = 404;", false)]
+    [InlineData("var gate = new TaskCompletionSource(); var done = new TaskCompletionSource(); var pending = ResetAndSignal(context, gate.Task, done); gate.SetResult(); await Task.WhenAll(pending); context.Response.StatusCode = 404;", false)]
+    [InlineData("var pending = ResetLater(context, Task.CompletedTask); context.Response.StatusCode = 404;", false)]
+    [InlineData("var gate = new TaskCompletionSource(); var done = new TaskCompletionSource(); _ = ResetAndSignal(new DefaultHttpContext(), gate.Task, done); context.Response.StatusCode = 404; gate.SetResult(); await done.Task;", false)]
     [InlineData("await Task.CompletedTask; _ = SetAfterAwait(context, new TaskCompletionSource().Task);", true)]
     [InlineData("_ = SetBeforeAwait(context, new TaskCompletionSource().Task);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
@@ -225,6 +233,13 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 context.Response.StatusCode = 200;
+            }
+
+            private static async Task ResetAndSignal(HttpContext context, Task ready, TaskCompletionSource done)
+            {
+                await ready;
+                context.Response.StatusCode = 200;
+                done.SetResult();
             }
 
             private static Task SetSynchronously(HttpContext context)

@@ -15,7 +15,7 @@ internal static partial class HttpOperations
     };
 
     private static bool IsTaskResultRead(IPropertyReferenceOperation access, Compilation compilation) =>
-        access.Property.Name == nameof(Task<int>.Result)
+        access.Property.Name == nameof(Task<>.Result)
         && HttpSymbols.Same(access.Property.ContainingType.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue))
         && !IsNameOfArgument(access);
 

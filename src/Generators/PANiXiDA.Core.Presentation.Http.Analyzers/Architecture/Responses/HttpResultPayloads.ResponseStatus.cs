@@ -63,7 +63,7 @@ internal sealed partial class HttpResultPayloads
             && ObservesResponseStatus(expression, scope, required: true)
             && WritesResponseStatus(operation, scope, inspected, mayWriteOk: false))
         {
-            return true;
+            return !PendingResetMayWin(expression, model, scope, inspected);
         }
 
         return nonOk && !(IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
@@ -116,14 +116,14 @@ internal sealed partial class HttpResultPayloads
 
     private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        if (invocation.Completion is not null && HttpOperations.IsTaskAggregate(invocation.Call, symbols.Compilation))
+        if (invocation.IncludesDeferredEffects && HttpOperations.IsTaskAggregate(invocation.Call, symbols.Compilation))
         {
             return AggregateTasksWriteResponseStatus(invocation, inspected);
         }
 
         return InspectResponseInvocation(invocation, inspected, target =>
         {
-            if (invocation.Completion is not null && !target.Method.IsAsync)
+            if (invocation.IncludesDeferredEffects && !target.Method.IsAsync)
             {
                 return ForwardedCompletionWritesStatus(target, invocation, inspected);
             }

@@ -23,7 +23,13 @@ internal sealed partial class HttpResultPayloads
         var declaration = HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var suspends = HttpOperations.ExecutableNodes(declaration).Any(node => node.SpanStart <= expression.Span.End
-            && HttpOperations.IsSuspension(node) && IsResponseExpression(node, declaration, expression, model, scope, required: false));
+            && CanSuspendResponse(node, model, scope, invocation)
+            && IsResponseExpression(node, declaration, expression, model, scope, required: false));
+        if (invocation.DeferredEffectsOnly)
+        {
+            return suspends;
+        }
+
         if (invocation.Completion is null)
         {
             return !required || !suspends;
@@ -37,6 +43,14 @@ internal sealed partial class HttpResultPayloads
         return (suspends || CanFaultBefore(expression, declaration, model, scope))
             && StatusAtCompletion(expression, declaration, scope, invocation);
     }
+
+    private bool CanSuspendResponse(SyntaxNode node, SemanticModel model, ResponseScope scope, ResponseInvocation invocation) =>
+        invocation.DeferredEffectsOnly || invocation.Completion is null && UsesTaskAsStatementValue(invocation.Call)
+            ? HttpOperations.CanSuspend(node, model, operand => ResponseArgumentOrigin(operand, scope), cancellationToken)
+            : HttpOperations.IsSuspension(node);
+
+    private static bool UsesTaskAsStatementValue(IInvocationOperation invocation) => invocation.Parent is IExpressionStatementOperation
+        or IVariableInitializerOperation or ISimpleAssignmentOperation;
 
     private bool StatusAtCompletion(SyntaxNode expression, SyntaxNode declaration, ResponseScope scope, ResponseInvocation invocation)
     {
