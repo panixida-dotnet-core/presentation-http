@@ -32,12 +32,12 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
         }
     }
 
-    internal IEnumerable<(IInvocationOperation Call, IInvocationOperation[] Produces)> PaginationRegistrations(IInvocationOperation[] calls)
+    internal IEnumerable<PaginationRegistration> PaginationRegistrations(IInvocationOperation[] calls)
     {
         var produces = calls.Where(call => IsMetadata(call, HttpMemberNames.Produces)).ToArray();
         foreach (var (call, _) in RouteCalls(calls))
         {
-            yield return (call, produces.Where(convention => AppliesTo(convention, call)).ToArray());
+            yield return new PaginationRegistration(call, HandlerValue(call), produces.Where(convention => AppliesTo(convention, call)).ToArray());
         }
     }
 

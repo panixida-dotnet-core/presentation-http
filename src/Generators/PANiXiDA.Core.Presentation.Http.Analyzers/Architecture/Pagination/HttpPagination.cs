@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -13,27 +15,54 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
 {
     private readonly HttpMappedHandlers handlers = new(symbols.Compilation, cancellationToken);
     private readonly HttpResultPayloads results = new(symbols, cancellationToken, reachableOnly: true);
+    private readonly ConcurrentBag<RegistrationCheck> checks = [];
 
-    internal void Analyze(OperationBlockAnalysisContext context)
+    internal void AnalyzeBlock(OperationBlockAnalysisContext context)
     {
         var calls = context.OperationBlocks.SelectMany(block => block.DescendantsAndSelf()).OfType<IInvocationOperation>().ToArray();
-        foreach (var (call, produces) in registrations.PaginationRegistrations(calls))
+        foreach (var registration in registrations.PaginationRegistrations(calls))
         {
-            var pages = DeclaredPages(produces, symbols);
-            var invalid = handlers.Resolve(HttpRegistrations.HandlerValue(call))
-                .FirstOrDefault(handler => HasMismatch(handler, pages, results, symbols));
-            if (invalid is not null)
+            Check(registration, projected: false);
+        }
+    }
+
+    internal void AnalyzeEndpoint(INamedTypeSymbol endpoint)
+    {
+        foreach (var registration in registrations.ScopedPaginationRegistrations(endpoint))
+        {
+            Check(registration, projected: true);
+        }
+    }
+
+    internal void Report(CompilationAnalysisContext context)
+    {
+        foreach (var registrationsAtLocation in checks.GroupBy(check => check.Location))
+        {
+            var projected = registrationsAtLocation.Any(check => check.Projected);
+            var handler = registrationsAtLocation.Where(check => check.Projected == projected).Select(check => check.InvalidHandler)
+                .OfType<string>().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
+            if (handler is not null)
             {
-                var handlerName = invalid.Expression is null ? invalid.Method.ContainingType.Name : invalid.Method.Name;
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.Pagination, call.Syntax.GetLocation(), handlerName));
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.Pagination, registrationsAtLocation.Key, handler));
             }
         }
     }
 
+    private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
+    {
+        var pages = DeclaredPages(registration.Produces, symbols);
+        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages, results, symbols));
+        var name = invalid?.Expression is null ? invalid?.Method.ContainingType.Name : invalid.Method.Name;
+        checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
+    }
+
     private static (ITypeSymbol Type, bool IsOk)[] DeclaredPages(IEnumerable<IInvocationOperation> produces, HttpSymbols symbols)
     {
-        return produces.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpMemberNames.ResponseTypeParameter)
-            .Where(type => IsPage(type, symbols)).Select(type => (type, HttpRouteMetadata.ProducesOk(call)))).ToArray();
+        return
+        [
+            .. produces.SelectMany(call => HttpRouteMetadata.ContractTypes(call, HttpMemberNames.ResponseTypeParameter)
+                .Where(type => IsPage(type, symbols)).Select(type => (type, HttpRouteMetadata.ProducesOk(call))))
+        ];
     }
 
     private static bool HasMismatch(HttpMappedHandlers.Handler handler, (ITypeSymbol Type, bool IsOk)[] declaredPages,
@@ -89,5 +118,12 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private static bool IsPageResult(ITypeSymbol type, HttpSymbols symbols)
     {
         return HttpSymbols.Same(type.OriginalDefinition, symbols.PageResult);
+    }
+
+    private readonly struct RegistrationCheck(Location location, bool projected, string? invalidHandler)
+    {
+        internal Location Location { get; } = location;
+        internal bool Projected { get; } = projected;
+        internal string? InvalidHandler { get; } = invalidHandler;
     }
 }

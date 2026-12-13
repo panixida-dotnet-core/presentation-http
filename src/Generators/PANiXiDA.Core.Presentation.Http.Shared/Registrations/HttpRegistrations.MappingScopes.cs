@@ -12,21 +12,43 @@ internal sealed partial class HttpRegistrations
     private readonly INamedTypeSymbol? routeBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointRouteBuilder);
     private readonly INamedTypeSymbol? conventionBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointConventionBuilder);
 
-    private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IInvocationOperation? call = null)
+    private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IInvocationOperation? call = null,
+        IAnonymousFunctionOperation? lambda = null)
     {
-        var scope = new MappingScope(method, caller, call);
-        foreach (var invocation in HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false))
+        var scope = new MappingScope(method, caller, call, lambda);
+        var invocations = lambda is null
+            ? HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false)
+            : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, cancellationToken, includeNestedFunctions: false);
+        foreach (var invocation in invocations)
         {
             scope.Calls.Add(new ScopedOperation(scope, invocation));
-            var target = invocation.TargetMethod;
-            if (CanInspectHelper(target) && !scope.Contains(target))
+            if (CalledMappingHelper(invocation, scope) is { } helper)
             {
-                scope.Helpers.Add(invocation.Syntax.Span, MappingCalls(target, scope, invocation));
+                scope.Helpers.Add(invocation.Syntax.Span, helper);
             }
         }
 
         return scope;
     }
+
+    private MappingScope? CalledMappingHelper(IInvocationOperation invocation, MappingScope scope)
+    {
+        var target = invocation.TargetMethod;
+        if (target.MethodKind == MethodKind.DelegateInvoke)
+        {
+            return HttpOperations.ResolveLocalValue(invocation.Instance, cancellationToken) switch
+            {
+                IAnonymousFunctionOperation lambda => MappingCalls(lambda.Symbol, scope, invocation, lambda),
+                IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation),
+                _ => null
+            };
+        }
+
+        return InspectMappingHelper(target, scope, invocation);
+    }
+
+    private MappingScope? InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation) =>
+        CanInspectHelper(method) && !scope.Contains(method) ? MappingCalls(method, scope, invocation) : null;
 
     private bool CanInspectHelper(IMethodSymbol method) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
@@ -55,7 +77,7 @@ internal sealed partial class HttpRegistrations
                 value = value.With(conversion.Operand);
             }
             else if (operand is IInvocationOperation invocation && value.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helper)
-                && ReturnedValue(helper.Method) is { } returned)
+                && ReturnedValue(helper) is { } returned)
             {
                 value = new ScopedOperation(helper, returned);
             }
@@ -74,8 +96,7 @@ internal sealed partial class HttpRegistrations
         }
 
         var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
-        var argument = frame.Invocation?.Arguments.FirstOrDefault(candidate =>
-            HttpSymbols.Same(candidate.Parameter!.OriginalDefinition, reference.Parameter.OriginalDefinition));
+        var argument = frame.Invocation?.Arguments.FirstOrDefault(candidate => MatchesParameter(frame.Invocation, candidate, reference.Parameter));
         if (argument is not null)
         {
             return new ScopedOperation(frame.Caller!, argument.Value);
@@ -83,6 +104,10 @@ internal sealed partial class HttpRegistrations
 
         return frame == scope ? null : new ScopedOperation(frame, reference);
     }
+
+    private static bool MatchesParameter(IInvocationOperation invocation, IArgumentOperation argument, IParameterSymbol parameter) =>
+        invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? argument.Parameter!.Ordinal == parameter.Ordinal
+            : HttpSymbols.Same(argument.Parameter!.OriginalDefinition, parameter.OriginalDefinition);
 
     private static MappingScope DeclaringScope(MappingScope frame, IMethodSymbol owner)
     {
@@ -94,9 +119,14 @@ internal sealed partial class HttpRegistrations
         return frame;
     }
 
-    private IOperation? ReturnedValue(IMethodSymbol method)
+    private IOperation? ReturnedValue(MappingScope scope)
     {
-        var declaration = HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+        if (scope.Lambda is { } lambda)
+        {
+            return HttpSymbols.SingleOrDefaultIfUnique(HttpOperations.ReturnValues(lambda.Body, symbols.Compilation).OfType<IOperation>());
+        }
+
+        var declaration = HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var (expressionBody, body) = declaration is MethodDeclarationSyntax ordinary
             ? (ordinary.ExpressionBody, ordinary.Body) : LocalFunctionBody((LocalFunctionStatementSyntax)declaration);
         var expression = ReturnExpression(expressionBody, body);
@@ -112,11 +142,12 @@ internal sealed partial class HttpRegistrations
                 .OfType<ReturnStatementSyntax>().All(statement => statement == returned)
             ? returned.Expression : null);
 
-    private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IInvocationOperation? invocation)
+    private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IInvocationOperation? invocation, IAnonymousFunctionOperation? lambda)
     {
         internal IMethodSymbol Method { get; } = method;
         internal MappingScope? Caller { get; } = caller;
         internal IInvocationOperation? Invocation { get; } = invocation;
+        internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal List<ScopedOperation> Calls { get; } = [];
         internal Dictionary<TextSpan, MappingScope> Helpers { get; } = [];
 

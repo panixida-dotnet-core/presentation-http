@@ -38,17 +38,21 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
             var sources = new HttpSliceSources(conventions, options, start.CancellationToken);
             var registrations = new HttpRegistrations(symbols, start.CancellationToken);
-            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources, registrations), SymbolKind.NamedType);
+            HttpPagination? pagination = null;
             if (symbols.MapBuilder is not null && symbols.PageParameters is not null && symbols.PageResult is not null)
             {
-                var pagination = new HttpPagination(symbols, registrations, start.CancellationToken);
-                start.RegisterOperationBlockAction(pagination.Analyze);
+                pagination = new HttpPagination(symbols, registrations, start.CancellationToken);
+                start.RegisterOperationBlockAction(pagination.AnalyzeBlock);
+                start.RegisterCompilationEndAction(pagination.Report);
             }
+
+            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources, registrations, pagination),
+                SymbolKind.NamedType);
         });
     }
 
     private static void RegisterEndpoint(SymbolStartAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions,
-        HttpSliceSources sources, HttpRegistrations registrations)
+        HttpSliceSources sources, HttpRegistrations registrations, HttpPagination? pagination)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         if (!HttpSymbols.IsConcrete(type) || !HttpSymbols.Implements(type, symbols.Endpoint))
@@ -77,6 +81,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var group = symbols.EndpointGroup(type);
             AnalyzeEndpointLayout(end, conventions, type, group, authored);
             AnalyzeRegistrations(end, symbols, services, type, group, registrations, components);
+            pagination?.AnalyzeEndpoint(type);
             ReportContractDiagnostics(end, type, sources, authored, components);
         });
     }

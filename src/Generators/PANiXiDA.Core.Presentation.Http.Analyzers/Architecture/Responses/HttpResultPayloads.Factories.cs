@@ -32,7 +32,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsResultHelper(IMethodSymbol method)
     {
-        return HttpOperations.CanInspectImplementation(method) && ResultType(method.ReturnType) is INamedTypeSymbol result
+        return HttpOperations.CanInspectImplementation(method, symbols.Compilation) && ResultType(method.ReturnType) is INamedTypeSymbol result
             && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
     }
 

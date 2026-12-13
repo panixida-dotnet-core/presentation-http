@@ -35,6 +35,55 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Authorization follows explicitly invoked local route delegates")]
+    [InlineData("register(builder);", "", true)]
+    [InlineData("register(builder);", ".AllowAnonymous()", false)]
+    [InlineData("Observe(); register(builder);", ".AllowAnonymous()", false)]
+    [InlineData("_ = register;", "", false)]
+    public async Task InvokedLocalRouteDelegate(string call, string authorization, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action<IEndpointRouteBuilder> register = routes => routes.MapGet("/list", TypedResults.NoContent){{authorization}};
+                {{call}}
+            }
+
+            private static Action Observe => () => { };
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Theory(DisplayName = "An invoked delegate can apply policy to a captured route")]
+    [InlineData("() => route.RequireAuthorization()", false)]
+    [InlineData("() => { route.RequireAuthorization(); }", false)]
+    [InlineData("() => { if (Environment.TickCount > 0) route.RequireAuthorization(); }", true)]
+    [InlineData("ApplyPolicy", false)]
+    public async Task InvokedRoutePolicy(string body, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Action apply = {{body}};
+                apply.Invoke();
+
+                void ApplyPolicy() => route.RequireAuthorization();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "Each call of a group helper is checked with its own actual group")]
     [InlineData(".RequireAuthorization()", false)]
     [InlineData("", true)]

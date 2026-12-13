@@ -7,10 +7,11 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static class HttpOperations
 {
-    internal static bool CanInspectImplementation(IMethodSymbol method)
+    internal static bool CanInspectImplementation(IMethodSymbol method, Compilation compilation)
     {
         var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
-        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
+        return (!canOverride || method.IsSealed || method.ContainingType.IsSealed)
+            && HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Any(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
     }
 
     internal static IEnumerable<IOperation> MethodBodies(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
@@ -47,19 +48,24 @@ internal static class HttpOperations
     {
         foreach (var reference in HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences)
         {
-            var declaration = reference.GetSyntax(cancellationToken);
-            var model = compilation.GetSemanticModel(declaration.SyntaxTree);
-            var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax)
-                && (includeNestedFunctions || node == declaration || node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)))
-                .OfType<InvocationExpressionSyntax>();
-            foreach (var syntax in invocations)
+            if (compilation.ContainsSyntaxTree(reference.SyntaxTree))
             {
-                if (model.GetOperation(syntax, cancellationToken) is IInvocationOperation invocation)
+                foreach (var invocation in Invocations(reference.GetSyntax(cancellationToken), compilation, cancellationToken, includeNestedFunctions))
                 {
                     yield return invocation;
                 }
             }
         }
+    }
+
+    internal static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, CancellationToken cancellationToken,
+        bool includeNestedFunctions)
+    {
+        var model = compilation.GetSemanticModel(declaration.SyntaxTree);
+        var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax)
+            && (includeNestedFunctions || node == declaration || node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)))
+            .OfType<InvocationExpressionSyntax>();
+        return invocations.Select(syntax => model.GetOperation(syntax, cancellationToken)).OfType<IInvocationOperation>();
     }
 
     internal static IOperation? Unwrap(IOperation? operation)

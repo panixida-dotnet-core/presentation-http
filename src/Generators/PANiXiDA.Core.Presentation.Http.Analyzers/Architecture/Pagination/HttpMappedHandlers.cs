@@ -44,11 +44,11 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             .SelectMany(body => HttpOperations.ReturnValues(body, compilation)).OfType<IOperation>().SelectMany(value => Resolve(value, path));
     }
 
-    private static bool CanInspectFactory(IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
+    private bool CanInspectFactory(IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
     {
         return method.ReturnType is INamedTypeSymbol { TypeKind: TypeKind.Delegate }
             && !method.IsGenericMethod && !method.ContainingType.IsGenericType
-            && HttpOperations.CanInspectImplementation(method) && !factories.Any(previous => HttpSymbols.Same(previous, method));
+            && HttpOperations.CanInspectImplementation(method, compilation) && !factories.Any(previous => HttpSymbols.Same(previous, method));
     }
 
     internal sealed class Handler(IMethodSymbol method, IOperation? expression)

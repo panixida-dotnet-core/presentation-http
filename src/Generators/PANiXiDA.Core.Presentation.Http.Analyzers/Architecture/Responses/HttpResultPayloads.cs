@@ -43,7 +43,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             return Returns(lambda.Body, path);
         }
 
-        if (!HttpOperations.CanInspectImplementation(method))
+        if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation))
         {
             return PayloadsFromType(BindType(method.ReturnType, path));
         }

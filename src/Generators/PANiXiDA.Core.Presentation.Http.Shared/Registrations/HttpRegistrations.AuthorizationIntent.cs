@@ -38,8 +38,7 @@ internal sealed partial class HttpRegistrations
     private bool MissingIntent(AuthorizationPath path, ScopedOperation mapping, MappingScope entry, INamedTypeSymbol? group,
         ScopedOperation[] declarations)
     {
-        var builder = path.Root.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
-            ? ScopedOrigin(path.Root.With(property.Instance!)) : path.Root;
+        var builder = ScopedEndpointBuilder(path.Root);
         if (!HttpSymbols.Same(builder.Operation.Type, symbols.MapBuilder))
         {
             return false;
@@ -49,6 +48,9 @@ internal sealed partial class HttpRegistrations
             && HttpOperations.IsUnmodified(parameter, cancellationToken) && groupIntents.GetOrAdd(group, GroupDeclaresIntent);
         return !inherits && !declarations.Any(declaration => CoversEndpoint(declaration, mapping, path, builder));
     }
+
+    private ScopedOperation ScopedEndpointBuilder(ScopedOperation root) => root.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
+        ? ScopedOrigin(root.With(property.Instance!)) : root;
 
     private bool CoversEndpoint(ScopedOperation declaration, ScopedOperation mapping, AuthorizationPath path, ScopedOperation builder)
     {

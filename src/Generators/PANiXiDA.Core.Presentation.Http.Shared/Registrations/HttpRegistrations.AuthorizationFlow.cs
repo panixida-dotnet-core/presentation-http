@@ -12,12 +12,13 @@ internal sealed partial class HttpRegistrations
             return RunsWith(declaration.Syntax, projected);
         }
 
-        return RunsOnEntry(declaration.Syntax)
+        return RunsOnEntry(declaration)
             && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
     }
 
-    private bool RunsOnEntry(SyntaxNode syntax)
+    private bool RunsOnEntry(ScopedOperation operation)
     {
+        var syntax = operation.Syntax;
         var ancestors = syntax.Ancestors().TakeWhile(node => node is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax));
         var statement = syntax.FirstAncestorOrSelf<StatementSyntax>();
         if (ConditionalBranches(syntax, statement).Any())
@@ -25,13 +26,14 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        if (ancestors.OfType<ArrowExpressionClauseSyntax>().Any())
+        if (operation.Scope.Lambda?.Syntax is LambdaExpressionSyntax { ExpressionBody: not null } || ancestors.OfType<ArrowExpressionClauseSyntax>().Any())
         {
             return true;
         }
 
         if (statement is not (ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax)
-            || statement.Parent is not BlockSyntax { Parent: BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax } body)
+            || statement.Parent is not BlockSyntax
+            { Parent: BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax } body)
         {
             return false;
         }
