@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
@@ -60,8 +61,20 @@ internal sealed partial class HttpResultPayloads
                 InspectResponseDelegate(argument, source.Scope, invocation, inspected, inspect));
         }
 
-        return resolveHandlerValue?.Invoke(parameter).Operation is { } target && !HttpOperations.SameSyntax(target, parameter)
-            && InspectResponseDelegate(target, scope, invocation, inspected, inspect);
+        return scope.Resolver?.Invoke(parameter) is { } binding
+            && InspectResponseBinding(binding, parameter, scope, invocation, inspected, inspect);
+    }
+
+    private bool InspectResponseBinding(HttpHandlerValue binding, IOperation reference, ResponseScope scope, ResponseInvocation invocation,
+        HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+    {
+        if (binding.FactoryReturns is { } factory)
+        {
+            return factory().All(value => InspectResponseBinding(value, reference, scope, invocation, inspected, inspect));
+        }
+
+        return !HttpOperations.SameSyntax(binding.Operation, reference)
+            && InspectResponseDelegate(binding.Operation, scope.WithResolver(binding.Resolve), invocation, inspected, inspect);
     }
 
     private bool InspectResponseFactory(ResponseInvocation factory, ResponseInvocation invocation, HashSet<IMethodSymbol> inspected,

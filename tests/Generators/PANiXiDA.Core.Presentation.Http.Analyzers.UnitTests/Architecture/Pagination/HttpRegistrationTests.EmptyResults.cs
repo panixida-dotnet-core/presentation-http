@@ -147,15 +147,19 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "A returned handler retains the response callback supplied to its factory")]
-    [InlineData("context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
-    [InlineData("", true)]
-    public async Task PaginationWithResponseDelegateBoundInFactory(string response, bool hasDiagnostic)
+    [InlineData("SetStatus", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("SetStatus", "", true)]
+    [InlineData("Forward(SetStatus)", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Forward(SetStatus)", "", true)]
+    [InlineData("Select(Forward(SetStatus))", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Select(Forward(SetStatus))", "", true)]
+    public async Task PaginationWithResponseDelegateBoundInFactory(string callback, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) =>
-                builder.MapGet(builder.Route, Wrap(SetStatus)).Produces<PaginationResult<string>>();
+                builder.MapGet(builder.Route, Wrap({{callback}})).Produces<PaginationResult<string>>();
 
             private static Func<PaginationParameters, HttpContext, bool, IResult> Wrap(Action<HttpContext> setStatus) =>
                 (parameters, context, usePage) =>
@@ -164,6 +168,14 @@ public sealed partial class HttpRegistrationTests
                     setStatus(context);
                     return Results.Empty;
                 };
+
+            private static Action<HttpContext> Forward(Action<HttpContext> next) => context => next(context);
+
+            private static Action<HttpContext> Select(Action<HttpContext> next)
+            {
+                if (Environment.TickCount > 0) return next;
+                return context => next(context);
+            }
 
             private static void SetStatus(HttpContext context)
             {
