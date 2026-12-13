@@ -138,23 +138,17 @@ internal sealed partial class HttpResultPayloads
         Func<ResponseScope, bool> inspect)
     {
         return InspectResponseInvocation(factory, inspected, scope => InspectResponseMethod(scope, inspected, declaration =>
-            MatchResponseTargets(ReturnedResponseValues(declaration), invocation,
-                value => InspectResponseDelegate(value, scope, invocation, inspected, inspect))));
+            InspectFactoryReturns(declaration, scope, invocation, inspected, inspect)));
     }
 
-    private IEnumerable<IOperation> ReturnedResponseValues(SyntaxNode declaration)
+    private static bool MatchResponseTargets<T>(IEnumerable<T> targets, ResponseInvocation invocation, Func<T, bool> inspect)
     {
-        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        var body = model.GetOperation(declaration, cancellationToken) switch
+        if (invocation.MatchesAnyTarget)
         {
-            IAnonymousFunctionOperation callback => callback.Body,
-            ILocalFunctionOperation local => local.Body,
-            var operation => operation
-        };
-        return HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>()
-            .Where(value => HttpOperations.Unwrap(value) is not IThrowOperation);
-    }
+            return targets.Any(inspect);
+        }
 
-    private static bool MatchResponseTargets<T>(IEnumerable<T> targets, ResponseInvocation invocation, Func<T, bool> inspect) =>
-        invocation.MatchesAnyTarget ? targets.Any(inspect) : targets.All(inspect);
+        var candidates = targets.ToArray();
+        return candidates.Length > 0 && candidates.All(inspect);
+    }
 }

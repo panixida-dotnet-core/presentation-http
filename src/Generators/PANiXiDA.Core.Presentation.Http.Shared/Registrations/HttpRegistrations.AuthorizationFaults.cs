@@ -13,7 +13,7 @@ internal sealed partial class HttpRegistrations
         var scope = policy.Scope;
         var asynchronous = HttpSymbols.MethodImplementation(scope.Method).IsAsync;
         return MappingFaultsBefore(scope, policy.Syntax, registration).Any(fault =>
-            asynchronous || FaultMayContinueMapping(fault.Site, scope, fault.Type));
+            FaultMayContinueMapping(fault.Site, scope, fault.Type) || asynchronous && !ObservesMappingCompletion(scope));
     }
 
     private IEnumerable<(SyntaxNode Site, ITypeSymbol? Type)> MappingFaultsBefore(MappingScope scope, SyntaxNode? policy = null, SyntaxNode? registration = null)
@@ -22,7 +22,7 @@ internal sealed partial class HttpRegistrations
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var local = MappingBodies(scope).SelectMany(body => HttpOperations.BoundThrows(body, operand => BoundMappingOperand(scope, operand)))
             .Where(thrown => OccursBetween(thrown.Syntax, registration, policy))
-            .Select(thrown => (Site: thrown.Syntax, Type: (HttpOperations.Unwrap(thrown.Exception) as IObjectCreationOperation)?.Type));
+            .Select(thrown => (Site: thrown.Syntax, (HttpOperations.Unwrap(thrown.Exception) as IObjectCreationOperation)?.Type));
         var nested = scope.Helpers.Values.SelectMany(helpers => helpers)
             .Where(helper => !HttpSymbols.MethodImplementation(helper.Method).IsAsync && OccursBetween(helper.Invocation!.Syntax, registration, policy))
             .SelectMany(helper => MappingFaultsBefore(helper).Select(fault => (Site: helper.Invocation!.Syntax, fault.Type)));

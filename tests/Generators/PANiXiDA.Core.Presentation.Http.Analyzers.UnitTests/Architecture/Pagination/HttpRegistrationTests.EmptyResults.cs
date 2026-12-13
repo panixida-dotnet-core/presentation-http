@@ -214,6 +214,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); for (; false; ApplyCode(context, 200)) { }", false)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); for (ApplyCode(context, 200); false;) { }", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); while ((context.Response.StatusCode = 200) == 0) { }", true)]
+    [InlineData("TypedResults.Empty", "Apply(context, false); static void Apply(HttpContext target, bool reset) { target.Response.StatusCode = 404; _ = reset && SetAndReportStatus(target, 200); }", false)]
+    [InlineData("TypedResults.Empty", "Apply(context, true); static void Apply(HttpContext target, bool reset) { target.Response.StatusCode = 404; _ = reset && SetAndReportStatus(target, 200); }", true)]
+    [InlineData("TypedResults.Empty", "Apply(context, usePage); static void Apply(HttpContext target, bool reset) { target.Response.StatusCode = 404; _ = reset && SetAndReportStatus(target, 200); }", true)]
+    [InlineData("TypedResults.Empty", "Apply(context, true); static void Apply(HttpContext target, bool reset) { target.Response.StatusCode = 404; _ = reset || SetAndReportStatus(target, 200); }", false)]
+    [InlineData("TypedResults.Empty", "Apply(context, false); static void Apply(HttpContext target, bool reset) { target.Response.StatusCode = 404; _ = reset || SetAndReportStatus(target, 200); }", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); _ = false & SetAndReportStatus(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); _ = true | SetAndReportStatus(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); _ = new RuntimeChoice() && Reset(context); static RuntimeChoice Reset(HttpContext target) { target.Response.StatusCode = 200; return new(); }", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); while (Environment.TickCount > 0) { if (Environment.TickCount > 1) ApplyCode(context, 200); break; }", true)]
     [InlineData("TypedResults.Empty", "while (Environment.TickCount > 0) { if (Environment.TickCount > 1) ApplyCode(context, 404); break; }", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); while (Environment.TickCount > 0) { switch (Environment.TickCount) { default: ApplyCode(context, 200); break; } break; }", true)]
@@ -266,6 +274,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "CreateEither(usePage, () => { })();", true)]
     [InlineData("TypedResults.Empty", "CreateStatusCallback(context)();", false)]
     [InlineData("TypedResults.Empty", "ThrowBeforeReturningCallback()();", false)]
+    [InlineData("TypedResults.Empty", "Create()(); static Action Create() { throw new InvalidOperationException(); }", false)]
+    [InlineData("TypedResults.Empty", "try { ThrowBeforeReturningCallback()(); } catch { }", true)]
+    [InlineData("TypedResults.Empty", "try { ThrowBeforeReturningCallback()(); } catch { throw; }", false)]
+    [InlineData("TypedResults.Empty", "try { ThrowBeforeReturningCallback()(); } catch when (false) { }", false)]
+    [InlineData("TypedResults.Empty", "try { ThrowBeforeReturningCallback()(); } catch when (Environment.TickCount > 0) { }", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); try { ThrowBeforeReturningCallback()(); } catch { }", false)]
+    [InlineData("TypedResults.Empty", "try { Action target = true switch { false => setStatus }; target(); } catch { }", true)]
+    [InlineData("TypedResults.Empty", "OpaqueFactory()();", true)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; (noStatus + setStatus)();", false)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; (setStatus + noStatus)();", false)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; (noStatus + noStatus)();", true)]
@@ -477,6 +493,21 @@ public sealed partial class HttpRegistrationTests
             private static Action CreateStatusCallback(HttpContext context) => () => ApplyStatus(context);
 
             private static Action ThrowBeforeReturningCallback() => throw new InvalidOperationException();
+
+            private static extern Action OpaqueFactory();
+
+            private static bool SetAndReportStatus(HttpContext context, int status)
+            {
+                context.Response.StatusCode = status;
+                return true;
+            }
+
+            private sealed class RuntimeChoice
+            {
+                public static RuntimeChoice operator &(RuntimeChoice left, RuntimeChoice right) => right;
+                public static bool operator true(RuntimeChoice value) => Environment.TickCount > 0;
+                public static bool operator false(RuntimeChoice value) => Environment.TickCount <= 0;
+            }
 
             private static void Reenter(bool again)
             {

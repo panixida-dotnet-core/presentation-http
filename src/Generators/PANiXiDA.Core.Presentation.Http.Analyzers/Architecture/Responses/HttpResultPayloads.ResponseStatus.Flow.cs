@@ -3,6 +3,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
@@ -85,7 +87,7 @@ internal sealed partial class HttpResultPayloads
         BinaryExpressionSyntax binary when binary.Right == node && binary.IsKind(SyntaxKind.CoalesceExpression) =>
             scope.SelectedResultBranch(binary) is { } selected ? node.Span.Contains(selected.Span) : !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
-            or SyntaxKind.LogicalOrExpression => !required,
+            or SyntaxKind.LogicalOrExpression => RunsWithLogicalRight(binary, model, scope, required),
         _ => true
     };
 
@@ -94,7 +96,11 @@ internal sealed partial class HttpResultPayloads
         return ResponseCondition(condition, model, scope) is { } selected ? selected == whenTrue : !required;
     }
 
+    private bool RunsWithLogicalRight(BinaryExpressionSyntax binary, SemanticModel model, ResponseScope scope, bool required) =>
+        model.GetOperation(binary, cancellationToken) is IBinaryOperation { OperatorMethod: null, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
+            ? IsSelectedResponseBranch(binary.Left, binary.IsKind(SyntaxKind.LogicalAndExpression), model, scope, required) : !required;
+
     private bool? ResponseCondition(ExpressionSyntax condition, SemanticModel model, ResponseScope scope) =>
         model.GetOperation(condition, cancellationToken) is { } operation
-            && ResponseArgumentOrigin(operation, scope).ConstantValue is { HasValue: true, Value: bool selected } ? selected : null;
+            ? HttpOperations.BoundBoolean(operation, operand => ResponseArgumentOrigin(operand, scope)) : null;
 }

@@ -21,6 +21,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { try { " + RegisterRoute + WaitForFault + " } catch { throw; } } catch { }", true)]
     [InlineData(RegisterRoute + " IgnoreFaultAsync(route).Wait();", true)]
     [InlineData("try { " + RegisterRoute + " After(route, Task.CompletedTask).Wait(); } catch { }", false)]
+    [InlineData(RegisterRoute + "AuthorizeUnlessFaulted(route, Environment.TickCount > 0).Wait();", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeUnlessFaulted(route, Environment.TickCount > 0).Wait(); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeUnlessFaulted(route, Environment.TickCount > 0).Wait(); } catch { throw; }", false)]
+    [InlineData(RegisterRoute + "_ = AuthorizeUnlessFaulted(route, Environment.TickCount > 0);", true)]
     public async Task AuthorizationRequiresSuccessfulCompletion(string body, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -49,6 +53,13 @@ public sealed partial class HttpRegistrationTests
             {
                 try { await After(route, Task.FromException(new InvalidOperationException())); }
                 catch { }
+            }
+
+            private static async Task AuthorizeUnlessFaulted(RouteHandlerBuilder route, bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+                await Task.CompletedTask;
+                route.RequireAuthorization();
             }
             """);
 
