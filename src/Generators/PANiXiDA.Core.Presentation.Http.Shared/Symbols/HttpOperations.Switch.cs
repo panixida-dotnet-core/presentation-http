@@ -22,7 +22,7 @@ internal static partial class HttpOperations
                 continue;
             }
 
-            var guard = arm.Guard is null ? true : resolve(arm.Guard).ConstantValue.Value as bool?;
+            var guard = arm.Guard is null ? true : BoundBoolean(arm.Guard, resolve);
             if (guard == false)
             {
                 yield return arm.Guard!;

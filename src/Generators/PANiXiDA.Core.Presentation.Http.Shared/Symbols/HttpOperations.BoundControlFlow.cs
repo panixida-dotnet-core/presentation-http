@@ -30,17 +30,28 @@ internal static partial class HttpOperations
         operation is IAnonymousFunctionOperation or ILocalFunctionOperation or INameOfOperation ? []
             : BoundChildren(operation, resolve).SelectMany(child => BoundOperations(child, resolve)).Prepend(operation);
 
-    private static IEnumerable<IOperation> BoundChildren(IOperation operation, Func<IOperation, IOperation>? resolve) => operation switch
+    private static IEnumerable<IOperation> BoundChildren(IOperation operation, Func<IOperation, IOperation>? resolve)
     {
-        IConditionalOperation conditional when BoundBoolean(conditional.Condition, resolve) is { } selected =>
-            new[] { conditional.Condition, SelectedBranch(conditional, selected) }.OfType<IOperation>(),
-        IWhileLoopOperation { ConditionIsTop: true, Condition: { } condition } when BoundBoolean(condition, resolve) is false => [condition],
-        IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
-        ISwitchOperation selection when resolve is not null => BoundSwitchChildren(selection, resolve),
-        ISwitchExpressionOperation selection when resolve is not null => BoundSwitchExpressionChildren(selection, resolve),
-        IBlockOperation block when resolve is not null => BoundStatements(block.Operations, resolve),
-        _ => operation.ChildOperations
-    };
+        if (resolve is null)
+        {
+            return operation.ChildOperations;
+        }
+
+        return operation switch
+        {
+            IConditionalOperation conditional when BoundBoolean(conditional.Condition, resolve) is { } selected =>
+                new[] { conditional.Condition, SelectedBranch(conditional, selected) }.OfType<IOperation>(),
+            IBinaryOperation binary when ShortCircuitValue(binary, resolve).HasValue => [binary.LeftOperand],
+            ICoalesceOperation coalesce when resolve(coalesce.Value).ConstantValue is { HasValue: true, Value: { } } => [coalesce.Value],
+            IConditionalAccessOperation access when resolve(access.Operation).ConstantValue is { HasValue: true, Value: null } => [access.Operation],
+            IWhileLoopOperation { ConditionIsTop: true, Condition: { } condition } when BoundBoolean(condition, resolve) is false => [condition],
+            IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
+            ISwitchOperation selection => BoundSwitchChildren(selection, resolve),
+            ISwitchExpressionOperation selection => BoundSwitchExpressionChildren(selection, resolve),
+            IBlockOperation block => BoundStatements(block.Operations, resolve),
+            _ => operation.ChildOperations
+        };
+    }
 
     private static IEnumerable<IOperation> BoundStatements(IEnumerable<IOperation> statements, Func<IOperation, IOperation> resolve)
     {
@@ -68,12 +79,18 @@ internal static partial class HttpOperations
 
     private static IOperation? SelectedBranch(IConditionalOperation conditional, bool selected) => selected ? conditional.WhenTrue : conditional.WhenFalse;
 
-    internal static bool? BoundBoolean(IOperation condition, Func<IOperation, IOperation>? resolve) => resolve?.Invoke(condition) switch
+    internal static bool? BoundBoolean(IOperation condition, Func<IOperation, IOperation> resolve) => resolve(condition) switch
     {
         { ConstantValue.Value: bool value } => value,
         IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation => !BoundBoolean(negation.Operand, resolve),
+        IBinaryOperation binary => ShortCircuitValue(binary, resolve),
         _ => null
     };
+
+    private static bool? ShortCircuitValue(IBinaryOperation binary, Func<IOperation, IOperation> resolve) =>
+        binary is { OperatorMethod: null, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
+        && BoundBoolean(binary.LeftOperand, resolve) is { } left && left == (binary.OperatorKind == BinaryOperatorKind.ConditionalOr)
+            ? left : null;
 
     private static bool IsReachable(IReturnOperation result, Compilation compilation) => result.Syntax is not ReturnStatementSyntax statement
         || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement).StartPointIsReachable;
