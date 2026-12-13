@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -38,6 +39,11 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var sources = new HttpSliceSources(conventions, options, start.CancellationToken);
             var registrations = new HttpRegistrations(symbols, start.CancellationToken);
             start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources, registrations), SymbolKind.NamedType);
+            if (symbols.MapBuilder is not null && symbols.PageParameters is not null && symbols.PageResult is not null)
+            {
+                var pagination = new HttpPagination(symbols, registrations, start.CancellationToken);
+                start.RegisterOperationBlockAction(pagination.Analyze);
+            }
         });
     }
 

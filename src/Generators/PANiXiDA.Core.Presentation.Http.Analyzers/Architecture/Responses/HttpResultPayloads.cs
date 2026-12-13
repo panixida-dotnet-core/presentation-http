@@ -5,7 +5,7 @@ using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
-internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token)
+internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token, bool reachableOnly = false)
 {
     private const string ResultArgument = "result";
     private const string TaskArgument = "task";
@@ -43,38 +43,17 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             return Returns(lambda.Body, path);
         }
 
-        if (!CanInspectImplementation(method))
+        if (!HttpOperations.CanInspectImplementation(method))
         {
             return PayloadsFromType(BindType(method.ReturnType, path));
         }
 
-        return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.SelectMany(reference =>
-        {
-            var declaration = reference.GetSyntax(cancellationToken);
-            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return model.GetOperation(declaration, cancellationToken) switch
-            {
-                IMethodBodyOperation body => Returns(body, path),
-                ILocalFunctionOperation local => Returns(local.Body, path),
-                _ => []
-            };
-        });
-    }
-
-    private static bool CanInspectImplementation(IMethodSymbol method)
-    {
-        var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
-        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
+        return HttpOperations.MethodBodies(method, symbols.Compilation, cancellationToken).SelectMany(body => Returns(body, path));
     }
 
     private IEnumerable<Payload> Returns(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
     {
-        return operation switch
-        {
-            null or IAnonymousFunctionOperation or ILocalFunctionOperation => [],
-            IReturnOperation result => ReadPayloads(result.ReturnedValue, visited),
-            _ => operation.ChildOperations.SelectMany(child => Returns(child, visited))
-        };
+        return HttpOperations.ReturnValues(operation, reachableOnly ? symbols.Compilation : null).SelectMany(value => ReadPayloads(value, visited));
     }
 
     private IEnumerable<Payload> ReadPayloads(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
@@ -88,8 +67,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             IObjectCreationOperation creation => HttpSymbols.Same(creation.Type!.OriginalDefinition, valueTask)
                 ? ValueTaskPayloads(creation, visited) : TypedResultPayloads(creation, visited),
             IInvocationOperation call => InvocationPayloads(call, visited),
-            IConditionalOperation conditional => ReadPayloads(conditional.WhenTrue, visited)
-                .Concat(ReadPayloads(conditional.WhenFalse, visited)),
+            IConditionalOperation conditional => ConditionalPayloads(conditional, visited),
             ICoalesceOperation coalesce => ReadPayloads(coalesce.Value, visited)
                 .Concat(ReadPayloads(coalesce.WhenNull, visited)),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited)),
@@ -98,6 +76,16 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
                 ReadPayloads(initializer, visited),
             var result => TypedResultPayloads(result, visited)
         };
+    }
+
+    private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, IReadOnlyList<IMethodSymbol> visited)
+    {
+        if (reachableOnly && conditional.Condition.ConstantValue is { HasValue: true, Value: bool condition })
+        {
+            return ReadPayloads(condition ? conditional.WhenTrue : conditional.WhenFalse, visited);
+        }
+
+        return ReadPayloads(conditional.WhenTrue, visited).Concat(ReadPayloads(conditional.WhenFalse, visited));
     }
 
     private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, IReadOnlyList<IMethodSymbol> visited)

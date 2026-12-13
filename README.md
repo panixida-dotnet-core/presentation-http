@@ -65,6 +65,8 @@ as a named argument, for example `TypedResults.CreatedAtRoute(routeName: new Get
 The analyzer requires statically known `Route` and `Name` on endpoint and group classes, and `Summary` on endpoint classes.
 Declare `RequireAuthorization` or `AllowAnonymous` on each endpoint registration or
 on its enclosing route group.
+For paginated registrations, pair `PaginationParameters` with HTTP 200 `Produces`
+metadata and a matching paginated `TypedResults.Ok` response.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and

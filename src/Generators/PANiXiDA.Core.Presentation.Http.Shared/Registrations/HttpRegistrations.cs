@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -21,22 +22,42 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
 
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
         var authorization = calls.Where(IsAuthorization).ToArray();
-        foreach (var call in calls.Where(IsRouteRegistration))
+        foreach (var (call, groups) in RouteCalls(calls))
         {
-            var receiver = HttpOperations.Receiver(call)!;
-            var groups = GroupPaths(receiver, []).Select(path => (Builder: EndpointBuilder(path.Root), path.Targets)).ToArray();
-            if (!HttpSymbols.Same(HttpOperations.Unwrap(receiver)!.Type, symbols.MapBuilder)
-                && !groups.Any(path => HttpSymbols.Same(path.Builder.Type, symbols.MapBuilder)))
-            {
-                continue;
-            }
-
-            var handler = HttpOperations.ResolveLocalValue(HttpOperations.Argument(call, HandlerArgument)?.Value
-                ?? HttpOperations.Argument(call, RequestDelegateArgument)!.Value, cancellationToken);
+            var handler = HttpOperations.ResolveLocalValue(HandlerValue(call), cancellationToken);
             var conventions = calls.Where(convention => !HttpOperations.SameSyntax(convention, call) && AppliesTo(convention, call));
             var groupAuthorization = groups.Select(path => authorization.Where(convention =>
                 AppliesToEndpointGroup(convention, call, path.Builder, path.Targets)).ToArray());
             yield return new Registration(call, handler, [.. conventions], [.. groupAuthorization]);
+        }
+    }
+
+    internal IEnumerable<(IInvocationOperation Call, IInvocationOperation[] Produces)> PaginationRegistrations(IInvocationOperation[] calls)
+    {
+        var produces = calls.Where(call => IsMetadata(call, HttpMemberNames.Produces)).ToArray();
+        foreach (var (call, _) in RouteCalls(calls))
+        {
+            yield return (call, produces.Where(convention => AppliesTo(convention, call)).ToArray());
+        }
+    }
+
+    internal static IOperation HandlerValue(IInvocationOperation call)
+    {
+        return (HttpOperations.Argument(call, HandlerArgument) ?? HttpOperations.Argument(call, RequestDelegateArgument))!.Value;
+    }
+
+    private IEnumerable<(IInvocationOperation Call, (IOperation Builder, IOperation[] Targets)[] Groups)> RouteCalls(
+        IEnumerable<IInvocationOperation> calls)
+    {
+        foreach (var call in calls.Where(IsRouteRegistration))
+        {
+            var receiver = HttpOperations.Receiver(call)!;
+            var groups = GroupPaths(receiver, []).Select(path => (Builder: EndpointBuilder(path.Root), path.Targets)).ToArray();
+            if (HttpSymbols.Same(HttpOperations.Unwrap(receiver)!.Type, symbols.MapBuilder)
+                || groups.Any(path => HttpSymbols.Same(path.Builder.Type, symbols.MapBuilder)))
+            {
+                yield return (call, groups);
+            }
         }
     }
 }

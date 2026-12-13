@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -6,6 +7,41 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static class HttpOperations
 {
+    internal static bool CanInspectImplementation(IMethodSymbol method)
+    {
+        var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
+        return !method.DeclaringSyntaxReferences.IsEmpty && (!canOverride || method.IsSealed || method.ContainingType.IsSealed);
+    }
+
+    internal static IEnumerable<IOperation> MethodBodies(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
+    {
+        foreach (var reference in HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences)
+        {
+            var declaration = reference.GetSyntax(cancellationToken);
+            var model = compilation.GetSemanticModel(declaration.SyntaxTree);
+            if (model.GetOperation(declaration, cancellationToken) is { } operation)
+            {
+                yield return operation is ILocalFunctionOperation local ? local.Body! : operation;
+            }
+        }
+    }
+
+    internal static IEnumerable<IOperation?> ReturnValues(IOperation? body, Compilation? reachabilityCompilation)
+    {
+        return body switch
+        {
+            null or IAnonymousFunctionOperation or ILocalFunctionOperation => [],
+            IReturnOperation result => reachabilityCompilation is null || IsReachable(result, reachabilityCompilation) ? [result.ReturnedValue] : [],
+            _ => body.ChildOperations.SelectMany(child => ReturnValues(child, reachabilityCompilation))
+        };
+    }
+
+    private static bool IsReachable(IReturnOperation result, Compilation compilation)
+    {
+        return result.Syntax is not ReturnStatementSyntax statement
+            || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement)!.StartPointIsReachable;
+    }
+
     internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,
         bool includeNestedFunctions = true)
     {

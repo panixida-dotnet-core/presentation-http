@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -48,7 +47,6 @@ public sealed partial class HttpArchitectureAnalyzer
                 AddContracts(handler.Parameters.Where(parameter => !services.IsService(parameter)).Select(parameter => parameter.Type), components.Inputs, endpoint);
                 var payloads = resultPayloads.ForHandler(handler, registration.Handler).ToArray();
                 AddContracts(payloads.Select(payload => payload.Type).OfType<ITypeSymbol>().Prepend(handler.ReturnType), components.Outputs, endpoint);
-                AnalyzeRegistrationPagination(context, symbols, registrations, registration, handler, payloads);
             }
         }
 
@@ -59,13 +57,4 @@ public sealed partial class HttpArchitectureAnalyzer
         }
     }
 
-    private static void AnalyzeRegistrationPagination(SymbolAnalysisContext context, HttpSymbols symbols, HttpRegistrations registrations,
-        HttpRegistrations.Registration registration, IMethodSymbol handler, HttpResultPayloads.Payload[] payloads)
-    {
-        if (!context.IsGeneratedCode)
-        {
-            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces));
-            HttpPagination.Analyze(context, symbols, registration, handler, produces, payloads);
-        }
-    }
 }
