@@ -35,7 +35,7 @@ internal sealed partial class HttpResultPayloads
             ISwitchExpressionOperation selection => selection.Arms.All(arm =>
                 InspectResponseDelegate(arm.Value, scope, invocation, inspected, inspect)),
             ICoalesceOperation coalesce => HttpOperations.DelegateCoalesceOperands(coalesce,
-                HttpOperations.ResolveLocalValue(coalesce.Value, cancellationToken))
+                ResponseArgumentOrigin(coalesce.Value, scope))
                 .All(operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect)),
             IConversionOperation { OperatorMethod: null, Conversion.IsReference: true } conversion =>
                 InspectResponseDelegate(conversion.Operand, scope, invocation, inspected, inspect),

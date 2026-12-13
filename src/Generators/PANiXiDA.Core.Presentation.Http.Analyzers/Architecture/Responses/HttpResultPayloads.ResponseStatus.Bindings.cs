@@ -36,14 +36,18 @@ internal sealed partial class HttpResultPayloads
     private IOperation ResponseArgumentOrigin(IOperation operation, ResponseScope scope)
     {
         var operand = HttpOperations.ResolveLocalValue(operation, cancellationToken) ?? operation;
-        if (operand is IParameterReferenceOperation parameter && HttpOperations.IsUnmodified(parameter, cancellationToken)
-            && scope.FindInvocation((IMethodSymbol)parameter.Parameter.ContainingSymbol) is { } source)
+        if (operand is not IParameterReferenceOperation parameter || !HttpOperations.IsUnmodified(parameter, cancellationToken))
+        {
+            return operand;
+        }
+
+        if (scope.FindInvocation((IMethodSymbol)parameter.Parameter.ContainingSymbol) is { } source)
         {
             return source.ArgumentsFor(parameter.Parameter).Select(value => ResponseArgumentOrigin(value, source.Scope))
                 .DefaultIfEmpty(operand).First();
         }
 
-        return operand;
+        return scope.Resolver?.Invoke(parameter).Operation ?? operand;
     }
 
     private sealed class ResponseScope(IMethodSymbol method, ResponseScope? lexicalParent = null, ResponseInvocation? invocation = null,

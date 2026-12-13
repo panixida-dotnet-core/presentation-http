@@ -62,6 +62,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => () => { } }; target();", true)]
     [InlineData("TypedResults.Empty", "Action? missing = null; (missing ?? setStatus)();", false)]
     [InlineData("Results.Empty", "Invoke(setStatus);", false)]
+    [InlineData("Results.Empty", "InvokeOrFallback(setStatus, () => { });", false)]
+    [InlineData("Results.Empty", "InvokeOrFallback(null, setStatus);", false)]
+    [InlineData("Results.Empty", "InvokeOrFallback(() => { }, setStatus);", true)]
+    [InlineData("Results.Empty", "InvokeOrFallback(runtime, setStatus);", true)]
     [InlineData("Results.Empty", "Invoke(() => Invoke(setStatus));", false)]
     [InlineData("Results.Empty", "Relay(() => Relay(setStatus));", false)]
     [InlineData("Results.Empty", "Relay(() => Relay(() => { }));", true)]
@@ -121,6 +125,7 @@ public sealed partial class HttpRegistrationTests
                 Action setStatus = () => context.Response.StatusCode = StatusCodes.Status404NotFound;
 
                 static void Invoke(Action callback) => callback();
+                static void InvokeOrFallback(Action? callback, Action fallback) => (callback ?? fallback)();
                 static void Relay(Action callback) => Invoke(callback);
                 static Action WrapStatus(Action callback) => () => callback();
                 static Action ForwardWrap(Action callback) => WrapStatus(callback);
@@ -182,6 +187,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("SetStatus", "", true)]
     [InlineData("Forward(SetStatus)", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
     [InlineData("Forward(SetStatus)", "", true)]
+    [InlineData("ForwardCoalesced(SetStatus)", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("ForwardCoalesced(SetStatus)", "", true)]
     [InlineData("Select(Forward(SetStatus))", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
     [InlineData("Select(Forward(SetStatus))", "", true)]
     [InlineData("Forward(Forward(Forward(Forward(SetStatus))))", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
@@ -203,6 +210,7 @@ public sealed partial class HttpRegistrationTests
                 };
 
             private static Action<HttpContext> Forward(Action<HttpContext> next) => context => next(context);
+            private static Action<HttpContext> ForwardCoalesced(Action<HttpContext>? next) => context => (next ?? (_ => { }))(context);
 
             private static Action<HttpContext> Select(Action<HttpContext> next)
             {
