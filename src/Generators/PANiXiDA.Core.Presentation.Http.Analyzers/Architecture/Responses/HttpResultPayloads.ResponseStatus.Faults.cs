@@ -12,7 +12,8 @@ internal sealed partial class HttpResultPayloads
     {
         var inspected = new List<ResponseScope>();
         return ResponseNodes(declaration).Any(site => site is (ThrowStatementSyntax or ThrowExpressionSyntax or InvocationExpressionSyntax)
-            && (site.Span.End < expression.SpanStart || expression.Span.Contains(site.Span) && expression.Span != site.Span)
+            && (site.Span.End < expression.SpanStart
+                || expression is ExpressionSyntax && expression.Span.Contains(site.Span) && expression.Span != site.Span)
             && !RunsInFinallyAfter(expression, site) && !HandlesResponseFault(site, expression)
             && IsResponseExpression(site, declaration, expression, model, scope, required: false)
             && (site is ThrowStatementSyntax or ThrowExpressionSyntax || model.GetOperation(site, cancellationToken) is IInvocationOperation call

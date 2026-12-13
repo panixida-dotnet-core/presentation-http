@@ -31,6 +31,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterAsyncCheck(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeBeforeValidation(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnreachableFault(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterParameterlessValidation(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterOrdinaryValidation(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterOrdinaryValidation(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIterableValidation(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveValidation(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidationCallback(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidationMethodGroup(route); } catch { }", true)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -120,6 +127,68 @@ public sealed partial class HttpRegistrationTests
             {
                 _ = new Action(() => throw new InvalidOperationException());
                 if (false) Validate(route, true);
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterParameterlessValidation(RouteHandlerBuilder route)
+            {
+                ValidateParameterless();
+                route.RequireAuthorization();
+            }
+
+            private static void ValidateParameterless() => throw new InvalidOperationException();
+
+            private static void AuthorizeAfterOrdinaryValidation(RouteHandlerBuilder route, bool fail)
+            {
+                ValidateOrdinary(fail);
+                route.RequireAuthorization();
+            }
+
+            private static void ValidateOrdinary(bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+            }
+
+            private static void AuthorizeAfterIterableValidation(RouteHandlerBuilder route)
+            {
+                _ = ValidateIterable();
+                route.RequireAuthorization();
+            }
+
+            private static System.Collections.Generic.IEnumerable<int> ValidateIterable()
+            {
+                if (Environment.TickCount > 0) throw new InvalidOperationException();
+                yield return 1;
+            }
+
+            private static void AuthorizeAfterRecursiveValidation(RouteHandlerBuilder route)
+            {
+                ValidateRecursively();
+                route.RequireAuthorization();
+            }
+
+            private static void ValidateRecursively()
+            {
+                if (Environment.TickCount > 0) throw new InvalidOperationException();
+                ValidateRecursively();
+            }
+
+            private static void AuthorizeAfterValidationCallback(RouteHandlerBuilder route)
+            {
+                ValidateCallback();
+                route.RequireAuthorization();
+            }
+
+            private static void ValidateCallback()
+            {
+                Action validate = () => throw new InvalidOperationException();
+                validate();
+            }
+
+            private static void AuthorizeAfterValidationMethodGroup(RouteHandlerBuilder route)
+            {
+                Action validate = ValidateParameterless;
+                validate();
                 route.RequireAuthorization();
             }
             """);
