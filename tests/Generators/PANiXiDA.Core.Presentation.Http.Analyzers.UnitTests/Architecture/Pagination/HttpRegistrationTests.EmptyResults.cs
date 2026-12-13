@@ -66,6 +66,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Ignore(setStatus);", true)]
     [InlineData("Results.Empty", "InvokeReplacement(setStatus);", true)]
     [InlineData("Results.Empty", "runtime?.Invoke();", true)]
+    [InlineData("Results.Empty", "CreateSetter()();", false)]
+    [InlineData("TypedResults.Empty", "CreateForwardedSetter(setStatus)();", false)]
+    [InlineData("Results.Empty", "Func<Action> create = CreateSetter; create()();", false)]
+    [InlineData("Results.Empty", "Func<Action> create = () => CreateForwardedSetter(setStatus); create()();", false)]
+    [InlineData("Results.Empty", "CreateEither(usePage, setStatus)();", false)]
+    [InlineData("TypedResults.Empty", "CreateEither(usePage, () => { })();", true)]
+    [InlineData("TypedResults.Empty", "CreateStatusCallback(context)();", false)]
+    [InlineData("TypedResults.Empty", "ThrowBeforeReturningCallback()();", false)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -103,6 +111,14 @@ public sealed partial class HttpRegistrationTests
                     callback();
                 }
 
+                Action CreateSetter() => setStatus;
+                static Action CreateForwardedSetter(Action callback) => () => callback();
+                Action CreateEither(bool select, Action callback)
+                {
+                    if (select) return callback;
+                    return setStatus;
+                }
+
                 void NoStatus(bool again)
                 {
                     if (again) NoStatus(false);
@@ -114,6 +130,10 @@ public sealed partial class HttpRegistrationTests
 
             private static void ApplyStatus(HttpContext context) =>
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+            private static Action CreateStatusCallback(HttpContext context) => () => ApplyStatus(context);
+
+            private static Action ThrowBeforeReturningCallback() => throw new InvalidOperationException();
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
