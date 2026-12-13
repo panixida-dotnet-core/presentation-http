@@ -53,7 +53,8 @@ internal sealed partial class HttpResultPayloads
         && scope.Invocation is { Completion: null } && scope.ReturnSite is null;
 
     private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) => ResponseNodes(declaration)
-        .Any(exit => exit is (ThrowStatementSyntax or ThrowExpressionSyntax) && exit.Span.End < expression.SpanStart
+        .Any(exit => exit is (ThrowStatementSyntax or ThrowExpressionSyntax)
+            && (exit.Span.End < expression.SpanStart || expression.Span.Contains(exit.Span))
             && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: false));
 
     private bool CanJumpPastResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)

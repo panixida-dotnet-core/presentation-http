@@ -46,6 +46,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetUnlessFaulted(context, Environment.TickCount > 0);", false)]
     [InlineData("var pending = SetUnlessFaulted(context, Environment.TickCount > 0); context.Response.StatusCode = 200; await pending;", true)]
     [InlineData("_ = SetOrThrow(context, Environment.TickCount > 0);", true)]
+    [InlineData("_ = SetWithConditionalValue(context, true);", true)]
+    [InlineData("_ = SetWithConditionalValue(context, false);", false)]
+    [InlineData("_ = SetWithConditionalValue(context, Environment.TickCount > 0);", true)]
+    [InlineData("await SetWithConditionalValue(context, Environment.TickCount > 0);", false)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask));", false)]
     [InlineData("await Task.WhenAll((ReadOnlySpan<Task>)[SetAfterAwait(context, Task.CompletedTask)]);", false)]
     [InlineData("var joined = Task.WhenAll(new Task[] { SetAfterAwait(context, Task.CompletedTask), Task.CompletedTask }); await joined.ConfigureAwait(false);", false)]
@@ -120,6 +124,12 @@ public sealed partial class HttpRegistrationTests
             {
                 if (skip) throw new InvalidOperationException();
                 else context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task SetWithConditionalValue(HttpContext context, bool fail)
+            {
+                context.Response.StatusCode = fail ? throw new InvalidOperationException() : 404;
                 await Task.CompletedTask;
             }
 
