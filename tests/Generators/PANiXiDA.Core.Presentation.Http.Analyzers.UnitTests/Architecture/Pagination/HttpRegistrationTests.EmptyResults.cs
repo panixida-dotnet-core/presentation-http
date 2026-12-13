@@ -92,6 +92,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action apply = () => { }; apply += setStatus; apply();", false)]
     [InlineData("TypedResults.Empty", "Action apply = setStatus; apply += () => { }; apply();", false)]
     [InlineData("Results.Empty", "Action apply = setStatus; apply = () => { }; apply();", true)]
+    [InlineData("Results.Empty", "Action noStatus = () => { }; var apply = setStatus + noStatus; apply -= noStatus; apply!();", false)]
+    [InlineData("TypedResults.Empty", "Action noStatus = () => { }; var apply = setStatus + noStatus; apply -= setStatus; apply!();", true)]
     [InlineData("Results.Empty", "Func<Action> create = () => setStatus; create += () => () => { }; create()();", true)]
     [InlineData("Results.Empty", "Func<Action> first = () => setStatus; Func<Action> second = () => () => { }; (first + second)()();", true)]
     [InlineData("Results.Empty", "Func<Action> first = () => () => { }; Func<Action> second = () => setStatus; (first + second)()();", false)]

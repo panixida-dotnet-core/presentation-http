@@ -68,7 +68,7 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<MappingScope> CombinedDelegateScopes(ScopedOperation origin, IOperation[] operands, MappingScope scope,
         IInvocationOperation invocation, bool alternative)
     {
-        var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, origin.Scope, MappingOperand));
+        var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, origin.Scope, MappingOperand, cancellationToken));
         for (var index = 0; index < operands.Length; index++)
         {
             foreach (var target in DelegateScopes(origin.With(operands[index]), scope, invocation, alternative))

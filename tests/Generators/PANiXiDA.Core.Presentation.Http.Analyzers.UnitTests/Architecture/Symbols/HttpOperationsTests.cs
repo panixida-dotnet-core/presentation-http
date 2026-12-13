@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -114,5 +115,29 @@ public sealed class HttpOperationsTests
             .SelectMany(operation => operation.Descendants()).OfType<IParameterReferenceOperation>().ShouldHaveSingleItem();
 
         HttpOperations.IsUnmodified(parameter, HttpWorkspace.Token).ShouldBeFalse();
+    }
+
+    [Theory(DisplayName = "Only built-in delegate combinations and removals supply an invocation list")]
+    [InlineData("1 + 2")]
+    [InlineData("1 - 2")]
+    [InlineData("Delegate.CreateDelegate(typeof(Action), typeof(Sample), nameof(Empty))")]
+    [InlineData("Delegate.Combine(Values())")]
+    public async Task NonComposedDelegateExpressions(string expression)
+    {
+        using var workspace = new HttpWorkspace();
+        var document = workspace.Add("Sample.cs", $$"""
+            static class Sample
+            {
+                static object? Inspect() => {{expression}};
+                static Delegate?[] Values() => [];
+                static void Empty() { }
+            }
+            """);
+        var model = (await document.GetSemanticModelAsync(HttpWorkspace.Token))!;
+        var root = (await document.GetSyntaxRootAsync(HttpWorkspace.Token))!;
+        var inspect = root.DescendantNodes().OfType<MethodDeclarationSyntax>().First();
+        var value = model.GetOperation(inspect.ExpressionBody!.Expression, HttpWorkspace.Token).ShouldNotBeNull();
+
+        HttpOperations.CombinedDelegateOperands(value, operand => operand, HttpWorkspace.Token).ShouldBeNull();
     }
 }

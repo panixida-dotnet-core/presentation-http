@@ -50,7 +50,7 @@ internal sealed partial class HttpResultPayloads
     {
         if (invocation.ReadsReturnValue)
         {
-            var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, scope, ResolveResponseArgument));
+            var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, scope, ResolveResponseArgument, cancellationToken));
             return InspectResponseDelegate(operands.ElementAtOrDefault(last), scope, invocation, inspected, inspect);
         }
 

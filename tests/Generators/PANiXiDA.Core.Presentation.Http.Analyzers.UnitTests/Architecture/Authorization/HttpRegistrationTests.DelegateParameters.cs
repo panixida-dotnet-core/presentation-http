@@ -143,6 +143,59 @@ public sealed partial class HttpRegistrationTests
         }
     }
 
+    [Theory(DisplayName = "Removing a mapping callback leaves the remaining registrations subject to authorization")]
+    [InlineData("var register = first + second; register -= second;")]
+    [InlineData("var register = (first + second) - second;")]
+    [InlineData("var register = (Action?)Delegate.Remove(first + second, second);")]
+    [InlineData("var register = (Action?)Delegate.RemoveAll(second + first + second, second);")]
+    [InlineData("var register = first + second + (Action)Ignore; register -= (Action)Ignore; register -= second;")]
+    [InlineData("var register = first + second + (Action)Ignore; register -= (Action)IgnoreOther; register -= second;")]
+    [InlineData("var register = first + second; register -= null; register -= second;")]
+    public async Task AuthorizationAfterRemovingMappingDelegate(string composition)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action first = () => builder.MapGet("/first", TypedResults.NoContent);
+                Action second = () => builder.MapGet("/second", TypedResults.NoContent);
+                {{composition}}
+                register?.Invoke();
+            }
+
+            private static void Ignore() { }
+            private static void IgnoreOther() { }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe(HttpDiagnosticIds.Authorization);
+        diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/first");
+    }
+
+    [Fact(DisplayName = "Delegate removal discards the last matching occurrence before selecting returned route metadata")]
+    public async Task MetadataAfterRemovingRepeatedMappingDelegate()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<RouteHandlerBuilder> first = () => builder.MapGet("/first", TypedResults.NoContent);
+                Func<RouteHandlerBuilder> second = () => builder.MapGet("/second", TypedResults.NoContent);
+                var register = first + second + first;
+                register -= first;
+                register!().AllowAnonymous();
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe(HttpDiagnosticIds.Authorization);
+        diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/first");
+    }
+
     [Fact(DisplayName = "A delegate can be assigned and then combined with its previous value")]
     public async Task AuthorizationForSelfReferencedDelegateAssignment()
     {
@@ -173,7 +226,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("""Ignore(register = () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous()); register();""")]
     [InlineData("""if (Environment.TickCount > 0) { register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); }""")]
     [InlineData("register -= () => { }; register();")]
+    [InlineData("register -= ReadCallback(); register += () => { }; register!();")]
     [InlineData("register += new DelegateAdapter(); register();")]
+    [InlineData("register -= new DelegateAdapter(); register();")]
+    [InlineData("register = register - new DelegateAdapter(); register();")]
     [InlineData("object slot = register; slot = (Action)(() => { }); ((Action)slot)();")]
     [InlineData("foreach (var callback in Array.Empty<Action>()) callback();")]
     [InlineData("""Other(); register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); static void Other() { Action register = () => { }; register(); }""")]
@@ -190,10 +246,12 @@ public sealed partial class HttpRegistrationTests
 
             private static void IgnoreRef(ref Action callback) { }
             private static void Ignore(Action callback) { }
+            private static extern Action ReadCallback();
 
             private sealed class DelegateAdapter
             {
                 public static Action operator +(Action callback, DelegateAdapter adapter) => callback;
+                public static Action operator -(Action callback, DelegateAdapter adapter) => callback;
             }
             """);
 
@@ -202,6 +260,7 @@ public sealed partial class HttpRegistrationTests
 
     [Theory(DisplayName = "A null or opaque delegate list does not establish a mapping callback")]
     [InlineData("(Delegate?[]?)null")]
+    [InlineData("new Delegate?[1]")]
     [InlineData("(ReadOnlySpan<Delegate?>)new EmptyList()")]
     public async Task AuthorizationForUnresolvedDelegateList(string delegates)
     {
@@ -227,6 +286,7 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "A combined delegate returns only the last registration's builder")]
     [InlineData("first + second", "null", false)]
     [InlineData("first + second", "absent ?? absent", false)]
+    [InlineData("first + second", "first - first", false)]
     [InlineData("first + second", """((Func<RouteHandlerBuilder>?)(() => builder.MapGet("/second", Read))) ?? absent""", true)]
     [InlineData("first + second", "Environment.TickCount > 0 ? absent : absent", false)]
     [InlineData("first + second", "true ? absent : () => throw new InvalidOperationException()", false)]

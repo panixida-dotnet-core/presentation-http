@@ -6,7 +6,8 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IOperation[]? DelegateLocalOperands(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    private static IOperation[]? DelegateLocalOperands(ILocalReferenceOperation local, Func<IOperation, IOperation> resolve,
+        CancellationToken cancellationToken)
     {
         if (local.Local.Type.TypeKind != TypeKind.Delegate || LocalDeclaration(local, cancellationToken) is not { } declaration)
         {
@@ -37,11 +38,24 @@ internal static partial class HttpOperations
 
         var assignments = reaching.Select(assignment => assignment.Operation).OfType<IAssignmentOperation>().ToArray();
         var overwrite = Array.FindLastIndex(assignments, assignment => assignment is ISimpleAssignmentOperation);
-        var assigned = assignments.Skip(Math.Max(overwrite, 0)).Select(assignment => assignment.Value);
-        return overwrite < 0
+        IOperation[] initial = overwrite < 0
             ? [.. variable.ChildNodes().OfType<EqualsValueClauseSyntax>()
-                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>(), .. assigned]
-            : [.. assigned];
+                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>()]
+            : [assignments[overwrite].Value];
+        return assignments.Skip(overwrite + 1).Cast<ICompoundAssignmentOperation>().Aggregate((IOperation[]?)initial,
+            (operands, assignment) => ApplyDelegateAssignment(operands, assignment, resolve, cancellationToken));
+    }
+
+    private static IOperation[]? ApplyDelegateAssignment(IOperation[]? operands, ICompoundAssignmentOperation assignment,
+        Func<IOperation, IOperation> resolve, CancellationToken cancellationToken)
+    {
+        if (operands is null)
+        {
+            return null;
+        }
+
+        return assignment.OperatorKind == BinaryOperatorKind.Add ? [.. operands, assignment.Value]
+            : RemoveDelegateOperands(operands, assignment.Value, resolve, cancellationToken);
     }
 
     private static bool HasLinearAssignments(BlockSyntax block, StatementSyntax declaration, StatementSyntax invocation)
@@ -74,7 +88,7 @@ internal static partial class HttpOperations
             return (true, null);
         }
 
-        return assignment is ISimpleAssignmentOperation or ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null }
+        return assignment is ISimpleAssignmentOperation or ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Add or BinaryOperatorKind.Subtract, OperatorMethod: null }
             ? (true, assignment) : default;
     }
 }
