@@ -66,12 +66,20 @@ internal sealed partial class HttpRegistrations
         return caller.Caller is not null && (observation is not null || CompletesMappingInvocation(caller, scope)) && ObservesMappingCompletion(caller);
     }
 
-    private IOperation? BlockingMappingTask(IInvocationOperation call) =>
-        call.TargetMethod.Name == nameof(TaskAwaiter.GetResult)
+    private IOperation? BlockingMappingTask(IInvocationOperation call)
+    {
+        if (call.TargetMethod.Name == nameof(Task.Wait) && call.TargetMethod.Parameters.IsEmpty
+            && HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task)))
+        {
+            return HttpOperations.ResolveLocalValue(call.Instance, cancellationToken);
+        }
+
+        return call.TargetMethod.Name == nameof(TaskAwaiter.GetResult)
             && HttpOperations.ResolveLocalValue(call.Instance, cancellationToken) is IInvocationOperation awaiter
             && awaiter.TargetMethod.Name == nameof(Task.GetAwaiter)
             && HttpOperations.IsFrameworkAwaitable(awaiter.TargetMethod.ContainingType, symbols.Compilation)
             ? HttpOperations.ResolveLocalValue(awaiter.Instance, cancellationToken) : null;
+    }
 
     private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)
     {

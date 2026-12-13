@@ -177,6 +177,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "for (;;) { ApplyStatus(context); break; }", false)]
     [InlineData("TypedResults.Empty", "for (; true;) { if (Environment.TickCount > 0) break; ApplyStatus(context); break; }", true)]
     [InlineData("TypedResults.Empty", "for (; true;) { ApplyStatus(context); break; }", false)]
+    [InlineData("TypedResults.Empty", "for (; Environment.TickCount > 0;) { ApplyStatus(context); break; }", true)]
     [InlineData("TypedResults.Empty", "for (ApplyStatus(context); false;) { }", false)]
     [InlineData("TypedResults.Empty", "for (var set = SetAndReportStatus(context); false;) { }", false)]
     [InlineData("TypedResults.Empty", "for (; SetAndReportStatus(context) && false;) { }", false)]
