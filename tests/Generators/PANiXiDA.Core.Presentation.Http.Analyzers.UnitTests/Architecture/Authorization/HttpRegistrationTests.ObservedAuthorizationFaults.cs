@@ -12,6 +12,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + WaitForFault + " } catch { }", true)]
     [InlineData("try { " + RegisterRoute + WaitForFault + " } catch { return; }", true)]
     [InlineData("try { " + RegisterRoute + WaitForFault + " } catch { throw; }", false)]
+    [InlineData("try { " + RegisterRoute + " _ = AuthorizeResult(route).Result; } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + " _ = AuthorizeResult(route).Result; } catch { throw; }", false)]
     [InlineData("try { " + RegisterRoute + WaitForFault + " } catch when (false) { }", false)]
     [InlineData("try { " + RegisterRoute + WaitForFault + " } catch when (Environment.TickCount > 0) { }", true)]
     [InlineData("try { " + RegisterRoute + " WaitInHelper(route); } catch { }", true)]
@@ -36,6 +38,12 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void WaitInHelper(RouteHandlerBuilder route) => {{WaitForFault.TrimEnd(';')}};
+
+            private static async Task<int> AuthorizeResult(RouteHandlerBuilder route)
+            {
+                await After(route, Task.FromException(new InvalidOperationException()));
+                return 1;
+            }
 
             private static async Task IgnoreFaultAsync(RouteHandlerBuilder route)
             {

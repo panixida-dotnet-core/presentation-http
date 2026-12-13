@@ -32,6 +32,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = Forward(route, new TaskCompletionSource().Task);", true)]
     [InlineData("void", "Forward(route, Task.Delay(1)).GetAwaiter().GetResult();", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait();", false)]
+    [InlineData("void", "_ = AfterWithResult(route, Task.Delay(1)).Result;", false)]
+    [InlineData("void", "var pending = AfterWithResult(route, Task.Delay(1)); _ = pending.Result;", false)]
+    [InlineData("void", "var pending = AfterWithResult(route, new TaskCompletionSource().Task); _ = nameof(pending.Result);", true)]
+    [InlineData("void", "_ = AfterWithResult(route, new TaskCompletionSource().Task); _ = new OpaqueMapping().Result;", true)]
     [InlineData("void", "Task.WhenAll(After(route, Task.Delay(1))).GetAwaiter().GetResult();", false)]
     [InlineData("void", "Task.WhenAll(After(route, Task.Delay(1))).ConfigureAwait(false).GetAwaiter().GetResult();", false)]
     [InlineData("void", "var tasks = new[] { After(route, Task.Delay(1)) }; Task.WaitAll(tasks);", false)]
@@ -94,6 +98,13 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 route.RequireAuthorization();
+            }
+
+            private static async Task<int> AfterWithResult(RouteHandlerBuilder route, Task ready)
+            {
+                await ready;
+                route.RequireAuthorization();
+                return 1;
             }
 
             private static async Task Before(RouteHandlerBuilder route, Task ready)
@@ -191,6 +202,7 @@ public sealed partial class HttpRegistrationTests
 
             private sealed class OpaqueMapping : IAsyncDisposable
             {
+                public int Result => 0;
                 public static Task CompletedTask => Task.Delay(1);
                 public static Task FromResult(int value) => Task.Delay(value);
                 public System.Runtime.CompilerServices.TaskAwaiter GetAwaiter() => Task.CompletedTask.GetAwaiter();

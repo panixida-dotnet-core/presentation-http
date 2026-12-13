@@ -55,15 +55,24 @@ internal sealed partial class HttpRegistrations
         }
 
         var invocation = scope.Invocation!;
-        var observation = HttpOperations.Invocations(MappingDeclaration(caller), symbols.Compilation, includeNestedFunctions: false, cancellationToken)
-            .FirstOrDefault(wait => ObservesMappingTask(HttpOperations.BlockingTask(wait, symbols.Compilation, cancellationToken), invocation)
-                && RunsWith(wait.Syntax, invocation.Syntax) && !CompletionFaultMayContinueMapping(wait.Syntax, caller));
-        if (observation is not null && !MappingCanSuspendBefore(caller, observation.Syntax))
+        var observation = BlockingMappingObservation(caller, invocation);
+        if (observation is not null && !MappingCanSuspendBefore(caller, observation))
         {
             return true;
         }
 
         return caller.Caller is not null && (observation is not null || CompletesMappingInvocation(caller, scope)) && ObservesMappingCompletion(caller);
+    }
+
+    private SyntaxNode? BlockingMappingObservation(MappingScope caller, IInvocationOperation invocation)
+    {
+        var declaration = MappingDeclaration(caller);
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        return HttpOperations.ExecutableNodes(declaration)
+            .Where(node => node is InvocationExpressionSyntax or MemberAccessExpressionSyntax)
+            .FirstOrDefault(node => ObservesMappingTask(
+                    HttpOperations.BlockingTask(model.GetOperation(node, cancellationToken), symbols.Compilation, cancellationToken), invocation)
+                && RunsWith(node, invocation.Syntax) && !CompletionFaultMayContinueMapping(node, caller));
     }
 
     private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation)

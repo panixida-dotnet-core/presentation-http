@@ -101,6 +101,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "Action reset = () => ApplyCode(context, 200); (reset + setStatus)();", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); InvokeEither(usePage, () => ApplyCode(context, 200), () => { });", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); context.Response.StatusCode = 200;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; context.Response.StatusCode -= 204;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 199; context.Response.StatusCode++;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 201; --context.Response.StatusCode;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; (context.Response.StatusCode, _) = (200, 0);", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; new DefaultHttpContext().Response.StatusCode -= 204;", false)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; new StatusProbe().StatusCode++;", false)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; var unrelated = 200; unrelated++;", false)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 404; context.Response.StatusCode -= 204; ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "context.Response.StatusCode = 200; ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); Action? reset = Environment.TickCount > 0 ? () => ApplyCode(context, 200) : null; reset?.Invoke();", true)]
     [InlineData("EmptyBeforeReset(context)", "ApplyStatus(context);", false)]
@@ -280,6 +288,11 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             private delegate void RecursiveStatus(RecursiveStatus self, bool again);
+
+            private sealed class StatusProbe
+            {
+                public int StatusCode { get; set; }
+            }
 
             public void Map(EndpointMapBuilder builder)
             {

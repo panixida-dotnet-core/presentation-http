@@ -61,7 +61,7 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        var flow = model.AnalyzeControlFlow(clause.Block)!;
+        var flow = model.AnalyzeControlFlow(clause.Block);
         return flow.EndPointIsReachable || !flow.ExitPoints.IsEmpty;
     }
 }

@@ -11,6 +11,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).GetAwaiter().GetResult();", false)]
+    [InlineData("_ = SetAfterAwaitWithResult(context, Task.Delay(1)).Result;", false)]
+    [InlineData("var pending = SetAfterAwaitWithResult(context, new TaskCompletionSource().Task); _ = nameof(pending.Result);", true)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(false).GetAwaiter().GetResult();", false)]
     [InlineData("var options = ConfigureAwaitOptions.ContinueOnCapturedContext; SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(options).GetAwaiter().GetResult();", false)]
     [InlineData("await SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(ConfigureAwaitOptions.None);", false)]
@@ -115,6 +117,13 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 context.Response.StatusCode = 404;
+            }
+
+            private static async Task<int> SetAfterAwaitWithResult(HttpContext context, Task ready)
+            {
+                await ready;
+                context.Response.StatusCode = 404;
+                return 1;
             }
 
             private static async Task SetBeforeAwait(HttpContext context, Task ready)

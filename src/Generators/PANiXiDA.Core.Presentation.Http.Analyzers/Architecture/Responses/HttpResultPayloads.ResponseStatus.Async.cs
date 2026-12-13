@@ -10,8 +10,7 @@ internal sealed partial class HttpResultPayloads
     private IInvocationOperation? CompletedResponseCall(IOperation? operation) => operation switch
     {
         IAwaitOperation awaited => HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) as IInvocationOperation,
-        IInvocationOperation blocking => HttpOperations.BlockingTask(blocking, symbols.Compilation, cancellationToken) as IInvocationOperation,
-        _ => null
+        _ => HttpOperations.BlockingTask(operation, symbols.Compilation, cancellationToken) as IInvocationOperation
     };
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)

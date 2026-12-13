@@ -8,6 +8,24 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
+    private bool IsResponseStatusProperty(IPropertyReferenceOperation property) => property.Property.Name == StatusCodeProperty
+        && HttpSymbols.Same(property.Property.ContainingType, httpResponse);
+
+    private bool MayMutateResponseStatus(IOperation? operation, ResponseScope scope) => operation switch
+    {
+        ICompoundAssignmentOperation assignment => MutatesStatusTarget(assignment.Target, scope),
+        IIncrementOrDecrementOperation update => MutatesStatusTarget(update.Target, scope),
+        IDeconstructionAssignmentOperation deconstruction => MutatesStatusTarget(deconstruction.Target, scope),
+        _ => false
+    };
+
+    private bool MutatesStatusTarget(IOperation target, ResponseScope scope) => target switch
+    {
+        ITupleOperation tuple => tuple.Elements.Any(element => MutatesStatusTarget(element, scope)),
+        IPropertyReferenceOperation property when IsResponseStatusProperty(property) => TargetsHandlerResponse(property.Instance!, scope) is not false,
+        _ => false
+    };
+
     private bool MayAssignOkStatus(IOperation operation, ResponseScope scope)
     {
         return ResponseArgumentOrigin(operation, scope) switch

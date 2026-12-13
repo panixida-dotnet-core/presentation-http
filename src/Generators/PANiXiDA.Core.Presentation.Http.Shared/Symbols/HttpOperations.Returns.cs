@@ -54,5 +54,5 @@ internal static partial class HttpOperations
         resolve?.Invoke(conditional.Condition).ConstantValue.Value as bool?;
 
     private static bool IsReachable(IReturnOperation result, Compilation compilation) => result.Syntax is not ReturnStatementSyntax statement
-        || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement)!.StartPointIsReachable;
+        || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement).StartPointIsReachable;
 }

@@ -7,7 +7,32 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    internal static IOperation? BlockingTask(IInvocationOperation call, Compilation compilation, CancellationToken cancellationToken)
+    internal static IOperation? BlockingTask(IOperation? observation, Compilation compilation, CancellationToken cancellationToken) => observation switch
+    {
+        IInvocationOperation call => BlockingInvocationTask(call, compilation, cancellationToken),
+        IPropertyReferenceOperation property when IsTaskResultRead(property, compilation) => ResolveLocalValue(property.Instance, cancellationToken),
+        _ => null
+    };
+
+    private static bool IsTaskResultRead(IPropertyReferenceOperation access, Compilation compilation) =>
+        access.Property.Name == nameof(Task<int>.Result)
+        && HttpSymbols.Same(access.Property.ContainingType.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue))
+        && !IsNameOfArgument(access);
+
+    private static bool IsNameOfArgument(IOperation operation)
+    {
+        for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is INameOfOperation)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IOperation? BlockingInvocationTask(IInvocationOperation call, Compilation compilation, CancellationToken cancellationToken)
     {
         if (IsBlockingTaskJoin(call, compilation))
         {
