@@ -251,7 +251,8 @@ internal sealed partial class HttpRegistrations
     {
         var bodies = method.Lambda is { } lambda
             ? [lambda.Body] : HttpOperations.MethodBodies(method.Method, symbols.Compilation, cancellationToken);
-        return bodies.SelectMany(body => HttpOperations.ReturnValues(body, symbols.Compilation)).OfType<IOperation>()
+        return bodies.SelectMany(body => HttpOperations.BoundReturnValues(body, symbols.Compilation,
+                operand => ScopedOrigin(new ScopedOperation(method, operand), expandFactories: false).Operation)).OfType<IOperation>()
             .Select(value => new ScopedOperation(method, value));
     }
 

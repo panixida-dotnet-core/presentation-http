@@ -56,7 +56,7 @@ internal sealed partial class HttpRegistrations
         var invocation = scope.Invocation!;
         var observation = HttpOperations.Invocations(MappingDeclaration(caller), symbols.Compilation, includeNestedFunctions: false, cancellationToken)
             .FirstOrDefault(wait => ObservesMappingTask(HttpOperations.BlockingTask(wait, symbols.Compilation, cancellationToken), invocation)
-                && RunsWith(wait.Syntax, invocation.Syntax));
+                && RunsWith(wait.Syntax, invocation.Syntax) && !CompletionFaultMayContinueMapping(wait.Syntax, caller));
         if (observation is not null && !MappingCanSuspendBefore(caller, observation.Syntax))
         {
             return true;
@@ -86,7 +86,7 @@ internal sealed partial class HttpRegistrations
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, invocation.Syntax)
             && ObservesMappingTask(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
-                symbols.Compilation, cancellationToken), invocation));
+                symbols.Compilation, cancellationToken), invocation) && !CompletionFaultMayContinueMapping(wait, caller));
     }
 
     private SyntaxNode MappingDeclaration(MappingScope scope) => scope.Lambda?.Syntax

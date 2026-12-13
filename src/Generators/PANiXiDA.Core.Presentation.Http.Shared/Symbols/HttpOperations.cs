@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -25,22 +24,6 @@ internal static partial class HttpOperations
                 yield return operation is ILocalFunctionOperation local ? local.Body! : operation;
             }
         }
-    }
-
-    internal static IEnumerable<IOperation?> ReturnValues(IOperation? body, Compilation? reachabilityCompilation)
-    {
-        return body switch
-        {
-            null or IAnonymousFunctionOperation or ILocalFunctionOperation => [],
-            IReturnOperation result => reachabilityCompilation is null || IsReachable(result, reachabilityCompilation) ? [result.ReturnedValue] : [],
-            _ => body.ChildOperations.SelectMany(child => ReturnValues(child, reachabilityCompilation))
-        };
-    }
-
-    private static bool IsReachable(IReturnOperation result, Compilation compilation)
-    {
-        return result.Syntax is not ReturnStatementSyntax statement
-            || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement)!.StartPointIsReachable;
     }
 
     internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,

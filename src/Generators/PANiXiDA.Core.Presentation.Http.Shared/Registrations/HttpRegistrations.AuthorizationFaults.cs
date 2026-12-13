@@ -37,4 +37,31 @@ internal sealed partial class HttpRegistrations
         .TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>().Any(attempt =>
             attempt.Block.Span.Contains(thrown.Span) && !attempt.Block.Span.Contains(policy.Span)
             && attempt.Catches.Any(clause => clause is { Declaration: null, Filter: null }));
+
+    private bool CompletionFaultMayContinueMapping(SyntaxNode observation, MappingScope scope)
+    {
+        var declaration = MappingDeclaration(scope);
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        var catches = observation.Ancestors().TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>()
+            .Where(attempt => attempt.Block.Span.Contains(observation.Span)).SelectMany(attempt => attempt.Catches);
+        if (catches.Any(clause => CatchMayContinueMapping(clause, model, scope)))
+        {
+            return true;
+        }
+
+        return scope.Caller is { } caller && !HttpSymbols.MethodImplementation(scope.Method).IsAsync
+            && CompletionFaultMayContinueMapping(scope.Invocation!.Syntax, caller);
+    }
+
+    private bool CatchMayContinueMapping(CatchClauseSyntax clause, SemanticModel model, MappingScope scope)
+    {
+        if (clause.Filter is { } filter && model.GetOperation(filter.FilterExpression, cancellationToken) is { } condition
+            && ScopedOrigin(new ScopedOperation(scope, condition), expandFactories: false).Operation.ConstantValue.Value is false)
+        {
+            return false;
+        }
+
+        var flow = model.AnalyzeControlFlow(clause.Block)!;
+        return flow.EndPointIsReachable || !flow.ExitPoints.IsEmpty;
+    }
 }

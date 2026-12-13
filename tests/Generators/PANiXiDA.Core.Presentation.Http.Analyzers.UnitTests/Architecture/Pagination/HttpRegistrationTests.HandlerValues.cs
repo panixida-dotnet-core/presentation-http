@@ -143,6 +143,37 @@ public sealed partial class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
     }
 
+    [Theory(DisplayName = "Bound statement conditions determine which handler factory returns can execute")]
+    [InlineData("true", "if (select) return Good; return Wrong;", false)]
+    [InlineData("false", "if (select) return Good; return Wrong;", true)]
+    [InlineData("Environment.TickCount > 0", "if (select) return Good; return Wrong;", true)]
+    [InlineData("true", "if (select) { if (select) return Good; } return Wrong;", false)]
+    [InlineData("true", "if (select) { GC.KeepAlive(select); } return Good;", false)]
+    [InlineData("false", "if (select) return Wrong; else return Good;", false)]
+    [InlineData("true", "if (select) { return Good; } else { return Wrong; }", false)]
+    [InlineData("true", "if (select) goto UseWrong; return Good; UseWrong: return Wrong;", true)]
+    public async Task PaginationFromBoundReturnStatements(string selection, string body, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Choose({{selection}}))
+                .Produces<PaginationResult<string>>();
+
+            private static Func<PaginationParameters, IResult> Choose(bool select)
+            {
+                {{body}}
+            }
+
+            private static IResult Good(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "A runtime delegate reports mismatches proven by its signature and metadata")]
     [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()", false)]
     [InlineData("PaginationParameters", "IResult", "", true)]
