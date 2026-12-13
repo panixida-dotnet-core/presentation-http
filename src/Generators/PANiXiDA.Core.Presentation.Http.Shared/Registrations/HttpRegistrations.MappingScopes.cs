@@ -153,6 +153,8 @@ internal sealed partial class HttpRegistrations
 
         internal IEnumerable<ScopedOperation> AllCalls() => Calls.Concat(Helpers.Values.SelectMany(helper => helper.AllCalls()));
 
+        internal IMethodSymbol[] MethodPath() => Caller is null ? [Method] : [.. Caller.MethodPath(), Method];
+
         internal bool Contains(IMethodSymbol target) => HttpSymbols.Same(HttpSymbols.MethodDefinition(Method), HttpSymbols.MethodDefinition(target))
             || Caller?.Contains(target) == true;
     }

@@ -24,10 +24,12 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     private readonly INamedTypeSymbol? task = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue);
     private readonly INamedTypeSymbol? valueTask = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTaskOfValue);
 
-    internal IEnumerable<Payload> ForHandler(IMethodSymbol method, IOperation? handler)
+    internal IEnumerable<Payload> ForHandler(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol>? scope = null)
     {
-        return ReturnedValues(method, handler, []);
+        return ReturnedValues(method, handler, scope ?? []);
     }
+
+    private ITypeSymbol BindType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path) => HttpTypeArguments.Bind(type, symbols.Compilation, path);
 
     private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol> visited)
     {
@@ -96,5 +98,12 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         }
 
         return creation.Arguments.IsEmpty ? [] : TypedResultPayloads(creation, visited);
+    }
+
+    internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)
+    {
+        internal ITypeSymbol? Type { get; } = type;
+        internal bool IsHttpOk { get; } = isHttpOk;
+        internal bool IsTypedOk { get; } = isTypedOk;
     }
 }

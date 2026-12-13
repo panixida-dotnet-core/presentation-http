@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 
 using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Responses;
 
@@ -111,6 +111,6 @@ public sealed partial class HttpResultPayloadsTests
         var parameter = compilation.GetTypeByMetadataName("First`1")!.TypeParameters.ShouldHaveSingleItem();
         var method = compilation.GetTypeByMetadataName("Second`1")!.GetMembers("Handle").OfType<IMethodSymbol>().ShouldHaveSingleItem();
 
-        HttpResultPayloads.FindTypeArgument(parameter, method).ShouldBeNull();
+        HttpTypeArguments.Bind(parameter, compilation, [method]).ShouldBe(parameter);
     }
 }

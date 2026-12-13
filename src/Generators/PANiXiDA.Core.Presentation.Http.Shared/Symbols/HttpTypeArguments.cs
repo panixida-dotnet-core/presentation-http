@@ -1,14 +1,12 @@
 using Microsoft.CodeAnalysis;
 
-using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
-
-internal sealed partial class HttpResultPayloads
+internal static class HttpTypeArguments
 {
-    private ITypeSymbol BindType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path)
+    internal static ITypeSymbol Bind(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path)
     {
-        return Substitute(type, symbols.Compilation, path, path.Count - 1);
+        return Substitute(type, compilation, path, path.Count - 1);
     }
 
     private static ITypeSymbol Substitute(ITypeSymbol type, Compilation compilation, IReadOnlyList<IMethodSymbol> path, int scope)
@@ -64,7 +62,7 @@ internal sealed partial class HttpResultPayloads
         return parameter;
     }
 
-    internal static ITypeSymbol? FindTypeArgument(ITypeParameterSymbol parameter, IMethodSymbol method)
+    private static ITypeSymbol? FindTypeArgument(ITypeParameterSymbol parameter, IMethodSymbol method)
     {
         if (parameter.DeclaringMethod is { } declaringMethod)
         {
@@ -82,12 +80,5 @@ internal sealed partial class HttpResultPayloads
         }
 
         return null;
-    }
-
-    internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)
-    {
-        internal ITypeSymbol? Type { get; } = type;
-        internal bool IsHttpOk { get; } = isHttpOk;
-        internal bool IsTypedOk { get; } = isTypedOk;
     }
 }

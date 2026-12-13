@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
@@ -23,8 +24,10 @@ internal sealed partial class HttpRegistrations
             var receiver = mapping.With(HttpOperations.Receiver(call)!);
             if (AuthorizationPaths(receiver, []).Any(path => HttpSymbols.Same(ScopedEndpointBuilder(path.Root).Operation.Type, symbols.MapBuilder)))
             {
-                var metadata = produces.Where(site => ProducesForRegistration(site, mapping)).Select(site => (IInvocationOperation)site.Operation);
-                yield return new PaginationRegistration(call, ScopedOrigin(mapping.With(HandlerValue(call))).Operation, [.. metadata]);
+                var metadata = produces.Where(site => ProducesForRegistration(site, mapping))
+                    .SelectMany(site => ProducedResponses((IInvocationOperation)site.Operation, site.Scope));
+                var handler = ScopedOrigin(mapping.With(HandlerValue(call)));
+                yield return new PaginationRegistration(call, handler.Operation, handler.Scope.MethodPath(), [.. metadata]);
             }
         }
     }
@@ -35,10 +38,43 @@ internal sealed partial class HttpRegistrations
         return SelectsRegistration(ScopedOrigin(receiver), mapping) && RunTogether(produces, mapping);
     }
 
-    internal readonly struct PaginationRegistration(IInvocationOperation call, IOperation handler, IInvocationOperation[] produces)
+    private IEnumerable<PaginationResponse> ProducedResponses(IInvocationOperation call, MappingScope? scope = null)
+    {
+        var status = PaginationValue(HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter)!.Value, scope);
+        var isOk = status.Operation.ConstantValue.Value is HttpConventions.OkStatusCode;
+        var path = scope?.MethodPath() ?? [];
+        var responses = call.TargetMethod.TypeArguments.Select(type => new PaginationResponse(HttpTypeArguments.Bind(type, symbols.Compilation, path), isOk));
+        if (HttpOperations.Argument(call, HttpMemberNames.ResponseTypeParameter) is { } argument
+            && PaginationValue(argument.Value, scope) is { Operation: ITypeOfOperation typeOf, Path: var responsePath })
+        {
+            return responses.Append(new PaginationResponse(HttpTypeArguments.Bind(typeOf.TypeOperand, symbols.Compilation, responsePath), isOk));
+        }
+
+        return responses;
+    }
+
+    private (IOperation Operation, IMethodSymbol[] Path) PaginationValue(IOperation operand, MappingScope? scope)
+    {
+        if (scope is null)
+        {
+            return (HttpOperations.Unwrap(operand)!, []);
+        }
+
+        var value = ScopedOrigin(new ScopedOperation(scope, operand));
+        return (value.Operation, value.Scope.MethodPath());
+    }
+
+    internal readonly struct PaginationResponse(ITypeSymbol type, bool isOk)
+    {
+        internal ITypeSymbol Type { get; } = type;
+        internal bool IsOk { get; } = isOk;
+    }
+
+    internal readonly struct PaginationRegistration(IInvocationOperation call, IOperation handler, IMethodSymbol[] handlerScope, PaginationResponse[] produces)
     {
         internal IInvocationOperation Call { get; } = call;
         internal IOperation Handler { get; } = handler;
-        internal IInvocationOperation[] Produces { get; } = produces;
+        internal IMethodSymbol[] HandlerScope { get; } = handlerScope;
+        internal PaginationResponse[] Produces { get; } = produces;
     }
 }
