@@ -40,9 +40,10 @@ internal sealed partial class HttpResultPayloads
     private bool JoinResponseBranches(IfStatementSyntax conditional, SyntaxNode? returnSite, SemanticModel model, ResponseScope scope,
         List<ResponseScope> inspected, bool nonOk)
     {
-        return (ExitsBeforeResponse(conditional.Statement, returnSite, model)
+        var capturesFaults = CapturesUnobservedFaults(scope);
+        return (!capturesFaults && ExitsBeforeResponse(conditional.Statement, returnSite, model)
                 || ResponseStatusIn(conditional.Statement, conditional.Statement, model, scope, inspected, nonOk))
-            && (ExitsBeforeResponse(conditional.Else?.Statement, returnSite, model)
+            && (!capturesFaults && ExitsBeforeResponse(conditional.Else?.Statement, returnSite, model)
                 || ResponseStatusInElse(conditional.Else, model, scope, inspected, nonOk));
     }
 

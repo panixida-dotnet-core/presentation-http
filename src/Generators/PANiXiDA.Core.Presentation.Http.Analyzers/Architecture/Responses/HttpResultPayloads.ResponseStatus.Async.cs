@@ -22,7 +22,14 @@ internal sealed partial class HttpResultPayloads
             return !required || !suspends;
         }
 
-        return suspends && (!required || StatusAtCompletion(expression, declaration, scope, invocation));
+        if (!required)
+        {
+            return suspends;
+        }
+
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        return (suspends || CanFaultBefore(expression, declaration, model, scope))
+            && StatusAtCompletion(expression, declaration, scope, invocation);
     }
 
     private bool StatusAtCompletion(SyntaxNode expression, SyntaxNode declaration, ResponseScope scope, ResponseInvocation invocation)

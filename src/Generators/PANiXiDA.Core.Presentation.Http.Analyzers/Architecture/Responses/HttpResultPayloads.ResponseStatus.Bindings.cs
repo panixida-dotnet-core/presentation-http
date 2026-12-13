@@ -64,8 +64,35 @@ internal sealed partial class HttpResultPayloads
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
         internal object? ResolverScope { get; } = resolverScope ?? lexicalParent?.ResolverScope;
         internal IReadOnlyList<ResultFrame> ResultFrames { get; } = resultFrames ?? lexicalParent!.ResultFrames;
-        internal SyntaxNode? ReturnSite => ResultFrames.LastOrDefault(frame =>
-            HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(Method))).ReturnSite;
+        internal SyntaxNode? ReturnSite
+        {
+            get
+            {
+                for (var index = ResultFrames.Count - 1; index >= 0; index--)
+                {
+                    if (MatchesResultFrame(index, this))
+                    {
+                        return ResultFrames[index].ReturnSite;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        private bool MatchesResultFrame(int index, ResponseScope scope)
+        {
+            var frame = ResultFrames[index];
+            if (!HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(scope.Method)))
+            {
+                return false;
+            }
+
+            return frame.Invocation is { } followed
+                ? scope.Invocation is { } invocation && HttpOperations.SameSyntax(followed, invocation.Call)
+                    && MatchesResultFrame(index - 1, invocation.Scope)
+                : scope.Invocation is null;
+        }
 
         internal ResponseScope WithBinding(HttpHandlerValue binding) =>
             new(Method, LexicalParent, Invocation, binding.Resolve, binding.ScopeIdentity, ResultFrames);

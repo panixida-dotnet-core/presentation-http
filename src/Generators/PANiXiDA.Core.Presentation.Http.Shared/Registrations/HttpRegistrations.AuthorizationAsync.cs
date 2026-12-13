@@ -49,7 +49,7 @@ internal sealed partial class HttpRegistrations
 
     private bool ObservesMappingCompletion(MappingScope scope)
     {
-        if (scope.Caller is not { } caller)
+        if (scope.DiscardsResult || scope.Caller is not { } caller)
         {
             return false;
         }

@@ -17,9 +17,14 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        if (required && (target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope)
+        if (required && (target == declaration && scope.Invocation is not null && CanExitBefore(expression, declaration, model, scope)
             || CanSkipDoResponseWrite(expression, declaration, target, model, scope)
             || CanJumpPastResponseWrite(expression, declaration, target, model, scope)))
+        {
+            return false;
+        }
+
+        if (!required && target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope, onAllPaths: true))
         {
             return false;
         }
@@ -35,8 +40,19 @@ internal sealed partial class HttpResultPayloads
         return true;
     }
 
-    private bool CanReturnBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) => ResponseNodes(declaration)
+    private bool CanReturnBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope, bool onAllPaths = false) => ResponseNodes(declaration)
         .OfType<ReturnStatementSyntax>().Any(exit => exit.Span.End < expression.SpanStart
+            && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: onAllPaths));
+
+    private bool CanExitBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) =>
+        CanReturnBefore(expression, declaration, model, scope)
+        || CapturesUnobservedFaults(scope) && CanFaultBefore(expression, declaration, model, scope);
+
+    private static bool CapturesUnobservedFaults(ResponseScope scope) => scope.Method.IsAsync
+        && scope.Invocation is { Completion: null } && scope.ReturnSite is null;
+
+    private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) => ResponseNodes(declaration)
+        .Any(exit => exit is (ThrowStatementSyntax or ThrowExpressionSyntax) && exit.Span.End < expression.SpanStart
             && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: false));
 
     private bool CanJumpPastResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)

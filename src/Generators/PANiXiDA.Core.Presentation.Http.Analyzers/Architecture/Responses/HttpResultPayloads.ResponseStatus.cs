@@ -15,7 +15,7 @@ internal sealed partial class HttpResultPayloads
     private bool AccessesResponse(ResultPath path)
     {
         var inspected = new List<ResponseScope>();
-        var scopes = path.Execution.Where(frame => !reachableOnly || !frame.FollowedFromCaller)
+        var scopes = path.Execution.Where(frame => !reachableOnly || frame.Invocation is null)
             .Select(frame => new ResponseScope(frame.Method, resolver: resolveHandlerValue, resultFrames: path.Execution));
         return reachableOnly
             ? scopes.Aggregate(false, (nonOk, scope) => AccessesResponse(scope, inspected) || nonOk && !MayRestoreOk(scope, inspected))

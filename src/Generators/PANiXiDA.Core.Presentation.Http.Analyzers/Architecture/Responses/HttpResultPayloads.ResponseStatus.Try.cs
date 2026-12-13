@@ -35,8 +35,10 @@ internal sealed partial class HttpResultPayloads
             return ResponseStatusIn(selected, selected, model, scope, inspected, beforeCatch);
         }
 
-        return (normalStatus || ExitsBeforeResponse(block, returnSite, model)) && attempt.Catches.All(clause =>
-            ExitsBeforeResponse(clause.Block, returnSite, model) || ResponseStatusIn(clause.Block, clause.Block, model, scope, inspected, beforeCatch));
+        var capturesFaults = CapturesUnobservedFaults(scope);
+        return (normalStatus || !capturesFaults && ExitsBeforeResponse(block, returnSite, model)) && attempt.Catches.All(clause =>
+            !capturesFaults && ExitsBeforeResponse(clause.Block, returnSite, model)
+            || ResponseStatusIn(clause.Block, clause.Block, model, scope, inspected, beforeCatch));
     }
 
     private static bool ContainsResponseReturn(BlockSyntax block, SyntaxNode? returnSite) => returnSite is not null

@@ -41,6 +41,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Func<Task> first = () => SetAfterAwait(context, new TaskCompletionSource().Task); Func<Task> last = () => Task.CompletedTask; await (first + last)();", true)]
     [InlineData("Func<Task> first = () => Task.CompletedTask; Func<Task> last = () => SetAfterAwait(context, Task.CompletedTask); await (first + last)();", false)]
     [InlineData("var gate = new TaskCompletionSource(); var pending = ForwardReset(context, gate.Task); context.Response.StatusCode = 404; gate.SetResult(); await pending;", true)]
+    [InlineData("_ = SetUnlessFaulted(context, true);", true)]
+    [InlineData("_ = SetUnlessFaulted(context, false);", false)]
+    [InlineData("await SetUnlessFaulted(context, Environment.TickCount > 0);", false)]
+    [InlineData("var pending = SetUnlessFaulted(context, Environment.TickCount > 0); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("_ = SetOrThrow(context, Environment.TickCount > 0);", true)]
     public async Task PaginationFromAsyncResponseSetter(string apply, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -82,6 +87,20 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static Task ForwardReset(HttpContext context, Task ready) => ResetLater(context, ready);
+
+            private static async Task SetUnlessFaulted(HttpContext context, bool skip)
+            {
+                if (skip) throw new InvalidOperationException();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task SetOrThrow(HttpContext context, bool skip)
+            {
+                if (skip) throw new InvalidOperationException();
+                else context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
 
             private static Task ForwardAfterReset(HttpContext context, Task ready)
             {

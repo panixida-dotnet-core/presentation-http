@@ -23,8 +23,10 @@ internal sealed partial class HttpResultPayloads
             return ResponseStatusInSection(selected, model, scope, inspected, beforeSections);
         }
 
+        var capturesFaults = CapturesUnobservedFaults(scope);
         return (beforeSections || IsExhaustiveResponseSwitch(selection, model)) && selection.Sections.All(section =>
-            SectionExitsBeforeResponse(section, returnSite, model) || ResponseStatusInSection(section, model, scope, inspected, beforeSections));
+            !capturesFaults && SectionExitsBeforeResponse(section, returnSite, model)
+            || ResponseStatusInSection(section, model, scope, inspected, beforeSections));
     }
 
     private bool ResponseStatusInSection(SwitchSectionSyntax section, SemanticModel model, ResponseScope scope,
