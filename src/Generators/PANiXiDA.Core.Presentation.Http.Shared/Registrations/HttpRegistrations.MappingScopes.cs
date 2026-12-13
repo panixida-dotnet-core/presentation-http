@@ -13,9 +13,9 @@ internal sealed partial class HttpRegistrations
     private readonly INamedTypeSymbol? conventionBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointConventionBuilder);
 
     private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IInvocationOperation? call = null,
-        IAnonymousFunctionOperation? lambda = null, bool alternative = false)
+        IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null)
     {
-        var scope = new MappingScope(method, caller, call, lambda, alternative);
+        var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent);
         var invocations = lambda is null
             ? HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false)
             : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, includeNestedFunctions: false, cancellationToken);
@@ -46,8 +46,9 @@ internal sealed partial class HttpRegistrations
         var origin = ScopedOrigin(receiver);
         return origin.Operation switch
         {
-            IAnonymousFunctionOperation lambda when !scope.Contains(lambda.Symbol) => [MappingCalls(lambda.Symbol, scope, invocation, lambda, alternative)],
-            IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation, alternative),
+            IAnonymousFunctionOperation lambda when !scope.ContainsLambda(lambda.Symbol, origin.Scope) =>
+                [MappingCalls(lambda.Symbol, scope, invocation, lambda, alternative, lexicalParent: origin.Scope)],
+            IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation, alternative, lexicalParent: origin.Scope),
             IConditionalOperation conditional => ConditionalDelegateScopes(origin, conditional, scope, invocation, alternative),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
                 DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),
@@ -68,8 +69,9 @@ internal sealed partial class HttpRegistrations
     }
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,
-        bool alternative = false) =>
-        CanInspectHelper(method) && !scope.Contains(method) ? [MappingCalls(method, scope, invocation, alternative: alternative)] : [];
+        bool alternative = false, MappingScope? lexicalParent = null) =>
+        CanInspectHelper(method) && !scope.Contains(method)
+            ? [MappingCalls(method, scope, invocation, alternative: alternative, lexicalParent: lexicalParent)] : [];
 
     private bool CanInspectHelper(IMethodSymbol method) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
@@ -132,7 +134,7 @@ internal sealed partial class HttpRegistrations
 
     private static MappingScope DeclaringScope(MappingScope frame, IMethodSymbol owner)
     {
-        while (frame.Caller is { } parent && !HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(owner)))
+        while (frame.LexicalParent is { } parent && !HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(owner)))
         {
             frame = parent;
         }
@@ -164,10 +166,11 @@ internal sealed partial class HttpRegistrations
             ? returned.Expression : null);
 
     private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IInvocationOperation? invocation, IAnonymousFunctionOperation? lambda,
-        bool alternative)
+        bool alternative, MappingScope? lexicalParent)
     {
         internal IMethodSymbol Method { get; } = method;
         internal MappingScope? Caller { get; } = caller;
+        internal MappingScope? LexicalParent { get; } = lexicalParent ?? caller;
         internal IInvocationOperation? Invocation { get; } = invocation;
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
@@ -176,10 +179,13 @@ internal sealed partial class HttpRegistrations
 
         internal IEnumerable<ScopedOperation> AllCalls() => Calls.Concat(Helpers.Values.SelectMany(helpers => helpers).SelectMany(helper => helper.AllCalls()));
 
-        internal IMethodSymbol[] MethodPath() => Caller is null ? [Method] : [.. Caller.MethodPath(), Method];
+        internal IMethodSymbol[] MethodPath() => LexicalParent is null ? [Method] : [.. LexicalParent.MethodPath(), Method];
 
         internal bool Contains(IMethodSymbol target) => HttpSymbols.Same(HttpSymbols.MethodDefinition(Method), HttpSymbols.MethodDefinition(target))
             || Caller?.Contains(target) == true;
+
+        internal bool ContainsLambda(IMethodSymbol target, MappingScope lexicalScope) =>
+            LexicalParent == lexicalScope && HttpSymbols.Same(Method, target) || Caller?.ContainsLambda(target, lexicalScope) == true;
     }
 
     private readonly struct ScopedOperation(MappingScope scope, IOperation operation)

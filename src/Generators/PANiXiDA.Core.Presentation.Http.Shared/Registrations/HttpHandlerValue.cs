@@ -12,6 +12,8 @@ internal sealed class HttpHandlerValue(IOperation? operation, IReadOnlyList<IMet
     internal Func<IOperation, HttpHandlerValue>? Resolve { get; } = resolve;
     private object? ScopeIdentity { get; } = scopeIdentity;
 
+    internal HttpHandlerValue WithOperation(IOperation? operation) => new(operation, Scope, Resolve, ScopeIdentity);
+
     internal bool SameBinding(HttpHandlerValue other) =>
         ReferenceEquals(ScopeIdentity, other.ScopeIdentity) && HttpOperations.SameSyntax(Operation, other.Operation!);
 }

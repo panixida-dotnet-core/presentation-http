@@ -1,47 +1,52 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 
 internal sealed class HttpMappedHandlers(Compilation compilation, CancellationToken cancellationToken)
 {
-    internal IEnumerable<Handler> Resolve(IOperation argument)
+    internal IEnumerable<Handler> Resolve(HttpHandlerValue argument)
     {
         return Resolve(argument, []);
     }
 
-    private IEnumerable<Handler> Resolve(IOperation argument, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler> Resolve(HttpHandlerValue argument, IReadOnlyList<IMethodSymbol> factories)
     {
-        var value = HttpOperations.ResolveLocalValue(argument, cancellationToken);
+        var value = HttpOperations.ResolveLocalValue(argument.Operation, cancellationToken);
         return value switch
         {
-            IMethodReferenceOperation method => [new Handler(method.Method, method)],
-            IAnonymousFunctionOperation lambda => [new Handler(lambda.Symbol, lambda)],
-            IConditionalOperation conditional => ConditionalHandlers(conditional, factories),
-            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => Resolve(arm.Value, factories)),
-            IInvocationOperation call when CanInspectFactory(call.TargetMethod, factories) => FactoryHandlers(call.TargetMethod, factories),
-            _ => HttpOperations.Unwrap(argument)!.Type is INamedTypeSymbol { DelegateInvokeMethod: { } signature }
-                ? [new Handler(signature, null)] : []
+            IMethodReferenceOperation method => [new Handler(method.Method, argument.WithOperation(method))],
+            IAnonymousFunctionOperation lambda => [new Handler(lambda.Symbol, argument.WithOperation(lambda))],
+            IConditionalOperation conditional => ConditionalHandlers(argument, conditional, factories),
+            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => ResolveOperand(argument, arm.Value, factories)),
+            IInvocationOperation call when CanInspectFactory(call.TargetMethod, factories) => FactoryHandlers(argument, call.TargetMethod, factories),
+            _ => HttpOperations.Unwrap(argument.Operation)!.Type is INamedTypeSymbol { DelegateInvokeMethod: { } signature }
+                ? [new Handler(signature, argument.WithOperation(null))] : []
         };
     }
 
-    private IEnumerable<Handler> ConditionalHandlers(IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
     {
         if (condition.Condition.ConstantValue is { HasValue: true, Value: bool value })
         {
-            return Resolve(value ? condition.WhenTrue : condition.WhenFalse!, factories);
+            return ResolveOperand(argument, value ? condition.WhenTrue : condition.WhenFalse!, factories);
         }
 
-        return Resolve(condition.WhenTrue, factories).Concat(Resolve(condition.WhenFalse!, factories));
+        return ResolveOperand(argument, condition.WhenTrue, factories).Concat(ResolveOperand(argument, condition.WhenFalse!, factories));
     }
 
-    private IEnumerable<Handler> FactoryHandlers(IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler> ResolveOperand(HttpHandlerValue argument, IOperation operand, IReadOnlyList<IMethodSymbol> factories) =>
+        Resolve(argument.Resolve?.Invoke(operand) ?? argument.WithOperation(operand), factories);
+
+    private IEnumerable<Handler> FactoryHandlers(HttpHandlerValue argument, IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
     {
         IMethodSymbol[] path = [.. factories, method];
         return HttpOperations.MethodBodies(method, compilation, cancellationToken)
-            .SelectMany(body => HttpOperations.ReturnValues(body, compilation)).OfType<IOperation>().SelectMany(value => Resolve(value, path));
+            .SelectMany(body => HttpOperations.ReturnValues(body, compilation)).OfType<IOperation>()
+            .SelectMany(value => ResolveOperand(argument, value, path));
     }
 
     private bool CanInspectFactory(IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
@@ -51,9 +56,10 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             && HttpOperations.CanInspectImplementation(method, compilation) && !factories.Any(previous => HttpSymbols.Same(previous, method));
     }
 
-    internal sealed class Handler(IMethodSymbol method, IOperation? expression)
+    internal sealed class Handler(IMethodSymbol method, HttpHandlerValue value)
     {
         internal IMethodSymbol Method { get; } = method;
-        internal IOperation? Expression { get; } = expression;
+        internal HttpHandlerValue Value { get; } = value;
+        internal IOperation? Expression => Value.Operation;
     }
 }

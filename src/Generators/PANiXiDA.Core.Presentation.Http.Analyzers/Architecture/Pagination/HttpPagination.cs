@@ -51,11 +51,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
     {
         var pages = registration.Produces.Where(response => IsPage(response.Type, symbols)).ToArray();
-        var payloads = registration.Handler.Resolve is { } resolver
-            ? new HttpResultPayloads(symbols, cancellationToken, reachableOnly: true, resolveHandlerValue: resolver)
-            : results;
-        var invalid = handlers.Resolve(registration.Handler.Operation!)
-            .FirstOrDefault(handler => HasMismatch(handler, pages, registration.Handler.Scope, payloads));
+        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages));
         var name = invalid switch
         {
             null => null,
@@ -66,9 +62,12 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
         checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
     }
 
-    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages, IReadOnlyList<IMethodSymbol> scope,
-        HttpResultPayloads payloadReader)
+    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages)
     {
+        var scope = handler.Value.Scope;
+        var payloadReader = handler.Value.Resolve is { } resolver
+            ? new HttpResultPayloads(symbols, cancellationToken, reachableOnly: true, resolveHandlerValue: resolver)
+            : results;
         IMethodSymbol[] path = [.. scope, handler.Method];
         var hasParameters = handler.Method.Parameters.Any(parameter =>
             HttpSymbols.Same(HttpTypeArguments.Bind(parameter.Type, symbols.Compilation, path), symbols.PageParameters));

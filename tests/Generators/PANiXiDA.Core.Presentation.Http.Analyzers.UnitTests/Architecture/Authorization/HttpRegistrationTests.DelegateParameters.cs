@@ -97,4 +97,31 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A factory-returned mapping delegate retains the route builder it captured")]
+    [InlineData("Create(builder)", "builder.Group.RequireAuthorization();", false)]
+    [InlineData("Create(builder)", "", true)]
+    [InlineData("Wrap(Wrap(Create(builder)))", "builder.Group.RequireAuthorization();", false)]
+    public async Task AuthorizationFromFactoryReturnedDelegate(string factory, string policy, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{policy}}
+                var register = {{factory}};
+                register();
+            }
+
+            private static Action Create(EndpointMapBuilder routes) =>
+                () => routes.MapGet(routes.Route, TypedResults.NoContent);
+
+            private static Action Wrap(Action next) => () => next();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }

@@ -70,4 +70,31 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
+
+    [Theory(DisplayName = "Each selected mapped handler retains the bindings of its own factory call")]
+    [InlineData("UseFirst ? Wrap(Handle) : Wrap(Alternate)", PageOk, false)]
+    [InlineData("UseFirst ? Wrap(Handle) : Wrap(Alternate)", OtherOk, true)]
+    [InlineData("UseFirst switch { true => Wrap(Handle), _ => Wrap(Alternate) }", PageOk, false)]
+    [InlineData("UseFirst switch { true => Wrap(Handle), _ => Wrap(Alternate) }", OtherOk, true)]
+    public async Task PaginationInSelectedFactoryHandler(string selection, string alternative, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, {{selection}}).Produces<PaginationResult<string>>();
+
+            private static bool UseFirst => Environment.TickCount > 0;
+
+            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next) =>
+                paging => next(paging);
+
+            private static IResult Handle(PaginationParameters paging) => {{PageOk}};
+            private static IResult Alternate(PaginationParameters paging) => {{alternative}};
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }
