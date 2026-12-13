@@ -51,10 +51,11 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
     {
         var pages = registration.Produces.Where(response => IsPage(response.Type, symbols)).ToArray();
-        var payloads = registration.ResolveHandlerValue is { } resolver
+        var payloads = registration.Handler.Resolve is { } resolver
             ? new HttpResultPayloads(symbols, cancellationToken, reachableOnly: true, resolveHandlerValue: resolver)
             : results;
-        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages, registration.HandlerScope, payloads));
+        var invalid = handlers.Resolve(registration.Handler.Operation!)
+            .FirstOrDefault(handler => HasMismatch(handler, pages, registration.Handler.Scope, payloads));
         var name = invalid switch
         {
             null => null,
@@ -65,7 +66,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
         checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
     }
 
-    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages, IMethodSymbol[] scope,
+    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages, IReadOnlyList<IMethodSymbol> scope,
         HttpResultPayloads payloadReader)
     {
         IMethodSymbol[] path = [.. scope, handler.Method];

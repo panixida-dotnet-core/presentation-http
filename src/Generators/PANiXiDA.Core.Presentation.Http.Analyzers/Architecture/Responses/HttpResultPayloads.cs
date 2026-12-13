@@ -1,12 +1,13 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token, bool reachableOnly = false,
-    Func<IOperation, IOperation>? resolveHandlerValue = null)
+    Func<IOperation, HttpHandlerValue>? resolveHandlerValue = null, IReadOnlyList<HttpHandlerValue>? activeCallbacks = null)
 {
     private const string ResultArgument = "result";
     private const string TaskArgument = "task";
@@ -32,10 +33,11 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private ITypeSymbol BindType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path) => HttpTypeArguments.Bind(type, symbols.Compilation, path);
 
-    private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol> visited,
+        bool scopedCallback = false)
     {
         var definition = HttpSymbols.MethodDefinition(method);
-        if (visited.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
+        if (!scopedCallback && visited.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
         {
             return [];
         }

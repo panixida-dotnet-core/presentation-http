@@ -38,7 +38,7 @@ internal sealed partial class HttpRegistrations(HttpSymbols httpSymbols, Cancell
         foreach (var (call, _) in RouteCalls(calls))
         {
             var metadata = produces.Where(convention => AppliesTo(convention, call)).SelectMany(convention => ProducedResponses(convention));
-            yield return new PaginationRegistration(call, HandlerValue(call), [], [.. metadata]);
+            yield return new PaginationRegistration(call, new HttpHandlerValue(HandlerValue(call), []), [.. metadata]);
         }
     }
 

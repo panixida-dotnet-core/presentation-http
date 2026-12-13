@@ -76,4 +76,20 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
     }
+
+    [Fact(DisplayName = "Conditional access resolves the delegate even when its result is used in a chain")]
+    public async Task ConditionalAccessDelegateWithResult()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<RouteHandlerBuilder> register = () => builder.MapGet(builder.Route, TypedResults.NoContent);
+                _ = register?.Invoke().ToString();
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
 }

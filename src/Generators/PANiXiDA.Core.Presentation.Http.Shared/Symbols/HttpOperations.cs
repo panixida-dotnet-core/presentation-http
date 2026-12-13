@@ -100,6 +100,23 @@ internal static class HttpOperations
         return ReceiverArgument(invocation)?.Value ?? invocation.Instance;
     }
 
+    internal static IOperation DelegateReceiver(IInvocationOperation invocation)
+    {
+        var receiver = invocation.Instance!;
+        if (receiver is not IConditionalAccessInstanceOperation)
+        {
+            return receiver;
+        }
+
+        var operation = invocation.Parent;
+        while (operation is not IConditionalAccessOperation)
+        {
+            operation = operation!.Parent;
+        }
+
+        return ((IConditionalAccessOperation)operation).Operation;
+    }
+
     internal static IArgumentOperation? ReceiverArgument(IInvocationOperation invocation)
     {
         return invocation.TargetMethod.IsExtensionMethod && invocation.TargetMethod.ReducedFrom is null

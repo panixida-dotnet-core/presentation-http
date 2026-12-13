@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
@@ -27,8 +28,8 @@ internal sealed partial class HttpResultPayloads
             return SuccessPayloads(HttpOperations.Argument(call, SuccessCallbackArgument)!.Value, visited);
         }
 
-        if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(call.Instance!) is { } callback
-            && callback is IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation)
+        if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(HttpOperations.DelegateReceiver(call)) is
+            { Operation: IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation } callback)
         {
             return CallbackPayloads(callback, visited);
         }
@@ -37,15 +38,33 @@ internal sealed partial class HttpResultPayloads
     }
 
     private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited) =>
-        CallbackPayloads(resolveHandlerValue?.Invoke(operation) ?? HttpOperations.ResolveLocalValue(operation, cancellationToken), visited);
+        CallbackPayloads(resolveHandlerValue?.Invoke(operation)
+            ?? new HttpHandlerValue(HttpOperations.ResolveLocalValue(operation, cancellationToken), []), visited);
 
-    private IEnumerable<Payload> CallbackPayloads(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> CallbackPayloads(HttpHandlerValue callback, IReadOnlyList<IMethodSymbol> visited)
+    {
+        if (callback.Resolve is not { } resolver)
+        {
+            return ReadCallback(callback.Operation, visited);
+        }
+
+        var active = activeCallbacks ?? [];
+        if (active.Any(previous => previous.SameBinding(callback)))
+        {
+            return [];
+        }
+
+        var reader = new HttpResultPayloads(symbols, cancellationToken, reachableOnly, resolver, [.. active, callback]);
+        return reader.ReadCallback(callback.Operation, [.. visited, .. callback.Scope], scoped: true);
+    }
+
+    private IEnumerable<Payload> ReadCallback(IOperation? operation, IReadOnlyList<IMethodSymbol> visited, bool scoped = false)
     {
         return operation switch
         {
-            IAnonymousFunctionOperation callback => ReturnedValues(callback.Symbol, callback, visited),
+            IAnonymousFunctionOperation callback => ReturnedValues(callback.Symbol, callback, visited, scopedCallback: scoped),
             IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
-            IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
+            IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited, scopedCallback: scoped),
             IConditionalOperation choice => ConditionalCallbackPayloads(choice, visited),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => SuccessPayloads(arm.Value, visited)),
             _ => []

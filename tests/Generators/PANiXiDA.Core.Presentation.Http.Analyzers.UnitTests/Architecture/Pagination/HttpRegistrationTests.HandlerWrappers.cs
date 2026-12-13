@@ -8,6 +8,10 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "The returned handler reads the callback captured from the factory invocation")]
     [InlineData("Handle", PageOk, false)]
     [InlineData("Handle", OtherOk, true)]
+    [InlineData("Inner(Handle)", PageOk, false)]
+    [InlineData("Inner(Handle)", OtherOk, true)]
+    [InlineData("Wrap(Handle)", PageOk, false)]
+    [InlineData("Wrap(Handle)", OtherOk, true)]
     [InlineData("paging => " + PageOk, PageOk, false)]
     [InlineData("DynamicHandler", PageOk, true)]
     [InlineData("UseFirst ? Handle : Alternate", PageOk, false)]
@@ -27,6 +31,9 @@ public sealed partial class HttpRegistrationTests
             private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next) =>
                 paging => next(paging);
 
+            private static Func<PaginationParameters, IResult> Inner(Func<PaginationParameters, IResult> next) =>
+                paging => next(paging);
+
             private static IResult Handle(PaginationParameters paging) => {{result}};
             private static IResult Alternate(PaginationParameters paging) => {{PageOk}};
             private static Func<PaginationParameters, IResult> DynamicHandler => Handle;
@@ -40,5 +47,27 @@ public sealed partial class HttpRegistrationTests
         {
             diagnostics.ShouldHaveSingleItem().GetMessage().ShouldContain("the mapped handler");
         }
+    }
+
+    [Fact(DisplayName = "Recursive invocations of a bound handler terminate while preserving its nonrecursive result")]
+    public async Task RecursivePaginationHandler()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
+
+            private static IResult Handle(PaginationParameters paging)
+            {
+                Func<PaginationParameters, IResult> recurse = Handle;
+
+                return Environment.TickCount > 0
+                    ? recurse(paging)
+                    : TypedResults.Ok((PaginationResult<string>)null!);
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 }

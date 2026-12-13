@@ -26,11 +26,16 @@ internal sealed partial class HttpRegistrations
             {
                 var metadata = produces.Where(site => ProducesForRegistration(site, mapping))
                     .SelectMany(site => ProducedResponses((IInvocationOperation)site.Operation, site.Scope));
-                var handler = ScopedOrigin(mapping.With(HandlerValue(call)));
-                yield return new PaginationRegistration(call, handler.Operation, handler.Scope.MethodPath(), [.. metadata],
-                    operand => ScopedOrigin(handler.With(operand)).Operation);
+                var handler = ResolveHandlerValue(mapping.With(HandlerValue(call)));
+                yield return new PaginationRegistration(call, handler, [.. metadata]);
             }
         }
+    }
+
+    private HttpHandlerValue ResolveHandlerValue(ScopedOperation expression)
+    {
+        var value = ScopedOrigin(expression);
+        return new HttpHandlerValue(value.Operation, value.Scope.MethodPath(), operand => ResolveHandlerValue(value.With(operand)), value.Scope);
     }
 
     private bool ProducesForRegistration(ScopedOperation produces, ScopedOperation mapping)
@@ -71,13 +76,10 @@ internal sealed partial class HttpRegistrations
         internal bool IsOk { get; } = isOk;
     }
 
-    internal readonly struct PaginationRegistration(IInvocationOperation call, IOperation handler, IMethodSymbol[] handlerScope,
-        PaginationResponse[] produces, Func<IOperation, IOperation>? resolveHandlerValue = null)
+    internal readonly struct PaginationRegistration(IInvocationOperation call, HttpHandlerValue handler, PaginationResponse[] produces)
     {
         internal IInvocationOperation Call { get; } = call;
-        internal IOperation Handler { get; } = handler;
-        internal IMethodSymbol[] HandlerScope { get; } = handlerScope;
+        internal HttpHandlerValue Handler { get; } = handler;
         internal PaginationResponse[] Produces { get; } = produces;
-        internal Func<IOperation, IOperation>? ResolveHandlerValue { get; } = resolveHandlerValue;
     }
 }

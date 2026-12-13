@@ -36,7 +36,7 @@ internal sealed partial class HttpRegistrations
     {
         var target = invocation.TargetMethod;
         return target.MethodKind == MethodKind.DelegateInvoke
-            ? DelegateScopes(new ScopedOperation(scope, invocation.Instance!), scope, invocation)
+            ? DelegateScopes(new ScopedOperation(scope, HttpOperations.DelegateReceiver(invocation)), scope, invocation)
             : InspectMappingHelper(target, scope, invocation);
     }
 

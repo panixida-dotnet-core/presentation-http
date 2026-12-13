@@ -38,6 +38,8 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "Authorization follows explicitly invoked local route delegates")]
     [InlineData("register(builder);", "", true)]
     [InlineData("register(builder);", ".AllowAnonymous()", false)]
+    [InlineData("register?.Invoke(builder);", "", true)]
+    [InlineData("register?.Invoke(builder);", ".AllowAnonymous()", false)]
     [InlineData("Observe(); register(builder);", ".AllowAnonymous()", false)]
     [InlineData("_ = register;", "", false)]
     public async Task InvokedLocalRouteDelegate(string call, string authorization, bool missing)
