@@ -41,11 +41,4 @@ internal sealed partial class HttpResultPayloads
 
     private static bool ContainsResponseReturn(BlockSyntax block, SyntaxNode? returnSite) => returnSite is not null
         && block.SyntaxTree == returnSite.SyntaxTree && block.Span.Contains(returnSite.Span);
-
-    private static bool ExitsBeforeResponse(BlockSyntax block, SyntaxNode? returnSite, SemanticModel model)
-    {
-        var flow = model.AnalyzeControlFlow(block);
-        return flow is { Succeeded: true, EndPointIsReachable: false } && flow.ExitPoints.All(exit =>
-            exit is ReturnStatementSyntax && returnSite?.SyntaxTree == block.SyntaxTree && block.Span.End < returnSite.SpanStart);
-    }
 }

@@ -24,7 +24,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         return (beforeSections || IsExhaustiveResponseSwitch(selection, model)) && selection.Sections.All(section =>
-            SectionReturnsBeforeResponse(section, returnSite, model) || ResponseStatusInSection(section, model, scope, inspected, beforeSections));
+            SectionExitsBeforeResponse(section, returnSite, model) || ResponseStatusInSection(section, model, scope, inspected, beforeSections));
     }
 
     private bool ResponseStatusInSection(SwitchSectionSyntax section, SemanticModel model, ResponseScope scope,
@@ -71,9 +71,9 @@ internal sealed partial class HttpResultPayloads
     private bool HasBooleanResponseCase(SwitchSectionSyntax section, bool match, SemanticModel model) => section.Labels.OfType<CaseSwitchLabelSyntax>()
         .Any(label => model.GetConstantValue(label.Value, cancellationToken).Value is bool value && value == match);
 
-    private static bool SectionReturnsBeforeResponse(SwitchSectionSyntax section, SyntaxNode? returnSite, SemanticModel model)
+    private static bool SectionExitsBeforeResponse(SwitchSectionSyntax section, SyntaxNode? returnSite, SemanticModel model)
     {
-        return returnSite?.SyntaxTree == section.SyntaxTree && section.Span.End < returnSite.SpanStart && section.Statements.Count > 0
-            && HasOnlyResponseReturns(model.AnalyzeControlFlow(section.Statements[0], section.Statements[section.Statements.Count - 1]));
+        return section.Statements.Count > 0 && ExitsBeforeResponse(
+            model.AnalyzeControlFlow(section.Statements[0], section.Statements[section.Statements.Count - 1]), section, returnSite);
     }
 }

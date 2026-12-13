@@ -40,26 +40,21 @@ internal sealed partial class HttpResultPayloads
     private bool JoinResponseBranches(IfStatementSyntax conditional, SyntaxNode? returnSite, SemanticModel model, ResponseScope scope,
         List<ResponseScope> inspected, bool nonOk)
     {
-        return (TerminatesBeforeResponse(conditional.Statement, returnSite, model)
+        return (ExitsBeforeResponse(conditional.Statement, returnSite, model)
                 || ResponseStatusIn(conditional.Statement, conditional.Statement, model, scope, inspected, nonOk))
-            && (TerminatesBeforeResponse(conditional.Else?.Statement, returnSite, model)
+            && (ExitsBeforeResponse(conditional.Else?.Statement, returnSite, model)
                 || ResponseStatusInElse(conditional.Else, model, scope, inspected, nonOk));
     }
 
-    private static bool TerminatesBeforeResponse(StatementSyntax? branch, SyntaxNode? returnSite, SemanticModel model)
+    private static bool ExitsBeforeResponse(StatementSyntax? branch, SyntaxNode? returnSite, SemanticModel model)
     {
-        if (branch is null || returnSite is null || returnSite.SyntaxTree != branch.SyntaxTree || branch.Span.End >= returnSite.SpanStart)
-        {
-            return false;
-        }
-
-        return HasOnlyResponseReturns(model.AnalyzeControlFlow(branch));
+        return branch is not null && ExitsBeforeResponse(model.AnalyzeControlFlow(branch), branch, returnSite);
     }
 
-    private static bool HasOnlyResponseReturns(ControlFlowAnalysis? flow)
+    private static bool ExitsBeforeResponse(ControlFlowAnalysis? flow, SyntaxNode region, SyntaxNode? returnSite)
     {
-        return flow is { Succeeded: true, EndPointIsReachable: false } && !flow.ExitPoints.IsEmpty
-            && flow.ExitPoints.All(exit => exit is ReturnStatementSyntax);
+        return flow is { Succeeded: true, EndPointIsReachable: false } && flow.ExitPoints.All(exit =>
+            exit is ReturnStatementSyntax && returnSite?.SyntaxTree == region.SyntaxTree && region.Span.End < returnSite.SpanStart);
     }
 
     private bool ResponseStatusInElse(ElseClauseSyntax? alternative, SemanticModel model, ResponseScope scope,
