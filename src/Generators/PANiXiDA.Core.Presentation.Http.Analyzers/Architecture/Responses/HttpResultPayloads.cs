@@ -115,16 +115,17 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     }
 
     private readonly struct ResultFrame(IMethodSymbol method, SyntaxNode? returnSite, IInvocationOperation? invocation,
-        IReadOnlyList<(SyntaxNode Selection, SyntaxNode Branch)> branches)
+        IReadOnlyList<(Location Selection, SyntaxNode Branch)> branches)
     {
         internal IMethodSymbol Method { get; } = method;
         internal SyntaxNode? ReturnSite { get; } = returnSite;
         internal IInvocationOperation? Invocation { get; } = invocation;
-        internal IReadOnlyList<(SyntaxNode Selection, SyntaxNode Branch)> Branches { get; } = branches;
+        internal IReadOnlyList<(Location Selection, SyntaxNode Branch)> Branches { get; } = branches;
 
         internal ResultFrame AtReturn(SyntaxNode? site) => new(Method, site, Invocation, Branches);
 
-        internal ResultFrame SelectBranch(SyntaxNode selection, SyntaxNode branch) => new(Method, ReturnSite, Invocation, [.. Branches, (selection, branch)]);
+        internal ResultFrame SelectBranch(SyntaxNode selection, SyntaxNode branch) =>
+            new(Method, ReturnSite, Invocation, [.. Branches, (selection.GetLocation(), branch)]);
     }
 
     private readonly struct ResultPath(IReadOnlyList<IMethodSymbol> bindings, IReadOnlyList<ResultFrame> execution, IInvocationOperation? nextCall = null)

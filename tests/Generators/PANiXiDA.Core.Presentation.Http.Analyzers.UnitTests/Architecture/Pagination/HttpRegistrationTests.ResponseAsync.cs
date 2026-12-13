@@ -53,6 +53,18 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask));", false)]
     [InlineData("await Task.WhenAll((ReadOnlySpan<Task>)[SetAfterAwait(context, Task.CompletedTask)]);", false)]
     [InlineData("var joined = Task.WhenAll(new Task[] { SetAfterAwait(context, Task.CompletedTask), Task.CompletedTask }); await joined.ConfigureAwait(false);", false)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, Task.CompletedTask) }; await Task.WhenAll(tasks);", false)]
+    [InlineData("Func<Task> callback = async () => { await Task.Delay(1); context.Response.StatusCode = 404; }; var tasks = new[] { callback() }; await Task.WhenAll(tasks);", false)]
+    [InlineData("Task[] tasks = [SetAfterAwait(context, Task.CompletedTask)]; await Task.WhenAll(tasks);", false)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, Task.CompletedTask) }; await Task.WhenAll((System.Collections.Generic.IEnumerable<Task>)tasks);", false)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; tasks[0] = Task.CompletedTask; await Task.WhenAll(tasks);", true)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; var alias = tasks; alias[0] = Task.CompletedTask; await Task.WhenAll(tasks);", true)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; tasks = [Task.CompletedTask]; await Task.WhenAll(tasks);", true)]
+    [InlineData("Task[] tasks; tasks = [SetAfterAwait(context, new TaskCompletionSource().Task)]; await Task.WhenAll(tasks);", true)]
+    [InlineData("for (Task[] tasks = [SetAfterAwait(context, new TaskCompletionSource().Task)]; true;) { await Task.WhenAll(tasks); break; }", true)]
+    [InlineData("var tasks = new System.Collections.Generic.List<Task> { SetAfterAwait(context, new TaskCompletionSource().Task) }; await Task.WhenAll(tasks);", true)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; await Task.WhenAll(Replace(tasks)); await Task.WhenAll(tasks); static Task[] Replace(Task[] array) { array[0] = Task.CompletedTask; return array; }", true)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; _ = (TaskArrayConversion)tasks; await Task.WhenAll(tasks);", true)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), ResetLater(context, Task.CompletedTask));", true)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), SetAfterAwait(context, Task.CompletedTask));", false)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), Task.Delay(1));", false)]
@@ -151,6 +163,15 @@ public sealed partial class HttpRegistrationTests
                 public static explicit operator Task[](TaskCollection collection) => collection.CreateTasks();
 
                 private Task[] CreateTasks() => GetTasks(context);
+            }
+
+            private sealed class TaskArrayConversion
+            {
+                public static explicit operator TaskArrayConversion(Task[] tasks)
+                {
+                    tasks[0] = Task.CompletedTask;
+                    return new TaskArrayConversion();
+                }
             }
 
             private static Task ResetAsync(HttpContext context)

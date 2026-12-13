@@ -66,8 +66,11 @@ internal sealed partial class HttpResultPayloads
         internal IReadOnlyList<ResultFrame> ResultFrames { get; } = resultFrames ?? lexicalParent!.ResultFrames;
         internal SyntaxNode? ReturnSite => ActiveResultFrame?.ReturnSite;
 
-        internal SyntaxNode? SelectedResultBranch(SyntaxNode selection) => ActiveResultFrame?.Branches.FirstOrDefault(branch =>
-            branch.Selection.SyntaxTree == selection.SyntaxTree && branch.Selection.Span == selection.Span).Branch;
+        internal SyntaxNode? SelectedResultBranch(SyntaxNode selection)
+        {
+            var location = selection.GetLocation();
+            return ActiveResultFrame?.Branches.FirstOrDefault(branch => branch.Selection.Equals(location)).Branch;
+        }
 
         private ResultFrame? ActiveResultFrame
         {

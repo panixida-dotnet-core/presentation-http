@@ -70,7 +70,7 @@ internal sealed partial class HttpRegistrations
     {
         return HttpOperations.SameSyntax(task, invocation)
             || task is IInvocationOperation aggregate && HttpOperations.IsTaskWhenAll(aggregate, symbols.Compilation)
-            && HttpOperations.AggregateTaskValues(aggregate.Arguments[0].Value)
+            && HttpOperations.AggregateTaskValues(aggregate.Arguments[0].Value, cancellationToken)
                 .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation));
     }
 
