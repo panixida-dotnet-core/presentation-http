@@ -79,6 +79,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RunAsync(); static async Task RunAsync() { Invoke(); await Task.CompletedTask; } static void Invoke() => Create()(); static Action Create() { throw new InvalidOperationException(); }", true)]
     [InlineData("await RunAsync(); static async Task RunAsync() { await Task.Delay(1); Create()(); } static Action Create() => throw new InvalidOperationException();", false)]
     [InlineData("try { await RunAsync(); } catch { } static async Task RunAsync() { await Task.Delay(1); Create()(); } static Action Create() => throw new InvalidOperationException();", true)]
+    [InlineData("_ = ValidateAndReject(context, true);", true)]
+    [InlineData("_ = ValidateAndReject(context, false);", false)]
+    [InlineData("_ = ValidateAndReject(context, usePage);", true)]
+    [InlineData("_ = ValidateAndRejectWithRecovery(context);", false)]
+    [InlineData("_ = RejectBeforeValidation(context);", false)]
+    [InlineData("_ = RejectAndThrowInSameHelper(context);", false)]
+    [InlineData("_ = RejectAfterHandledValidation(context);", false)]
+    [InlineData("_ = RejectAfterOpaqueValidation(context);", false)]
+    [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
+    [InlineData("await ValidateAndReject(context, usePage);", false)]
     [InlineData("Func<Task> first = () => { context.Response.StatusCode = 200; return Task.CompletedTask; }; Func<Task> last = () => SetAfterAwait(context, Task.CompletedTask); await (first + last)();", false)]
     [InlineData("Func<Task> first = () => ResetLater(context, Task.Delay(1)); Func<Task> last = () => SetAfterAwait(context, Task.CompletedTask); await (first + last)();", true)]
     [InlineData("context.Response.StatusCode = 404; Func<Task> first = async () => { await Task.Delay(1); context.Response.StatusCode = 200; }; Func<Task> last = () => Task.CompletedTask; await (first + last)();", true)]
@@ -250,6 +260,82 @@ public sealed partial class HttpRegistrationTests
                 await ready;
                 context.Response.StatusCode = 200;
                 done.SetResult();
+            }
+
+            private static async Task ValidateAndReject(HttpContext context, bool fail)
+            {
+                RelayValidation(fail);
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task ValidateAndRejectWithRecovery(HttpContext context)
+            {
+                try { RelayValidation(true); }
+                catch { }
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectBeforeValidation(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                RelayValidation(true);
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectAndThrowInSameHelper(HttpContext context)
+            {
+                RejectAndThrow(context);
+                await Task.CompletedTask;
+            }
+
+            private static void RejectAndThrow(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                throw new InvalidOperationException();
+            }
+
+            private static async Task RejectAfterHandledValidation(HttpContext context)
+            {
+                ValidateAndRecover();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static void ValidateAndRecover()
+            {
+                try { throw new InvalidOperationException(); }
+                catch { }
+            }
+
+            private static async Task RejectAfterOpaqueValidation(HttpContext context)
+            {
+                OpaqueValidation();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static extern void OpaqueValidation();
+
+            private static async Task RejectDespiteAsyncValidation(HttpContext context)
+            {
+                _ = ValidateAsync();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static void RelayValidation(bool fail) => Validate(fail);
+
+            private static void Validate(bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+            }
+
+            private static async Task ValidateAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
             }
 
             private static async Task SetAndRelease(HttpContext context, TaskCompletionSource gate)

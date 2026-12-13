@@ -70,18 +70,6 @@ internal static partial class HttpOperations
         }
     }
 
-    private static bool ExitsBoundBlock(IOperation? operation, Func<IOperation, IOperation> resolve) => operation switch
-    {
-        IReturnOperation or IThrowOperation or IBranchOperation => true,
-        IBlockOperation block => block.Operations.Any(statement => ExitsBoundBlock(statement, resolve)),
-        IConditionalOperation conditional => BoundBoolean(conditional.Condition, resolve) switch
-        {
-            { } selected => ExitsBoundBlock(SelectedBranch(conditional, selected), resolve),
-            _ => ExitsBoundBlock(conditional.WhenTrue, resolve) && ExitsBoundBlock(conditional.WhenFalse, resolve)
-        },
-        _ => false
-    };
-
     private static IOperation? SelectedBranch(IConditionalOperation conditional, bool selected) => selected ? conditional.WhenTrue : conditional.WhenFalse;
 
     internal static bool? BoundBoolean(IOperation condition, Func<IOperation, IOperation> resolve) => resolve(condition) switch

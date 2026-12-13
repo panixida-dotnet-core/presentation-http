@@ -54,11 +54,6 @@ internal sealed partial class HttpResultPayloads
     private static bool CapturesUnobservedFaults(ResponseScope scope) => scope.Method.IsAsync
         && scope.Invocation is { Completion: null } && scope.ReturnSite is null;
 
-    private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) => ResponseNodes(declaration)
-        .Any(exit => exit is (ThrowStatementSyntax or ThrowExpressionSyntax)
-            && (exit.Span.End < expression.SpanStart || expression.Span.Contains(exit.Span))
-            && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: false));
-
     private bool CanJumpPastResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {
         return ResponseNodes(declaration).OfType<GotoStatementSyntax>().Any(jump => jump.Span.End < expression.SpanStart
@@ -96,11 +91,18 @@ internal sealed partial class HttpResultPayloads
         return ResponseCondition(condition, model, scope) is { } selected ? selected == whenTrue : !required;
     }
 
-    private bool RunsWithLogicalRight(BinaryExpressionSyntax binary, SemanticModel model, ResponseScope scope, bool required) =>
-        model.GetOperation(binary, cancellationToken) is IBinaryOperation { OperatorMethod: null, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
-            ? IsSelectedResponseBranch(binary.Left, binary.IsKind(SyntaxKind.LogicalAndExpression), model, scope, required) : !required;
+    private bool RunsWithLogicalRight(BinaryExpressionSyntax binary, SemanticModel model, ResponseScope scope, bool required)
+    {
+        if (model.GetOperation(binary, cancellationToken) is IBinaryOperation { OperatorMethod: null } operation
+            && HttpOperations.BoundBoolean(operation.LeftOperand, operand => ResponseArgumentOrigin(operand, scope)) is { } left)
+        {
+            return left == binary.IsKind(SyntaxKind.LogicalAndExpression);
+        }
+
+        return !required;
+    }
 
     private bool? ResponseCondition(ExpressionSyntax condition, SemanticModel model, ResponseScope scope) =>
         model.GetOperation(condition, cancellationToken) is { } operation
-            ? HttpOperations.BoundBoolean(operation, operand => ResponseArgumentOrigin(operand, scope)) : null;
+            && ResponseArgumentOrigin(operation, scope).ConstantValue is { HasValue: true, Value: bool selected } ? selected : null;
 }

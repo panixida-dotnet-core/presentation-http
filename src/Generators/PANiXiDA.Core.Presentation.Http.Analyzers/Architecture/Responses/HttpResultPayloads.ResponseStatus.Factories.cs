@@ -12,7 +12,7 @@ internal sealed partial class HttpResultPayloads
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        var body = ResponseFactoryBody(declaration, model);
+        var body = ResponseBody(declaration, model);
         var returned = HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>().ToArray();
         var targets = returned.Where(ReturnsValue).ToArray();
         if (targets.Length > 0)
@@ -27,10 +27,10 @@ internal sealed partial class HttpResultPayloads
     private IEnumerable<IOperation> ReturnedResponseValues(SyntaxNode declaration)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return HttpOperations.ReturnValues(ResponseFactoryBody(declaration, model), symbols.Compilation).OfType<IOperation>().Where(ReturnsValue);
+        return HttpOperations.ReturnValues(ResponseBody(declaration, model), symbols.Compilation).OfType<IOperation>().Where(ReturnsValue);
     }
 
-    private IOperation? ResponseFactoryBody(SyntaxNode declaration, SemanticModel model) => model.GetOperation(declaration, cancellationToken) switch
+    private IOperation? ResponseBody(SyntaxNode declaration, SemanticModel model) => model.GetOperation(declaration, cancellationToken) switch
     {
         IAnonymousFunctionOperation callback => callback.Body,
         ILocalFunctionOperation local => local.Body,

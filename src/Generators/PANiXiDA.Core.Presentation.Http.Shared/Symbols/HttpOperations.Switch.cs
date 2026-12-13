@@ -98,10 +98,7 @@ internal static partial class HttpOperations
             }
         }
 
-        if (fallback is not null)
-        {
-            yield return (fallback, null);
-        }
+        yield return (fallback, null);
     }
 
     private static (bool? Match, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected) =>
