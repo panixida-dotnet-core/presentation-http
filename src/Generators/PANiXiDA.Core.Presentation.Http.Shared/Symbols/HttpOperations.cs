@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
-internal static class HttpOperations
+internal static partial class HttpOperations
 {
     internal static bool CanInspectImplementation(IMethodSymbol method, Compilation compilation)
     {
@@ -99,30 +99,6 @@ internal static class HttpOperations
     {
         return ReceiverArgument(invocation)?.Value ?? invocation.Instance;
     }
-
-    internal static IOperation DelegateReceiver(IInvocationOperation invocation)
-    {
-        var receiver = invocation.Instance!;
-        if (receiver is not IConditionalAccessInstanceOperation)
-        {
-            return receiver;
-        }
-
-        var operation = invocation.Parent;
-        while (operation is not IConditionalAccessOperation)
-        {
-            operation = operation!.Parent;
-        }
-
-        return ((IConditionalAccessOperation)operation).Operation;
-    }
-
-    internal static IOperation[] DelegateCoalesceOperands(ICoalesceOperation coalesce, IOperation? resolved) => resolved switch
-    {
-        { ConstantValue: { HasValue: true, Value: null } } => [coalesce.WhenNull],
-        IAnonymousFunctionOperation or IMethodReferenceOperation => [coalesce.Value],
-        _ => [coalesce.Value, coalesce.WhenNull]
-    };
 
     internal static IArgumentOperation? ReceiverArgument(IInvocationOperation invocation)
     {

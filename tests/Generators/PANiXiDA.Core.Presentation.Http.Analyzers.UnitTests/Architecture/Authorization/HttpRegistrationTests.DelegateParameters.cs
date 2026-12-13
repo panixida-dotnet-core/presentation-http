@@ -80,10 +80,13 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Invoking combined delegates checks every registration independently")]
-    [InlineData("", "", 2)]
-    [InlineData(".AllowAnonymous()", "", 1)]
-    [InlineData(".AllowAnonymous()", ".RequireAuthorization()", 0)]
-    public async Task AuthorizationForCombinedMappingDelegates(string firstPolicy, string secondPolicy, int missing)
+    [InlineData("first + second", "", "", 2)]
+    [InlineData("first + second", ".AllowAnonymous()", "", 1)]
+    [InlineData("first + second", ".AllowAnonymous()", ".RequireAuthorization()", 0)]
+    [InlineData("(Action)Delegate.Combine(first, second)!", "", "", 2)]
+    [InlineData("(Action)Delegate.Combine(new Delegate?[] { first, second })!", ".AllowAnonymous()", "", 1)]
+    [InlineData("(Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[first, second])!", "", "", 2)]
+    public async Task AuthorizationForCombinedMappingDelegates(string combined, string firstPolicy, string secondPolicy, int missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
@@ -92,7 +95,7 @@ public sealed partial class HttpRegistrationTests
             {
                 Action first = () => builder.MapGet("/first", TypedResults.NoContent){{firstPolicy}};
                 Action second = () => builder.MapGet("/second", TypedResults.NoContent){{secondPolicy}};
-                Action register = first + second;
+                Action register = {{combined}};
                 register();
             }
             """);
@@ -108,11 +111,36 @@ public sealed partial class HttpRegistrationTests
         }
     }
 
+    [Theory(DisplayName = "A null or opaque delegate list does not establish a mapping callback")]
+    [InlineData("(Delegate?[]?)null")]
+    [InlineData("(ReadOnlySpan<Delegate?>)new EmptyList()")]
+    public async Task AuthorizationForUnresolvedDelegateList(string delegates)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action unused = () => builder.MapGet("/unused", TypedResults.NoContent);
+                var register = (Action?)Delegate.Combine({{delegates}});
+                register?.Invoke();
+            }
+
+            private readonly struct EmptyList
+            {
+                public static explicit operator ReadOnlySpan<Delegate?>(EmptyList list) => [];
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "A combined delegate returns only the last registration's builder")]
-    [InlineData("null", false)]
-    [InlineData("""() => builder.MapGet("/second", Read)""", true)]
-    [InlineData("""Environment.TickCount > 0 ? () => builder.MapGet("/second", Read) : () => builder.MapGet("/third", Read)""", true)]
-    public async Task MetadataForCombinedMappingDelegates(string second, bool missing)
+    [InlineData("first + second", "null", false)]
+    [InlineData("first + second", """() => builder.MapGet("/second", Read)""", true)]
+    [InlineData("first + second", """Environment.TickCount > 0 ? () => builder.MapGet("/second", Read) : () => builder.MapGet("/third", Read)""", true)]
+    [InlineData("(Func<RouteHandlerBuilder>)Delegate.Combine(b: second, a: first)!", """() => builder.MapGet("/second", Read)""", true)]
+    public async Task MetadataForCombinedMappingDelegates(string combined, string second, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
@@ -121,7 +149,7 @@ public sealed partial class HttpRegistrationTests
             {
                 Func<RouteHandlerBuilder> first = () => builder.MapGet("/first", Read);
                 Func<RouteHandlerBuilder>? second = {{second}};
-                var register = first + second;
+                var register = {{combined}};
                 register!().AllowAnonymous().Produces<PaginationResult<string>>();
             }
 
