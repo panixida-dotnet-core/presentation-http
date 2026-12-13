@@ -10,12 +10,14 @@ internal sealed partial class HttpResultPayloads
         ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
     {
         var returnSite = scope.ReturnSite;
-        return region.DescendantNodesAndSelf(node => node is not IfStatementSyntax
+        return region.DescendantNodesAndSelf(node => !IsResponseBranch(node)
                 && (node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)))
-            .Where(node => node is IfStatementSyntax || node != declaration && node is ExpressionSyntax)
+            .Where(node => IsResponseBranch(node) || node != declaration && node is ExpressionSyntax)
             .OrderBy(node => node.Span.End).ThenByDescending(node => node.SpanStart)
             .Aggregate(nonOk, (status, node) => ResponseStatusAfter(node, declaration, returnSite, model, scope, inspected, status));
     }
+
+    private static bool IsResponseBranch(SyntaxNode node) => node is IfStatementSyntax or SwitchStatementSyntax;
 
     private bool ResponseStatusAfterConditional(IfStatementSyntax conditional, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
@@ -51,7 +53,11 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        var flow = model.AnalyzeControlFlow(branch);
+        return HasOnlyResponseReturns(model.AnalyzeControlFlow(branch));
+    }
+
+    private static bool HasOnlyResponseReturns(ControlFlowAnalysis? flow)
+    {
         return flow is { Succeeded: true, EndPointIsReachable: false } && !flow.ExitPoints.IsEmpty
             && flow.ExitPoints.All(exit => exit is ReturnStatementSyntax);
     }

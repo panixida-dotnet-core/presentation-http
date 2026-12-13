@@ -16,12 +16,13 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        if (required && target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope))
+        if (required && (!CanProveAsyncResponseStatus(expression, scope)
+            || target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope)))
         {
             return false;
         }
 
-        for (var node = expression; node != declaration; node = node.Parent!)
+        for (var node = expression; node != declaration && node.Parent != declaration; node = node.Parent!)
         {
             if (!node.Span.Contains(target.Span) && !IsResponseRegion(node, node.Parent!, target, model, scope, required))
             {

@@ -48,6 +48,11 @@ internal sealed partial class HttpResultPayloads
             return ResponseStatusAfterConditional(conditional, declaration, returnSite, model, scope, inspected, nonOk);
         }
 
+        if (expression is SwitchStatementSyntax selection)
+        {
+            return ResponseStatusAfterSwitch(selection, declaration, returnSite, model, scope, inspected, nonOk);
+        }
+
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
             && WritesResponseStatus(operation, scope, inspected, mayWriteOk: false))

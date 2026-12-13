@@ -88,6 +88,21 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 400);", false)]
+    [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else if (Environment.TickCount > 1) ApplyCode(context, 400); else ApplyCode(context, 403);", false)]
+    [InlineData("TypedResults.Empty", "switch (Environment.TickCount > 0) { case true: ApplyCode(context, 404); break; default: ApplyCode(context, 400); break; }", false)]
+    [InlineData("TypedResults.Empty", "switch (Environment.TickCount > 0) { case true: ApplyCode(context, 404); break; case false: ApplyCode(context, 400); break; }", false)]
+    [InlineData("TypedResults.Empty", "switch (Environment.TickCount) { case 0: ApplyCode(context, 404); break; }", true)]
+    [InlineData("TypedResults.Empty", "switch (Environment.TickCount) { case 0: ApplyCode(context, 404); break; default: ApplyCode(context, 200); break; }", true)]
+    [InlineData("TypedResults.Empty", "switch (true) { case true: ApplyCode(context, 404); break; default: ApplyCode(context, 200); break; }", false)]
+    [InlineData("TypedResults.Empty", "switch (false) { case true: ApplyCode(context, 200); break; default: ApplyCode(context, 404); break; }", false)]
+    [InlineData("TypedResults.Empty", "switch (false) { case true: ApplyCode(context, 404); break; }", true)]
+    [InlineData("TypedResults.Empty", "switch (true) { case true when Environment.TickCount > 0: ApplyCode(context, 404); break; default: ApplyCode(context, 400); break; }", false)]
+    [InlineData("TypedResults.Empty", "switch (true) { case true: ApplyCode(context, 404); goto default; default: ApplyCode(context, 200); break; }", true)]
+    [InlineData("TypedResults.Empty", "switch (Environment.TickCount) { case 0: return TypedResults.Ok((PaginationResult<string>)null!); default: ApplyCode(context, 404); break; }", false)]
+    [InlineData("TypedResults.NotFound()", "switch (Environment.TickCount) { case 0: ApplyCode(context, 404); return TypedResults.Empty; default: break; }", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); try { Ignore(setStatus); } catch { switch (Environment.TickCount) { default: ApplyCode(context, 200); break; } }", true)]
+    [InlineData("TypedResults.Empty", "try { Ignore(setStatus); } catch { switch (Environment.TickCount) { default: ApplyCode(context, 404); break; } }", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatusBySwitch(context, Environment.TickCount > 0);", false)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else return TypedResults.Ok((PaginationResult<string>)null!);", false)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) return TypedResults.Ok((PaginationResult<string>)null!); else ApplyCode(context, 404);", false)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 200);", true)]
@@ -249,6 +264,15 @@ public sealed partial class HttpRegistrationTests
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
 
             private static void ApplyCode(HttpContext context, int status) => context.Response.StatusCode = status;
+
+            private static void ApplyStatusBySwitch(HttpContext context, bool flag)
+            {
+                switch (flag)
+                {
+                    case true: ApplyCode(context, 404); break;
+                    default: ApplyCode(context, 400); break;
+                }
+            }
 
             private static void Redirect(HttpContext context, string target) { }
 
