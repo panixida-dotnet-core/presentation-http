@@ -12,7 +12,8 @@ internal sealed partial class HttpRegistrations
 {
     private bool RunsBeforeMappingSuspends(ScopedOperation operation, SyntaxNode? registration = null)
     {
-        return !MappingCanSuspendBefore(operation.Scope, operation.Syntax, registration) || ObservesMappingCompletion(operation.Scope);
+        return !MappingCanFaultBefore(operation, registration)
+            && (!MappingCanSuspendBefore(operation.Scope, operation.Syntax, registration) || ObservesMappingCompletion(operation.Scope));
     }
 
     private bool MappingCanSuspendBefore(MappingScope scope, SyntaxNode point, SyntaxNode? registration = null)

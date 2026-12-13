@@ -59,6 +59,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await Task.WhenAll(GetTasks(context));", true)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), IndeterminateTask);", true)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), OtherGate.CompletedTask);", true)]
+    [InlineData("await Task.WhenAll((Task[])new TaskCollection(context));", true)]
     public async Task PaginationFromAsyncResponseSetter(string apply, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -134,6 +135,13 @@ public sealed partial class HttpRegistrationTests
             private static Task[] GetTasks(HttpContext context) => [SetAfterAwait(context, Task.CompletedTask)];
 
             private static extern Task IndeterminateTask { get; }
+
+            private sealed class TaskCollection(HttpContext context)
+            {
+                public static explicit operator Task[](TaskCollection collection) => collection.CreateTasks();
+
+                private Task[] CreateTasks() => GetTasks(context);
+            }
 
             private static Task ResetAsync(HttpContext context)
             {

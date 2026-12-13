@@ -28,7 +28,7 @@ internal sealed partial class HttpResultPayloads
 
     private IOperation?[] AggregateTaskMembers(IInvocationOperation aggregate)
     {
-        var argument = HttpSymbols.SingleOrDefaultIfUnique(aggregate.Arguments)?.Value;
+        var argument = aggregate.Arguments[0].Value;
         return [.. AggregateTaskValues(argument).Select(value => HttpOperations.AwaitedValue(value, symbols.Compilation, cancellationToken))];
     }
 

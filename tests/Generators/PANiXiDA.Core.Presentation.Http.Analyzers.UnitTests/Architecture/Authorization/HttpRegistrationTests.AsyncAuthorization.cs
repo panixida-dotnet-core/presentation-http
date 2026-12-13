@@ -46,6 +46,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "var gate = Task.CompletedTask; gate = Task.Delay(1); await gate; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.CompletedTask; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.FromResult(1); route.RequireAuthorization();", true)]
+    [InlineData("void", "_ = BeforeUnlessFaulted(route, true);", true)]
+    [InlineData("void", "_ = BeforeUnlessFaulted(route, false);", false)]
+    [InlineData("void", "_ = BeforeUnlessFaulted(route, Environment.TickCount > 0);", true)]
+    [InlineData("void", "_ = BeforeUnlessFaulted(route, true); route.AllowAnonymous();", false)]
+    [InlineData("void", "_ = BeforeUnlessFaultedExpression(route, true);", true)]
+    [InlineData("void", "_ = BeforeUnlessFaultedExpression(route, false);", false)]
+    [InlineData("void", "_ = RecoverBeforePolicy(route, true);", false)]
+    [InlineData("void", "_ = FilterBeforePolicy(route, true);", true)]
+    [InlineData("void", "_ = FaultInCondition(route, true);", true)]
     public async Task AsyncAuthorizationHelper(string signature, string useHelper, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -67,6 +76,43 @@ public sealed partial class HttpRegistrationTests
             {
                 route.RequireAuthorization();
                 await ready;
+            }
+
+            private static async Task BeforeUnlessFaulted(RouteHandlerBuilder route, bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+                route.RequireAuthorization();
+                await Task.CompletedTask;
+            }
+
+            private static async Task BeforeUnlessFaultedExpression(RouteHandlerBuilder route, bool fail)
+            {
+                _ = fail ? throw new InvalidOperationException() : 0;
+                route.RequireAuthorization();
+                await Task.CompletedTask;
+            }
+
+            private static async Task RecoverBeforePolicy(RouteHandlerBuilder route, bool fail)
+            {
+                try { if (fail) throw new InvalidOperationException(); }
+                catch { }
+                route.RequireAuthorization();
+                await Task.CompletedTask;
+            }
+
+            private static async Task FilterBeforePolicy(RouteHandlerBuilder route, bool fail)
+            {
+                try { if (fail) throw new InvalidOperationException(); }
+                catch when (Environment.TickCount > 0) { }
+                route.RequireAuthorization();
+                await Task.CompletedTask;
+            }
+
+            private static async Task FaultInCondition(RouteHandlerBuilder route, bool fail)
+            {
+                if (fail ? throw new InvalidOperationException() : false) route.AllowAnonymous();
+                route.RequireAuthorization();
+                await Task.CompletedTask;
             }
 
             private static async Task Outer(RouteHandlerBuilder route, Task ready) => await After(route, ready);
@@ -119,6 +165,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var route = builder.MapGet(builder.Route, TypedResults.NoContent); await gate; route.RequireAuthorization();", true)]
     [InlineData("await gate; var route = builder.MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization();", false)]
     [InlineData("var route = builder.MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization(); await gate;", false)]
+    [InlineData("if (Environment.TickCount > 0) throw new InvalidOperationException(); var route = builder.MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization(); await gate;", false)]
+    [InlineData("try { var route = builder.MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { } await gate;", true)]
     public async Task AuthorizationBetweenContinuations(string body, bool missing)
     {
         using var workspace = new HttpWorkspace();
