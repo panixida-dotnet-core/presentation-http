@@ -36,7 +36,8 @@ internal sealed partial class HttpRegistrations
         var target = invocation.TargetMethod;
         if (target.MethodKind == MethodKind.DelegateInvoke)
         {
-            return HttpOperations.ResolveLocalValue(invocation.Instance, cancellationToken) switch
+            var receiver = ScopedOrigin(new ScopedOperation(scope, invocation.Instance!));
+            return receiver.Operation switch
             {
                 IAnonymousFunctionOperation lambda => MappingCalls(lambda.Symbol, scope, invocation, lambda),
                 IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation),
@@ -54,7 +55,7 @@ internal sealed partial class HttpRegistrations
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
         && !method.IsVirtual && !method.IsOverride && !method.IsAbstract
         && (method.MethodKind == MethodKind.LocalFunction || method.Parameters.Any(parameter =>
-            IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
+            parameter.Type.TypeKind == TypeKind.Delegate || IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
     private static bool IsBuilderType(ITypeSymbol type, INamedTypeSymbol? contract) =>
         HttpSymbols.Same(type, contract) || type.AllInterfaces.Any(@interface => HttpSymbols.Same(@interface, contract));
