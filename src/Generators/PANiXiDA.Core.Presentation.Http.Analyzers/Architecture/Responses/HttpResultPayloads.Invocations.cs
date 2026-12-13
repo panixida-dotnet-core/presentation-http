@@ -75,7 +75,7 @@ internal sealed partial class HttpResultPayloads
             IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited, scopedCallback: scoped),
             IConditionalOperation choice => ConditionalCallbackPayloads(choice, visited),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => SuccessPayloads(arm.Value, visited)),
-            ICoalesceOperation choice => HttpOperations.DelegateCoalesceOperands(choice, BindCallback(choice.Value).Operation)
+            ICoalesceOperation choice => HttpOperations.CoalesceOperands(choice, BindCallback(choice.Value).Operation)
                 .SelectMany(operand => SuccessPayloads(operand, visited)),
             _ => []
         };

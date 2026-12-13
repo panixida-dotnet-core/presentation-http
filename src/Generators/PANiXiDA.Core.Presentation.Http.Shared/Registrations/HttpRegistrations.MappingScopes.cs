@@ -88,9 +88,14 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<MappingScope> CoalescingDelegateScopes(ScopedOperation origin, ICoalesceOperation coalesce, MappingScope scope,
         IInvocationOperation invocation, bool alternative)
     {
+        var operands = CoalescedValues(origin, coalesce);
+        return operands.SelectMany(operand => DelegateScopes(operand, scope, invocation, alternative || operands.Length > 1));
+    }
+
+    private ScopedOperation[] CoalescedValues(ScopedOperation origin, ICoalesceOperation coalesce)
+    {
         var left = ScopedOrigin(origin.With(coalesce.Value)).Operation;
-        var operands = HttpOperations.DelegateCoalesceOperands(coalesce, left);
-        return operands.SelectMany(operand => DelegateScopes(origin.With(operand), scope, invocation, alternative || operands.Length > 1));
+        return [.. HttpOperations.CoalesceOperands(coalesce, left).Select(origin.With)];
     }
 
     private IEnumerable<MappingScope> ConditionalDelegateScopes(ScopedOperation origin, IConditionalOperation conditional, MappingScope scope,

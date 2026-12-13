@@ -22,7 +22,7 @@ internal static partial class HttpOperations
         return ((IConditionalAccessOperation)operation).Operation;
     }
 
-    internal static IOperation[] DelegateCoalesceOperands(ICoalesceOperation coalesce, IOperation? resolved) => resolved switch
+    internal static IOperation[] CoalesceOperands(ICoalesceOperation coalesce, IOperation? resolved) => resolved switch
     {
         { ConstantValue: { HasValue: true, Value: null } } => [coalesce.WhenNull],
         IAnonymousFunctionOperation or IMethodReferenceOperation => [coalesce.Value],

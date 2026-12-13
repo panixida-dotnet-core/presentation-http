@@ -37,7 +37,7 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
     private IEnumerable<Handler> CoalescingHandlers(HttpHandlerValue argument, ICoalesceOperation coalesce, IReadOnlyList<IMethodSymbol> factories)
     {
         var left = argument.Resolve?.Invoke(coalesce.Value).Operation ?? HttpOperations.ResolveLocalValue(coalesce.Value, cancellationToken);
-        return HttpOperations.DelegateCoalesceOperands(coalesce, left).SelectMany(operand => ResolveOperand(argument, operand, factories));
+        return HttpOperations.CoalesceOperands(coalesce, left).SelectMany(operand => ResolveOperand(argument, operand, factories));
     }
 
     private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)

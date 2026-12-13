@@ -59,4 +59,54 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A coalesced endpoint builder inherits authorization only from the builder selected at the registration")]
+    [InlineData("null", IntentGroupMapping, true)]
+    [InlineData("null", "EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();", false)]
+    [InlineData("MaybeOther()", "EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();", true)]
+    public async Task AuthorizationForCoalescedEndpointBuilder(string optional, string group, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(group);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                EndpointMapBuilder? optional = {{optional}};
+                var routes = optional ?? builder;
+                routes.MapGet(builder.Route, TypedResults.NoContent);
+            }
+
+            private static extern EndpointMapBuilder? MaybeOther();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Theory(DisplayName = "Metadata on a coalesced registration applies to the route it can select")]
+    [InlineData("null", true)]
+    [InlineData("MaybeOther()", false)]
+    public async Task MetadataForCoalescedRegistration(string optional, bool registerBeforeCoalescing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        var mapping = registerBeforeCoalescing ? "var existing = builder.MapGet(builder.Route, Read);" : string.Empty;
+        var fallback = registerBeforeCoalescing ? "existing" : "builder.MapGet(builder.Route, Read)";
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{mapping}}
+                RouteHandlerBuilder? optional = {{optional}};
+                var route = optional ?? {{fallback}};
+                route.AllowAnonymous().Produces<PaginationResult<string>>();
+            }
+
+            private static extern RouteHandlerBuilder? MaybeOther();
+            private static IResult Read(PaginationParameters paginationParameters) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
 }
