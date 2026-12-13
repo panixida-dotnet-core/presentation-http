@@ -36,6 +36,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false ? " + FirstRoute + " : " + SecondRoute, 1)]
     [InlineData("Enabled ? (Enabled ? " + FirstRoute + " : " + SecondRoute + ") : " + AllowedFirstRoute, 2)]
     [InlineData("Enabled switch { true => " + AllowedFirstRoute + ", _ => " + SecondRoute + " }", 1)]
+    [InlineData("true switch { true => " + AllowedFirstRoute + ", _ => " + SecondRoute + " }", 0)]
+    [InlineData("false switch { true => " + AllowedFirstRoute + ", _ => " + SecondRoute + " }", 1)]
+    [InlineData("Choose(true, true)", 0)]
+    [InlineData("Choose(true, false)", 1)]
+    [InlineData("Choose(true, Enabled)", 1)]
     public async Task SelectedMappingDelegate(string selection, int expected)
     {
         using var workspace = new HttpWorkspace();
@@ -45,6 +50,12 @@ public sealed partial class HttpRegistrationTests
             {
                 Action register = {{selection}};
                 register();
+
+                Action Choose(bool selected, bool include) => selected switch
+                {
+                    true when include => {{AllowedFirstRoute}},
+                    _ => {{SecondRoute}}
+                };
             }
 
             private static bool Enabled => Environment.TickCount > 0;
@@ -79,23 +90,29 @@ public sealed partial class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "A delegate that may never run cannot authorize a previously mapped route")]
-    public async Task ConditionalDelegatePolicy()
+    [Theory(DisplayName = "Policy for a previously mapped route must run on the selected delegate path")]
+    [InlineData("Enabled ? () => route.AllowAnonymous() : () => { }", true)]
+    [InlineData("true ? () => route.AllowAnonymous() : () => { }", false)]
+    [InlineData("true switch { true => () => route.AllowAnonymous(), _ => () => { } }", false)]
+    [InlineData("Enabled ? (true switch { true => () => route.AllowAnonymous(), _ => () => { } }) : () => { }", true)]
+    public async Task ConditionalDelegatePolicy(string choice, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
-        workspace.AddEndpoint("ListEndpoint", """
+        workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
                 var route = builder.MapGet(builder.Route, TypedResults.NoContent);
-                Action protect = Environment.TickCount > 0 ? () => route.AllowAnonymous() : () => { };
+                Action protect = {{choice}};
                 protect();
             }
+
+            private static bool Enabled => Environment.TickCount > 0;
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
     [Fact(DisplayName = "Conditional access resolves the delegate even when its result is used in a chain")]

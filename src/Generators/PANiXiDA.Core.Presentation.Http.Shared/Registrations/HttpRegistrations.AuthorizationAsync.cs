@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -57,7 +55,8 @@ internal sealed partial class HttpRegistrations
 
         var invocation = scope.Invocation!;
         var observation = HttpOperations.Invocations(MappingDeclaration(caller), symbols.Compilation, includeNestedFunctions: false, cancellationToken)
-            .FirstOrDefault(wait => ObservesMappingTask(BlockingMappingTask(wait), invocation) && RunsWith(wait.Syntax, invocation.Syntax));
+            .FirstOrDefault(wait => ObservesMappingTask(HttpOperations.BlockingTask(wait, symbols.Compilation, cancellationToken), invocation)
+                && RunsWith(wait.Syntax, invocation.Syntax));
         if (observation is not null && !MappingCanSuspendBefore(caller, observation.Syntax))
         {
             return true;
@@ -69,24 +68,9 @@ internal sealed partial class HttpRegistrations
     private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation)
     {
         return HttpOperations.SameSyntax(task, invocation)
-            || task is IInvocationOperation aggregate && HttpOperations.IsTaskWhenAll(aggregate, symbols.Compilation)
+            || task is IInvocationOperation aggregate && HttpOperations.IsTaskAggregate(aggregate, symbols.Compilation)
             && HttpOperations.AggregateTaskValues(aggregate.Arguments[0].Value, cancellationToken)
                 .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation));
-    }
-
-    private IOperation? BlockingMappingTask(IInvocationOperation call)
-    {
-        if (call.TargetMethod.Name == nameof(Task.Wait) && call.TargetMethod.Parameters.IsEmpty
-            && HttpOperations.IsDeclaredBy(call, symbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task)))
-        {
-            return HttpOperations.ResolveLocalValue(call.Instance, cancellationToken);
-        }
-
-        return call.TargetMethod.Name == nameof(TaskAwaiter.GetResult)
-            && HttpOperations.ResolveLocalValue(call.Instance, cancellationToken) is IInvocationOperation awaiter
-            && awaiter.TargetMethod.Name == nameof(Task.GetAwaiter)
-            && HttpOperations.IsFrameworkAwaitable(awaiter.TargetMethod.ContainingType, symbols.Compilation)
-            ? HttpOperations.ResolveLocalValue(awaiter.Instance, cancellationToken) : null;
     }
 
     private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)

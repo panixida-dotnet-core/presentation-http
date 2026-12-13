@@ -94,11 +94,10 @@ internal sealed partial class HttpResultPayloads
                 && MayAssignOkStatus(status.Value, scope) == mayWriteOk;
         }
 
-        if (operation is IAwaitOperation awaited)
+        if (CompletedResponseCall(operation) is { } completed)
         {
-            return HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) is IInvocationOperation completed
-                && InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, readsReturnValue: true,
-                    matchesAnyTarget: mayWriteOk, completion: awaited), inspected);
+            return InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, readsReturnValue: true,
+                matchesAnyTarget: mayWriteOk, completion: operation), inspected);
         }
 
         if (operation is IInvocationOperation clear && clear.TargetMethod.Name == ClearMethod && HttpOperations.IsDeclaredBy(clear, responseExtensions))
@@ -113,7 +112,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        if (invocation.Completion is not null && IsTaskWhenAll(invocation.Call))
+        if (invocation.Completion is not null && HttpOperations.IsTaskAggregate(invocation.Call, symbols.Compilation))
         {
             return AggregateTasksWriteResponseStatus(invocation, inspected);
         }

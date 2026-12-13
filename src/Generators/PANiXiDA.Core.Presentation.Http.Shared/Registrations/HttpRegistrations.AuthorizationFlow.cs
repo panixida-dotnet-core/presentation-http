@@ -22,12 +22,13 @@ internal sealed partial class HttpRegistrations
         var ancestors = syntax.Ancestors().TakeWhile(node => node is not
             (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax));
         var statement = syntax.FirstAncestorOrSelf<StatementSyntax>();
-        if (ConditionalBranches(syntax, statement).Any())
+        var expressionLambda = operation.Scope.Lambda?.Syntax is LambdaExpressionSyntax { ExpressionBody: not null } lambda ? lambda : null;
+        if (ConditionalBranches(syntax, (SyntaxNode?)expressionLambda ?? statement).Any())
         {
             return false;
         }
 
-        if (operation.Scope.Lambda?.Syntax is LambdaExpressionSyntax { ExpressionBody: not null } || ancestors.OfType<ArrowExpressionClauseSyntax>().Any())
+        if (expressionLambda is not null || ancestors.OfType<ArrowExpressionClauseSyntax>().Any())
         {
             return true;
         }

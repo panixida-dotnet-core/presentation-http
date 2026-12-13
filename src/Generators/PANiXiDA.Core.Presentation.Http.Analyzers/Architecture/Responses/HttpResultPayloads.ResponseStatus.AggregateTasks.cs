@@ -9,8 +9,6 @@ internal sealed partial class HttpResultPayloads
 {
     private readonly INamedTypeSymbol? taskType = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task);
 
-    private bool IsTaskWhenAll(IInvocationOperation call) => HttpOperations.IsTaskWhenAll(call, symbols.Compilation);
-
     private bool AggregateTasksWriteResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
         var members = AggregateTaskMembers(invocation.Call);
@@ -29,10 +27,6 @@ internal sealed partial class HttpResultPayloads
         return [.. HttpOperations.AggregateTaskValues(argument, cancellationToken)
             .Select(value => HttpOperations.AwaitedValue(value, symbols.Compilation, cancellationToken))];
     }
-
-    private IOperation?[] AwaitedAggregateMembers(IAwaitOperation awaited) =>
-        HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) is IInvocationOperation aggregate && IsTaskWhenAll(aggregate)
-            ? AggregateTaskMembers(aggregate) : [];
 
     private bool AggregateTasksLeaveNonOk(ResponseInvocation[] calls, List<ResponseScope> inspected)
     {

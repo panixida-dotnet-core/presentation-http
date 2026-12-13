@@ -20,8 +20,7 @@ internal static partial class HttpOperations
     internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken)
     {
         var operand = ResolveLocalValue(operation, cancellationToken);
-        if (operand is IInvocationOperation configure && configure.TargetMethod.Name == nameof(Task.ConfigureAwait)
-            && IsFrameworkAwaitable(configure.TargetMethod.ContainingType, compilation))
+        if (operand is IInvocationOperation configure && IsFrameworkConfigureAwait(configure, compilation))
         {
             return ResolveLocalValue(configure.Instance, cancellationToken);
         }
@@ -32,8 +31,11 @@ internal static partial class HttpOperations
     internal static bool IsFrameworkAwaitable(INamedTypeSymbol type, Compilation compilation) => s_awaitableTypes.Any(name =>
         HttpSymbols.Same(compilation.GetTypeByMetadataName(name), type.OriginalDefinition));
 
-    internal static bool IsTaskWhenAll(IInvocationOperation call, Compilation compilation) => call.TargetMethod.Name == nameof(Task.WhenAll)
-        && IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task));
+    private static bool IsFrameworkConfigureAwait(IInvocationOperation call, Compilation compilation) =>
+        call.TargetMethod.Name == nameof(Task.ConfigureAwait) && IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation);
+
+    internal static bool IsTaskAggregate(IInvocationOperation call, Compilation compilation) => call.TargetMethod.Name == nameof(Task.WhenAll)
+        ? IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task)) : IsBlockingTaskJoin(call, compilation);
 
     internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) => argument switch
     {
@@ -68,6 +70,6 @@ internal static partial class HttpOperations
             parent = conversion.Parent;
         }
 
-        return parent is IArgumentOperation { Parent: IInvocationOperation call } && IsTaskWhenAll(call, compilation);
+        return parent is IArgumentOperation { Parent: IInvocationOperation call } && IsTaskAggregate(call, compilation);
     }
 }

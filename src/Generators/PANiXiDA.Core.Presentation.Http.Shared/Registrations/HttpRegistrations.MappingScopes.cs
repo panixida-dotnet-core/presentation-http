@@ -57,10 +57,9 @@ internal sealed partial class HttpRegistrations
                 [MappingCalls(lambda.Symbol, scope, invocation, lambda, alternative, lexicalParent: origin.Scope)],
             IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation, alternative, lexicalParent: origin.Scope),
             ISimpleAssignmentOperation assignment => DelegateScopes(origin.With(assignment.Value), scope, invocation, alternative),
-            IConditionalOperation conditional => ConditionalDelegateScopes(origin, conditional, scope, invocation, alternative),
-            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
-                DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),
-            ICoalesceOperation coalesce => CoalescingDelegateScopes(origin, coalesce, scope, invocation, alternative),
+            IConditionalOperation conditional => SelectedDelegateScopes(ConditionalValues(origin, conditional), scope, invocation, alternative),
+            ISwitchExpressionOperation selection => SelectedDelegateScopes(SwitchValues(origin, selection), scope, invocation, alternative),
+            ICoalesceOperation coalesce => SelectedDelegateScopes(CoalescedValues(origin, coalesce), scope, invocation, alternative),
             IInvocationOperation => FactoryDelegateScopes(origin, scope, invocation, alternative),
             _ => []
         };
@@ -93,24 +92,14 @@ internal sealed partial class HttpRegistrations
         return values.SelectMany(value => DelegateScopes(value, scope, invocation, alternative || values.Length > 1 || value.Scope.Alternative));
     }
 
-    private IEnumerable<MappingScope> CoalescingDelegateScopes(ScopedOperation origin, ICoalesceOperation coalesce, MappingScope scope,
-        IInvocationOperation invocation, bool alternative)
-    {
-        var operands = CoalescedValues(origin, coalesce);
-        return operands.SelectMany(operand => DelegateScopes(operand, scope, invocation, alternative || operands.Length > 1));
-    }
+    private IEnumerable<MappingScope> SelectedDelegateScopes(ScopedOperation[] operands, MappingScope scope,
+        IInvocationOperation invocation, bool alternative) =>
+        operands.SelectMany(operand => DelegateScopes(operand, scope, invocation, alternative || operands.Length > 1));
 
     private ScopedOperation[] CoalescedValues(ScopedOperation origin, ICoalesceOperation coalesce)
     {
         var left = ScopedOrigin(origin.With(coalesce.Value)).Operation;
         return [.. HttpOperations.CoalesceOperands(coalesce, left).Select(origin.With)];
-    }
-
-    private IEnumerable<MappingScope> ConditionalDelegateScopes(ScopedOperation origin, IConditionalOperation conditional, MappingScope scope,
-        IInvocationOperation invocation, bool alternative)
-    {
-        var operands = ConditionalValues(origin, conditional);
-        return operands.SelectMany(operand => DelegateScopes(operand, scope, invocation, alternative || operands.Length > 1));
     }
 
     private ScopedOperation[] ConditionalValues(ScopedOperation origin, IConditionalOperation conditional)
@@ -122,6 +111,9 @@ internal sealed partial class HttpRegistrations
 
         return [origin.With(conditional.WhenTrue), origin.With(conditional.WhenFalse!)];
     }
+
+    private ScopedOperation[] SwitchValues(ScopedOperation origin, ISwitchExpressionOperation selection) =>
+        [.. HttpOperations.ReachableSwitchArms(selection, operand => ScopedOrigin(origin.With(operand)).Operation).Select(arm => origin.With(arm.Value))];
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,
         bool alternative = false, MappingScope? lexicalParent = null) =>

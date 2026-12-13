@@ -10,6 +10,17 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = SetBeforeAwait(context, new TaskCompletionSource().Task);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
+    [InlineData("SetAfterAwait(context, Task.Delay(1)).GetAwaiter().GetResult();", false)]
+    [InlineData("SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(false).GetAwaiter().GetResult();", false)]
+    [InlineData("var pending = Forward(context, Task.Delay(1)); pending.Wait();", false)]
+    [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); _ = pending.Wait(0);", true)]
+    [InlineData("Task.WhenAll(SetAfterAwait(context, Task.Delay(1))).Wait();", false)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, Task.Delay(1)) }; Task.WaitAll(tasks);", false)]
+    [InlineData("_ = Task.WaitAll([SetAfterAwait(context, new TaskCompletionSource().Task)], 0);", true)]
+    [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task); WaitAll([Task.CompletedTask]); static void WaitAll(Task[] tasks) { }", true)]
+    [InlineData("SetUnlessFaulted(context, true).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();", true)]
+    [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task); new OpaqueObservation().GetAwaiter().GetResult();", true)]
+    [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task); OpaqueObservation.Create().GetAwaiter().GetResult();", true)]
     [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask); await pending;", false)]
     [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
     [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
@@ -201,6 +212,13 @@ public sealed partial class HttpRegistrationTests
                 public static Task CompletedTask => IndeterminateTask;
                 public Task Task => System.Threading.Tasks.Task.CompletedTask;
                 public void SetResult() { }
+            }
+
+            private sealed class OpaqueObservation
+            {
+                public static OpaqueObservation Create() => new();
+                public OpaqueObservation GetAwaiter() => this;
+                public void GetResult() { }
             }
             """);
 

@@ -92,7 +92,7 @@ internal sealed partial class HttpRegistrations
         || (receiver.Operation switch
         {
             IConditionalOperation selection => SelectedRegistrationMatches(ConditionalValues(receiver, selection), mapping),
-            ISwitchExpressionOperation selection => selection.Arms.Any(arm => BranchSelects(receiver.With(arm.Value), mapping)),
+            ISwitchExpressionOperation selection => SelectedRegistrationMatches(SwitchValues(receiver, selection), mapping),
             ICoalesceOperation coalesce => SelectedRegistrationMatches(CoalescedValues(receiver, coalesce), mapping),
             IInvocationOperation invocation => SelectsHelperResult(receiver, invocation, mapping),
             _ => false
@@ -124,7 +124,7 @@ internal sealed partial class HttpRegistrations
         return origin.Operation switch
         {
             IConditionalOperation selection => ConditionalValues(origin, selection).SelectMany(operand => AuthorizationPaths(operand, [.. targets, origin])),
-            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => AuthorizationPaths(origin.With(arm.Value), [.. targets, origin])),
+            ISwitchExpressionOperation selection => SwitchValues(origin, selection).SelectMany(operand => AuthorizationPaths(operand, [.. targets, origin])),
             ICoalesceOperation coalesce => CoalescedValues(origin, coalesce).SelectMany(operand => AuthorizationPaths(operand, [.. targets, origin])),
             IInvocationOperation group when IsMapGroup(group) => AuthorizationPaths(origin.With(HttpOperations.Receiver(group)!), [.. targets, origin]),
             IInvocationOperation => ReturnedBuilderPaths(origin, targets),

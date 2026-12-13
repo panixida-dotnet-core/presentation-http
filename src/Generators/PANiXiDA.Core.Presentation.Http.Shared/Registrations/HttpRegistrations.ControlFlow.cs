@@ -54,9 +54,9 @@ internal sealed partial class HttpRegistrations
             || finalStatement is ReturnStatementSyntax && flow.ExitPoints.SequenceEqual([finalStatement]);
     }
 
-    private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, StatementSyntax? statement)
+    private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, SyntaxNode? boundary)
     {
-        for (var node = expression; node != statement && node.Parent is { } parent; node = parent)
+        for (var node = expression; node != boundary && node.Parent is { } parent; node = parent)
         {
             if (parent switch
             {
