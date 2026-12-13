@@ -125,6 +125,9 @@ internal sealed partial class HttpResultPayloads
         internal ResponseInvocation WithAnyTarget() => new(Call, Scope, ReadsReturnValue, matchesAnyTarget: true,
             completion: Completion, observedInvocation: observedInvocation);
 
+        internal ResponseInvocation ForDeferredEffects() => new(Call, Scope, matchesAnyTarget: true,
+            completion: Completion, observedInvocation: observedInvocation);
+
         internal ResponseInvocation ForwardCompletion(IInvocationOperation forwarded, ResponseScope scope) => new(forwarded, scope,
             readsReturnValue: true, matchesAnyTarget: MatchesAnyTarget, completion: Completion, observedInvocation: ObservedInvocation);
 

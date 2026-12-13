@@ -50,4 +50,31 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
     }
+
+    [Fact(DisplayName = "An unresolved switch target does not prove the response status")]
+    public async Task PaginationHandlesUnresolvedSwitchTarget()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
+
+            private static IResult Handle(PaginationParameters parameters, HttpContext context, bool usePage, int choice)
+            {
+                if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
+                context.Response.StatusCode = 404;
+                switch (choice)
+                {
+                    case 0: goto case 1;
+                    default: break;
+                }
+
+                return Results.Empty;
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project, "CS0159", "CS0163");
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(["PHTTP017"]);
+    }
 }

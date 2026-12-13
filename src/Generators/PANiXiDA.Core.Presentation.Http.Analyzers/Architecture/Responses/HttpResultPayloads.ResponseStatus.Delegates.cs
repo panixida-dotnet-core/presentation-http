@@ -52,7 +52,7 @@ internal sealed partial class HttpResultPayloads
         if (invocation.ReadsReturnValue)
         {
             var last = HttpOperations.LastDelegateOperand(operands, ResolveResponseArgument, cancellationToken);
-            return last >= 0 && InspectResponseDelegate(operands[last].Operation, operands[last].Scope, invocation, inspected, inspect);
+            return last >= 0 && InspectAwaitedResponseDelegates(operands, last, invocation, inspected, inspect);
         }
 
         if (!reachableOnly || invocation.MatchesAnyTarget)
@@ -64,6 +64,22 @@ internal sealed partial class HttpResultPayloads
         return operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
             || nonOk && !InspectResponseDelegate(operand.Operation, operand.Scope, possible, inspected,
                 target => MayRestoreOk(target, inspected)));
+    }
+
+    private bool InspectAwaitedResponseDelegates((IOperation Operation, ResponseScope Scope)[] operands, int last,
+        ResponseInvocation invocation, List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
+    {
+        var final = operands[last];
+        var finalEffect = InspectResponseDelegate(final.Operation, final.Scope, invocation, inspected, inspect);
+        if (invocation.Completion is null || finalEffect == invocation.MatchesAnyTarget)
+        {
+            return finalEffect;
+        }
+
+        var earlier = invocation.ForDeferredEffects();
+        var mayReset = operands.Take(last).Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, earlier, inspected,
+            target => target.Method.IsAsync ? MayRestoreOk(target, inspected) : ForwardedCompletionWritesStatus(target, earlier, inspected)));
+        return mayReset == invocation.MatchesAnyTarget;
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -30,8 +31,26 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ResponseStatusInSection(SwitchSectionSyntax section, SemanticModel model, ResponseScope scope,
-        List<ResponseScope> inspected, bool nonOk) => !ResponseNodes(section).OfType<GotoStatementSyntax>().Any()
-        && ResponseStatusIn(section, section, model, scope, inspected, nonOk);
+        List<ResponseScope> inspected, bool nonOk) => ResponseNodes(section).OfType<GotoStatementSyntax>().Any()
+        ? nonOk && SwitchJumpsPreserveStatus(section, (SwitchStatementSyntax)section.Parent!, model, scope, inspected, [])
+        : ResponseStatusIn(section, section, model, scope, inspected, nonOk);
+
+    private bool SwitchJumpsPreserveStatus(SwitchSectionSyntax section, SwitchStatementSyntax selection, SemanticModel model,
+        ResponseScope scope, List<ResponseScope> inspected, HashSet<SwitchSectionSyntax> visited)
+    {
+        return !visited.Add(section) || !MayRestoreOkIn(section, section, scope.ReturnSite, model, scope, inspected)
+            && ResponseNodes(section).OfType<GotoStatementSyntax>()
+                .Where(jump => IsResponseExpression(jump, section, scope.ReturnSite, model, scope, required: false))
+                .All(jump => SwitchJumpTarget(jump, selection, model) is { } target
+                    && SwitchJumpsPreserveStatus(target, selection, model, scope, inspected, visited));
+    }
+
+    private SwitchSectionSyntax? SwitchJumpTarget(GotoStatementSyntax jump, SwitchStatementSyntax selection, SemanticModel model)
+    {
+        var branch = model.GetOperation(jump, cancellationToken) as IBranchOperation;
+        var target = branch?.Target.DeclaringSyntaxReferences.FirstOrDefault();
+        return target is null ? null : selection.Sections.FirstOrDefault(section => section.Span.Contains(target.Span));
+    }
 
     private bool CanSkipSwitchResponseWrite(SyntaxNode expression, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {
