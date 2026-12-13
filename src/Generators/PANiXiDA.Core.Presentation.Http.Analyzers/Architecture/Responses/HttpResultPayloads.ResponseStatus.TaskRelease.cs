@@ -10,8 +10,8 @@ internal sealed partial class HttpResultPayloads
 {
     private const string CompletionSourceType = "System.Threading.Tasks.TaskCompletionSource";
     private const string GenericCompletionSourceType = CompletionSourceType + "`1";
-    private const string CompletionSourceTask = nameof(TaskCompletionSource<object>.Task);
-    private const string CompleteTask = nameof(TaskCompletionSource<object>.SetResult);
+    private const string CompletionSourceTask = nameof(TaskCompletionSource<>.Task);
+    private const string CompleteTask = nameof(TaskCompletionSource<>.SetResult);
 
     private bool AwaitsReleaseAfter(SyntaxNode expression, SyntaxNode declaration, ResponseScope scope, SemanticModel callerModel,
         SyntaxNode caller, IEnumerable<SyntaxNode> resets)
@@ -26,8 +26,8 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsReleasedAfter(IOperation awaited, SemanticModel model, SyntaxNode caller, IEnumerable<SyntaxNode> resets)
     {
-        if (awaited is not IPropertyReferenceOperation { Property.Name: CompletionSourceTask, Instance: ILocalReferenceOperation source } task
-            || !IsTaskCompletionSource(task.Property.ContainingType)
+        if (awaited is not IPropertyReferenceOperation { Property.Name: CompletionSourceTask, Instance: ILocalReferenceOperation source } taskProperty
+            || !IsTaskCompletionSource(taskProperty.Property.ContainingType)
             || HttpOperations.LocalValue(source, cancellationToken) is not IObjectCreationOperation
             {
                 Syntax.Parent.Parent.Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block }
@@ -45,16 +45,16 @@ internal sealed partial class HttpResultPayloads
     {
         var uses = caller.DescendantNodes().OfType<IdentifierNameSyntax>().Where(identifier => identifier.Identifier.ValueText == source.Local.Name)
             .Select(identifier => model.GetOperation(identifier, cancellationToken)).OfType<ILocalReferenceOperation>()
-            .Where(reference => HttpSymbols.Same(reference.Local, source.Local));
+            .Where(reference => HttpSymbols.Same(reference.Local, source.Local)).Select(reference => reference.Parent);
         SyntaxNode? release = null;
         foreach (var use in uses)
         {
-            if (use.Parent is IPropertyReferenceOperation { Property.Name: CompletionSourceTask })
+            if (use is IPropertyReferenceOperation { Property.Name: CompletionSourceTask })
             {
                 continue;
             }
 
-            if (release is not null || use.Parent is not IInvocationOperation invocation || invocation.TargetMethod.Name != CompleteTask)
+            if (release is not null || use is not IInvocationOperation invocation || invocation.TargetMethod.Name != CompleteTask)
             {
                 return null;
             }

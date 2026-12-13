@@ -9,10 +9,10 @@ internal sealed partial class HttpRegistrations
     {
         if (ProjectSyntax(mapping, declaration.Scope) is { } projected)
         {
-            return RunsWith(declaration.Syntax, projected);
+            return RunsWith(declaration.Syntax, projected) && RunsBeforeMappingSuspends(declaration, projected);
         }
 
-        return !declaration.Scope.Alternative && RunsOnEntry(declaration)
+        return !declaration.Scope.Alternative && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
             && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
     }
 

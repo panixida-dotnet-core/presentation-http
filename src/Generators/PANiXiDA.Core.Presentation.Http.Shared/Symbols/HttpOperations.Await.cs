@@ -1,0 +1,30 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+internal static partial class HttpOperations
+{
+    private static readonly string[] s_awaitableTypes =
+        [HttpMetadataNames.Task, HttpMetadataNames.TaskOfValue, HttpMetadataNames.ValueTask, HttpMetadataNames.ValueTaskOfValue];
+
+    internal static IEnumerable<SyntaxNode> ExecutableNodes(SyntaxNode declaration) => declaration
+        .DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
+
+    internal static bool IsSuspension(SyntaxNode node) => node.ChildTokens().Any(token => token.IsKind(SyntaxKind.AwaitKeyword));
+
+    internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken)
+    {
+        var operand = ResolveLocalValue(operation, cancellationToken);
+        if (operand is IInvocationOperation configure && configure.TargetMethod.Name == nameof(Task.ConfigureAwait)
+            && s_awaitableTypes.Any(name => HttpSymbols.Same(compilation.GetTypeByMetadataName(name),
+                configure.TargetMethod.ContainingType.OriginalDefinition)))
+        {
+            return ResolveLocalValue(configure.Instance, cancellationToken);
+        }
+
+        return operand;
+    }
+}

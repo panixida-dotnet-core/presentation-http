@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -8,9 +7,6 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private static readonly string[] s_awaitableTypes =
-        [HttpMetadataNames.Task, HttpMetadataNames.TaskOfValue, HttpMetadataNames.ValueTask, HttpMetadataNames.ValueTaskOfValue];
-
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)
     {
         if (!scope.Method.IsAsync || scope.Invocation is not { } invocation)
@@ -19,8 +15,8 @@ internal sealed partial class HttpResultPayloads
         }
 
         var declaration = HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
-        var suspends = ResponseNodes(declaration).Any(node => node.SpanStart <= expression.Span.End
-            && node.ChildTokens().Any(token => token.IsKind(SyntaxKind.AwaitKeyword)));
+        var suspends = HttpOperations.ExecutableNodes(declaration).Any(node => node.SpanStart <= expression.Span.End
+            && HttpOperations.IsSuspension(node));
         if (invocation.Completion is null)
         {
             return !required || !suspends;
@@ -43,18 +39,5 @@ internal sealed partial class HttpResultPayloads
 
         return resets.Length == 0 || resets.All(operation => operation is ISimpleAssignmentOperation)
             && AwaitsReleaseAfter(expression, declaration, scope, model, caller, resets.Select(operation => operation!.Syntax));
-    }
-
-    private IOperation? ResponseAwaitedOperand(IOperation? operation)
-    {
-        var operand = HttpOperations.ResolveLocalValue(operation, cancellationToken);
-        if (operand is IInvocationOperation configure && configure.TargetMethod.Name == nameof(Task.ConfigureAwait)
-            && s_awaitableTypes.Any(name => HttpSymbols.Same(symbols.Compilation.GetTypeByMetadataName(name),
-                configure.TargetMethod.ContainingType.OriginalDefinition)))
-        {
-            return HttpOperations.ResolveLocalValue(configure.Instance, cancellationToken);
-        }
-
-        return operand;
     }
 }

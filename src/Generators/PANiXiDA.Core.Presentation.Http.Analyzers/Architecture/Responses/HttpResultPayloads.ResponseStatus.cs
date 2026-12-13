@@ -92,7 +92,7 @@ internal sealed partial class HttpResultPayloads
 
         if (operation is IAwaitOperation awaited)
         {
-            return ResponseAwaitedOperand(awaited.Operation) is IInvocationOperation completed
+            return HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) is IInvocationOperation completed
                 && InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, matchesAnyTarget: mayWriteOk, completion: awaited), inspected);
         }
 
@@ -113,8 +113,7 @@ internal sealed partial class HttpResultPayloads
 
     private static IEnumerable<ExpressionSyntax> ResponseExpressions(SyntaxNode declaration) => ResponseNodes(declaration).OfType<ExpressionSyntax>();
 
-    private static IEnumerable<SyntaxNode> ResponseNodes(SyntaxNode declaration) => declaration
-        .DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
+    private static IEnumerable<SyntaxNode> ResponseNodes(SyntaxNode declaration) => HttpOperations.ExecutableNodes(declaration);
 
     private bool InspectResponseMethod(ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> inspect)
     {
