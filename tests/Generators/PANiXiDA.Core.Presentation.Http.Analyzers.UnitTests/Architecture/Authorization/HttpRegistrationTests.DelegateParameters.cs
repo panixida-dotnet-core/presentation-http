@@ -515,6 +515,13 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "An external or mutable spread is not attributed to its source initializer")]
     [InlineData("Delegate?[] callbacks = [unused]; callbacks[0] = null; Invoke(callbacks);", false)]
     [InlineData("Delegate?[] callbacks = [unused]; callbacks[0] = null; ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; callbacks[0] = null; ((Action?)Delegate.Combine(callbacks))?.Invoke();", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; ((Action?)Delegate.Combine(callbacks))?.Invoke();", true)]
+    [InlineData("Delegate?[] callbacks = [unused]; Clear(callbacks); ((Action?)Delegate.Combine(callbacks))?.Invoke();", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; Combine(callbacks); ((Action?)Delegate.Combine(callbacks))?.Invoke();", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; ClearAndInvoke(builder, callbacks);", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; ((Action?)Delegate.Combine((Delegate?[])(object)callbacks))?.Invoke();", true)]
+    [InlineData("Delegate?[] callbacks = [unused]; _ = new CallbackConsumer(callbacks); ((Action?)Delegate.Combine(callbacks))?.Invoke();", false)]
     [InlineData("foreach (var callbacks in new Delegate?[][] { [unused] }) ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", false)]
     [InlineData("Delegate?[] callbacks = [unused]; ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", true)]
     public async Task AuthorizationUsesStaticallyKnownSpreadContents(string statements, bool missing)
@@ -530,6 +537,21 @@ public sealed partial class HttpRegistrationTests
 
             private static void Invoke(Delegate?[] callbacks) =>
                 ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();
+
+            private static void Clear(Delegate?[] callbacks) => callbacks[0] = null;
+
+            private static void Combine(Delegate?[] callbacks) => callbacks[0] = null;
+
+            private static void ClearAndInvoke(EndpointMapBuilder builder, Delegate?[] callbacks)
+            {
+                callbacks[0] = null;
+                ((Action?)Delegate.Combine(callbacks))?.Invoke();
+            }
+
+            private sealed class CallbackConsumer
+            {
+                internal CallbackConsumer(Delegate?[] callbacks) => callbacks[0] = null;
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

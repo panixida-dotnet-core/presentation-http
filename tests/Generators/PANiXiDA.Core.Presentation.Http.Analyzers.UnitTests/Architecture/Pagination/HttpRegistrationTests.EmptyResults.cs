@@ -53,6 +53,20 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = SetStatus; target();", false)]
     [InlineData("Results.Empty", "Action? missing = null; missing?.Invoke();", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context);", false)]
+    [InlineData("TypedResults.Empty", "if (usePage) ApplyStatus(context);", true)]
+    [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
+    [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, usePage);", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, true);", false)]
+    [InlineData("TypedResults.Empty", "_ = usePage ? (context.Response.StatusCode = 404) : 0;", true)]
+    [InlineData("TypedResults.Empty", "_ = true ? (context.Response.StatusCode = 404) : 0;", false)]
+    [InlineData("TypedResults.Empty", "context.Response.Headers[\"X-Probe\"] = \"test\";", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 200;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = Environment.TickCount;", true)]
+    [InlineData("TypedResults.NotFound()", "if (!usePage) { ApplyStatus(context); return Results.Empty; }", false)]
+    [InlineData("TypedResults.NotFound()", "if (!usePage) return Results.Empty; else { ApplyStatus(context); }", true)]
+    [InlineData("TypedResults.Empty", "while (usePage) { ApplyStatus(context); break; }", true)]
+    [InlineData("TypedResults.Empty", "_ = usePage && SetAndReportStatus(context);", true)]
     [InlineData("Results.Empty", "Action target = usePage ? SetStatus : SetStatus; target();", false)]
     [InlineData("TypedResults.Empty", "Action target = usePage ? setStatus : () => { }; target();", true)]
     [InlineData("TypedResults.Empty", "Action target = usePage ? () => { } : setStatus; target();", true)]
@@ -179,6 +193,17 @@ public sealed partial class HttpRegistrationTests
 
             private static void ApplyStatus(HttpContext context) =>
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+            private static void ApplyStatusWhen(HttpContext context, bool selected)
+            {
+                if (selected) ApplyStatus(context);
+            }
+
+            private static bool SetAndReportStatus(HttpContext context)
+            {
+                ApplyStatus(context);
+                return true;
+            }
 
             private static Action CreateStatusCallback(HttpContext context) => () => ApplyStatus(context);
 

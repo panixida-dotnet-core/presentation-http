@@ -82,7 +82,8 @@ internal static partial class HttpOperations
         return call.TargetMethod.Name switch
         {
             nameof(Delegate.Combine) when arguments.Length == 2 => arguments,
-            nameof(Delegate.Combine) => DelegateCollectionElements(resolve(arguments[0].Value, scope), resolve, cancellationToken),
+            nameof(Delegate.Combine) => DelegateCollectionElements(
+                DelegateCollectionSource(arguments[0].Value, scope, resolve, cancellationToken), resolve, cancellationToken),
             nameof(Delegate.Remove) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken),
             nameof(Delegate.RemoveAll) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken, removeAll: true),
             _ => null

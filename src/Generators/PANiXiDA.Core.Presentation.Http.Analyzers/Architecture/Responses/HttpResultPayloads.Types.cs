@@ -20,7 +20,7 @@ internal sealed partial class HttpResultPayloads
         if (result is IPropertyReferenceOperation { Property.Name: EmptyResultProperty } reference
             && HttpSymbols.Same(reference.Property.ContainingType, symbols.Results))
         {
-            return Payloads(null, !AccessesResponse(path.Execution), false);
+            return Payloads(null, !AccessesResponse(path), false);
         }
 
         return PayloadsFromType(BindType(type, path), path);
@@ -35,7 +35,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
-        var isHttpOk = isTypedOk || path is { } resultPath && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(resultPath.Execution);
+        var isHttpOk = isTypedOk || path is { } resultPath && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(resultPath);
         return Payloads(ResultValueType(result), isHttpOk, isTypedOk);
     }
 

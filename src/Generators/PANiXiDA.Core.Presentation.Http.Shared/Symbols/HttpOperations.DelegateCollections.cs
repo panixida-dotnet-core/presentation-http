@@ -27,13 +27,28 @@ internal static partial class HttpOperations
             return [(element, scope)];
         }
 
-        var collection = Unwrap(spread.Operand);
-        var value = collection is ILocalReferenceOperation local && HasOnlySpreadReferences(local, cancellationToken)
-            ? resolve(local, scope) : (spread.Operand, scope);
+        var value = DelegateCollectionSource(spread.Operand, scope, resolve, cancellationToken);
         return DelegateCollectionElements(value, resolve, cancellationToken) ?? [(element, scope)];
     }
 
-    private static bool HasOnlySpreadReferences(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    private static (IOperation Operation, TScope Scope) DelegateCollectionSource<TScope>(IOperation argument, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
+    {
+        var operand = argument;
+        while (operand is IConversionOperation { OperatorMethod: null } conversion)
+        {
+            operand = conversion.Operand;
+        }
+
+        return operand switch
+        {
+            IParameterReferenceOperation => (argument, scope),
+            ILocalReferenceOperation local when !HasOnlyDelegateCollectionReads(local, cancellationToken) => (argument, scope),
+            _ => resolve(argument, scope)
+        };
+    }
+
+    private static bool HasOnlyDelegateCollectionReads(ILocalReferenceOperation local, CancellationToken cancellationToken)
     {
         if (LocalDeclaration(local, cancellationToken) is not { } declaration)
         {
@@ -44,6 +59,23 @@ internal static partial class HttpOperations
             .Where(identifier => identifier.Identifier.ValueText == local.Local.Name)
             .Select(identifier => declaration.Model.GetOperation(identifier, cancellationToken)).OfType<ILocalReferenceOperation>()
             .Where(reference => HttpSymbols.Same(reference.Local, local.Local))
-            .All(reference => reference.Parent is ISpreadOperation);
+            .All(IsDelegateCollectionRead);
+    }
+
+    private static bool IsDelegateCollectionRead(IOperation reference)
+    {
+        var parent = reference.Parent;
+        while (parent is IConversionOperation { OperatorMethod: null } conversion)
+        {
+            parent = conversion.Parent;
+        }
+
+        return parent is ISpreadOperation or IArgumentOperation
+        {
+            Parent: IInvocationOperation
+            {
+                TargetMethod: { Name: nameof(Delegate.Combine), ContainingType.SpecialType: SpecialType.System_Delegate }
+            }
+        };
     }
 }
