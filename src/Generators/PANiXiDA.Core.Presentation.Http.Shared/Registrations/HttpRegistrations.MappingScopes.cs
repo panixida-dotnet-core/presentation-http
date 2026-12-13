@@ -41,8 +41,12 @@ internal sealed partial class HttpRegistrations
     {
         while (true)
         {
-            var operand = Origin(value.Operation)!;
-            if (operand is IParameterReferenceOperation parameter && ParameterSource(value.Scope, parameter) is { } argument)
+            var operand = Origin(value.Operation, resolveLocals: false)!;
+            if (operand is ILocalReferenceOperation local && HttpOperations.LocalValue(local, cancellationToken) is { } initializer)
+            {
+                value = new ScopedOperation(DeclaringScope(value.Scope, (IMethodSymbol)local.Local.ContainingSymbol), initializer);
+            }
+            else if (operand is IParameterReferenceOperation parameter && ParameterSource(value.Scope, parameter) is { } argument)
             {
                 value = argument;
             }
@@ -64,18 +68,12 @@ internal sealed partial class HttpRegistrations
 
     private ScopedOperation? ParameterSource(MappingScope scope, IParameterReferenceOperation reference)
     {
-        var owner = (IMethodSymbol)reference.Parameter.ContainingSymbol;
-        var frame = scope;
-        while (frame.Caller is { } parent && !HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(owner)))
-        {
-            frame = parent;
-        }
-
         if (!HttpOperations.IsUnmodified(reference, cancellationToken))
         {
             return null;
         }
 
+        var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
         var argument = frame.Invocation?.Arguments.FirstOrDefault(candidate =>
             HttpSymbols.Same(candidate.Parameter!.OriginalDefinition, reference.Parameter.OriginalDefinition));
         if (argument is not null)
@@ -84,6 +82,16 @@ internal sealed partial class HttpRegistrations
         }
 
         return frame == scope ? null : new ScopedOperation(frame, reference);
+    }
+
+    private static MappingScope DeclaringScope(MappingScope frame, IMethodSymbol owner)
+    {
+        while (frame.Caller is { } parent && !HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(owner)))
+        {
+            frame = parent;
+        }
+
+        return frame;
     }
 
     private IOperation? ReturnedValue(IMethodSymbol method)

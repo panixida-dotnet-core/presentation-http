@@ -175,6 +175,30 @@ public sealed partial class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Theory(DisplayName = "A local function inherits policy from the group it captures")]
+    [InlineData(".RequireAuthorization()", false)]
+    [InlineData("", true)]
+    public async Task CapturedGroup(string policy, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var actual = builder.MapGroup("/widgets"){{policy}};
+                builder.MapGroup("/unrelated").AllowAnonymous();
+                var alias = actual.WithTags("Widgets");
+                Register();
+
+                void Register() => alias.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Fact(DisplayName = "A helper in a referenced compilation cannot prove authorization for a local route")]
     public async Task ReferencedAuthorizationHelper()
     {
