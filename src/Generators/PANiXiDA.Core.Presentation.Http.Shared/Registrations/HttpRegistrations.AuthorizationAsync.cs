@@ -33,7 +33,8 @@ internal sealed partial class HttpRegistrations
         }
 
         var model = symbols.Compilation.GetSemanticModel(wait.SyntaxTree);
-        var operand = HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), symbols.Compilation, cancellationToken);
+        var operand = HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), symbols.Compilation, cancellationToken,
+            requireSynchronousContinuation: true);
         return operand is null || !IsCompletedMappingTask(ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation);
     }
 

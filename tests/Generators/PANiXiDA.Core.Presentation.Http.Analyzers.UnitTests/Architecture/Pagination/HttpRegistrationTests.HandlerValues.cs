@@ -148,7 +148,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "if (select) return Good; return Wrong;", true)]
     [InlineData("Environment.TickCount > 0", "if (select) return Good; return Wrong;", true)]
     [InlineData("true", "if (select) { if (select) return Good; } return Wrong;", false)]
-    [InlineData("true", "if (select) { GC.KeepAlive(select); } return Good;", false)]
+    [InlineData("true", "if (select) { GC.KeepAlive(select); } else return Wrong; return Good;", false)]
     [InlineData("false", "if (select) return Wrong; else return Good;", false)]
     [InlineData("true", "if (select) { return Good; } else { return Wrong; }", false)]
     [InlineData("true", "if (select) goto UseWrong; return Good; UseWrong: return Wrong;", true)]

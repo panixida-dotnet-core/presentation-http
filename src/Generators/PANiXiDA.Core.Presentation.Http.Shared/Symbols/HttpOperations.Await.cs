@@ -9,6 +9,10 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    private const string ContinueOnCapturedContextOption = "ContinueOnCapturedContext";
+    private const string SuppressThrowingOption = "SuppressThrowing";
+    private const string ForceYieldingOption = "ForceYielding";
+
     private static readonly string[] s_awaitableTypes =
         [HttpMetadataNames.Task, HttpMetadataNames.TaskOfValue, HttpMetadataNames.ValueTask, HttpMetadataNames.ValueTaskOfValue];
 
@@ -17,10 +21,12 @@ internal static partial class HttpOperations
 
     internal static bool IsSuspension(SyntaxNode node) => node.ChildTokens().Any(token => token.IsKind(SyntaxKind.AwaitKeyword));
 
-    internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken)
+    internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken,
+        bool requireSynchronousContinuation = false)
     {
         var operand = ResolveLocalValue(operation, cancellationToken);
-        if (operand is IInvocationOperation configure && IsFrameworkConfigureAwait(configure, compilation))
+        if (operand is IInvocationOperation configure
+            && HasCompatibleAwaitConfiguration(configure, compilation, cancellationToken, requireSynchronousContinuation))
         {
             return ResolveLocalValue(configure.Instance, cancellationToken);
         }
@@ -31,8 +37,29 @@ internal static partial class HttpOperations
     internal static bool IsFrameworkAwaitable(INamedTypeSymbol type, Compilation compilation) => s_awaitableTypes.Any(name =>
         HttpSymbols.Same(compilation.GetTypeByMetadataName(name), type.OriginalDefinition));
 
-    private static bool IsFrameworkConfigureAwait(IInvocationOperation call, Compilation compilation) =>
-        call.TargetMethod.Name == nameof(Task.ConfigureAwait) && IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation);
+    private static bool HasCompatibleAwaitConfiguration(IInvocationOperation configure, Compilation compilation, CancellationToken cancellationToken,
+        bool requireSynchronousContinuation = false)
+    {
+        if (configure.TargetMethod.Name != nameof(Task.ConfigureAwait) || !IsFrameworkAwaitable(configure.TargetMethod.ContainingType, compilation))
+        {
+            return false;
+        }
+
+        var optionType = configure.TargetMethod.Parameters[0].Type;
+        if (optionType.SpecialType == SpecialType.System_Boolean)
+        {
+            return true;
+        }
+
+        var argument = configure.Arguments[0].Value;
+        var value = ResolveLocalValue(argument, cancellationToken) ?? argument;
+        var allowed = TaskOptionValue(optionType, ContinueOnCapturedContextOption)
+            | TaskOptionValue(optionType, requireSynchronousContinuation ? SuppressThrowingOption : ForceYieldingOption);
+        return value.ConstantValue.Value is int options && (options & ~allowed) == 0;
+    }
+
+    private static int TaskOptionValue(ITypeSymbol type, string option) =>
+        type.GetMembers(option).OfType<IFieldSymbol>().Select(field => field.ConstantValue).OfType<int>().FirstOrDefault();
 
     internal static bool IsTaskAggregate(IInvocationOperation call, Compilation compilation) => call.TargetMethod.Name == nameof(Task.WhenAll)
         ? IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task)) : IsBlockingTaskJoin(call, compilation);

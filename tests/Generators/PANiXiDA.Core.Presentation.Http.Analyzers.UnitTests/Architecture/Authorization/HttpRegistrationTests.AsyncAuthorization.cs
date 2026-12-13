@@ -12,6 +12,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "await After(route, Task.CompletedTask);", false)]
     [InlineData("async void", "await After(route, new TaskCompletionSource().Task);", true)]
     [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(false); route.RequireAuthorization();", false)]
+    [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); route.RequireAuthorization();", false)]
+    [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); route.RequireAuthorization();", true)]
     [InlineData("async void", "await Task.FromResult(1); route.RequireAuthorization();", false)]
     [InlineData("async void", "var pending = After(route, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
     [InlineData("async void", "var pending = After(route, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
@@ -41,6 +43,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "Task.WhenAll((ReadOnlySpan<Task>)[Task.WhenAll(After(route, Task.Delay(1))), Task.CompletedTask]).Wait();", false)]
     [InlineData("void", "Join(route, Task.Delay(1)).Wait();", false)]
     [InlineData("void", "JoinAsync(route, Task.Delay(1)).Wait();", false)]
+    [InlineData("void", "ForwardSuppressingFailure(route).Wait();", true)]
+    [InlineData("void", "ForwardWithForcedYield(route).Wait();", false)]
     [InlineData("void", "_ = Task.WhenAll(After(route, new TaskCompletionSource().Task));", true)]
     [InlineData("void", "Task.WhenAll(After(route, new TaskCompletionSource().Task)).Wait(0);", true)]
     [InlineData("void", "Task.WhenAny(After(route, new TaskCompletionSource().Task), Task.CompletedTask).Wait();", true)]
@@ -150,6 +154,12 @@ public sealed partial class HttpRegistrationTests
             private static Task Join(RouteHandlerBuilder route, Task ready) => Task.WhenAll(After(route, ready));
 
             private static async Task JoinAsync(RouteHandlerBuilder route, Task ready) => await Task.WhenAll(After(route, ready));
+
+            private static async Task ForwardSuppressingFailure(RouteHandlerBuilder route) =>
+                await After(route, Task.FromException(new InvalidOperationException())).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            private static async Task ForwardWithForcedYield(RouteHandlerBuilder route) =>
+                await After(route, Task.Delay(1)).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
             private static Task Forward(RouteHandlerBuilder route, Task ready) => After(route, ready);
 

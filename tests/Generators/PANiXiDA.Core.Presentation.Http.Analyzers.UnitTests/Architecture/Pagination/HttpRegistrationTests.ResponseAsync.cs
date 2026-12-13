@@ -12,6 +12,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).GetAwaiter().GetResult();", false)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(false).GetAwaiter().GetResult();", false)]
+    [InlineData("var options = ConfigureAwaitOptions.ContinueOnCapturedContext; SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(options).GetAwaiter().GetResult();", false)]
+    [InlineData("await SetAfterAwait(context, Task.Delay(1)).ConfigureAwait(ConfigureAwaitOptions.None);", false)]
+    [InlineData("await SetUnlessFaulted(context, true).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);", true)]
+    [InlineData("await SetUnlessFaulted(context, true).ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);", true)]
+    [InlineData("await SetUnlessFaulted(context, true).ConfigureAwait(GetAwaitOptions());", true)]
+    [InlineData("var options = ConfigureAwaitOptions.None; options = GetAwaitOptions(); await SetUnlessFaulted(context, true).ConfigureAwait(options);", true)]
     [InlineData("var pending = Forward(context, Task.Delay(1)); pending.Wait();", false)]
     [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); _ = pending.Wait(0);", true)]
     [InlineData("Task.WhenAll(SetAfterAwait(context, Task.Delay(1))).Wait();", false)]
@@ -168,6 +174,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static TaskCompletionSource GetGate() => new();
+
+            private static extern ConfigureAwaitOptions GetAwaitOptions();
 
             private static Task[] GetTasks(HttpContext context) => [SetAfterAwait(context, Task.CompletedTask)];
 

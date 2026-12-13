@@ -33,8 +33,7 @@ internal static partial class HttpOperations
             return operand;
         }
 
-        return operand is IInvocationOperation configure && IsFrameworkConfigureAwait(configure, compilation)
-            && configure.TargetMethod.Parameters[0].Type.SpecialType == SpecialType.System_Boolean
+        return operand is IInvocationOperation configure && HasCompatibleAwaitConfiguration(configure, compilation, cancellationToken)
             ? ResolveLocalValue(configure.Instance, cancellationToken) : null;
     }
 
