@@ -32,10 +32,10 @@ internal sealed partial class HttpResultPayloads
             && (callback.FactoryReturns is not null
                 || callback.Operation is IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation or ICoalesceOperation))
         {
-            return CallbackPayloads(callback, visited);
+            return CallbackPayloads(callback, visited.FollowInvocation());
         }
 
-        return IsResultHelper(method) ? ReturnedValues(method, null, visited) : TypedResultPayloads(call, visited);
+        return IsResultHelper(method) ? ReturnedValues(method, null, visited.FollowInvocation()) : TypedResultPayloads(call, visited);
     }
 
     private IEnumerable<Payload> SuccessPayloads(IOperation operation, ResultPath visited) =>

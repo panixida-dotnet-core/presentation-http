@@ -48,7 +48,7 @@ internal sealed partial class HttpResultPayloads
         ConditionalExpressionSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
             && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
-        SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or ForEachStatementSyntax or ForStatementSyntax => !required,
+        CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or ForEachStatementSyntax or ForStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
             or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => !required,
         _ => true

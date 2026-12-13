@@ -37,7 +37,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         bool scopedCallback = false)
     {
         var definition = HttpSymbols.MethodDefinition(method);
-        if (!scopedCallback && visited.Execution.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
+        if (!scopedCallback && visited.Execution.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous.Method), definition)))
         {
             return [];
         }
@@ -107,17 +107,28 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         return creation.Arguments.IsEmpty ? [] : TypedResultPayloads(creation, visited);
     }
 
-    private readonly struct ResultPath(IReadOnlyList<IMethodSymbol> bindings, IReadOnlyList<IMethodSymbol> execution, SyntaxNode? returnSite = null)
+    private readonly struct ResultFrame(IMethodSymbol method, SyntaxNode? returnSite, bool followedFromCaller)
+    {
+        internal IMethodSymbol Method { get; } = method;
+        internal SyntaxNode? ReturnSite { get; } = returnSite;
+        internal bool FollowedFromCaller { get; } = followedFromCaller;
+
+        internal ResultFrame AtReturn(SyntaxNode? site) => new(Method, site, FollowedFromCaller);
+    }
+
+    private readonly struct ResultPath(IReadOnlyList<IMethodSymbol> bindings, IReadOnlyList<ResultFrame> execution, bool followNextFrame = false)
     {
         internal IReadOnlyList<IMethodSymbol> Bindings { get; } = bindings;
-        internal IReadOnlyList<IMethodSymbol> Execution { get; } = execution;
-        internal SyntaxNode? ReturnSite { get; } = returnSite;
+        internal IReadOnlyList<ResultFrame> Execution { get; } = execution;
 
-        internal ResultPath Enter(IMethodSymbol method) => new([.. Bindings, method], [.. Execution, method]);
+        internal ResultPath Enter(IMethodSymbol method) => new([.. Bindings, method], [.. Execution, new(method, null, followNextFrame)]);
 
-        internal ResultPath WithBindings(IReadOnlyList<IMethodSymbol> scope) => new([.. Bindings, .. scope], Execution, ReturnSite);
+        internal ResultPath WithBindings(IReadOnlyList<IMethodSymbol> scope) => new([.. Bindings, .. scope], Execution, followNextFrame);
 
-        internal ResultPath AtReturn(SyntaxNode? site) => new(Bindings, Execution, site);
+        internal ResultPath FollowInvocation() => new(Bindings, Execution, followNextFrame: true);
+
+        internal ResultPath AtReturn(SyntaxNode? site) => new(Bindings,
+            [.. Execution.Take(Execution.Count - 1), Execution[Execution.Count - 1].AtReturn(site)], followNextFrame);
     }
 
     internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)

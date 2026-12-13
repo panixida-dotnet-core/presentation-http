@@ -40,7 +40,7 @@ internal sealed partial class HttpResultPayloads
             IConversionOperation { OperatorMethod: null, Conversion.IsReference: true } conversion =>
                 InspectResponseDelegate(conversion.Operand, scope, invocation, inspected, inspect),
             IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope, readsReturnValue: true,
-                matchesAnyTarget: invocation.MatchesAnyTarget, returnSite: invocation.ReturnSite),
+                matchesAnyTarget: invocation.MatchesAnyTarget),
                 invocation, inspected, inspect),
             _ => false
         };
@@ -63,7 +63,7 @@ internal sealed partial class HttpResultPayloads
         var possible = invocation.WithAnyTarget();
         return operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
             || nonOk && !InspectResponseDelegate(operand.Operation, operand.Scope, possible, inspected,
-                target => MayRestoreOk(target, inspected, possible.ReturnSite)));
+                target => MayRestoreOk(target, inspected)));
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,

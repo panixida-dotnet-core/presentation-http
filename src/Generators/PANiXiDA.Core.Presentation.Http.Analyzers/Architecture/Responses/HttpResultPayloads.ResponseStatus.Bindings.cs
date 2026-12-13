@@ -54,7 +54,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private sealed class ResponseScope(IMethodSymbol method, ResponseScope? lexicalParent = null, ResponseInvocation? invocation = null,
-        Func<IOperation, HttpHandlerValue>? resolver = null, object? resolverScope = null)
+        Func<IOperation, HttpHandlerValue>? resolver = null, object? resolverScope = null, IReadOnlyList<ResultFrame>? resultFrames = null)
     {
         internal IMethodSymbol Method { get; } = method;
         internal ResponseScope? LexicalParent { get; } = lexicalParent;
@@ -63,9 +63,12 @@ internal sealed partial class HttpResultPayloads
         internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Call.Arguments ?? [];
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
         internal object? ResolverScope { get; } = resolverScope ?? lexicalParent?.ResolverScope;
+        internal IReadOnlyList<ResultFrame> ResultFrames { get; } = resultFrames ?? lexicalParent!.ResultFrames;
+        internal SyntaxNode? ReturnSite => ResultFrames.LastOrDefault(frame =>
+            HttpSymbols.Same(HttpSymbols.MethodDefinition(frame.Method), HttpSymbols.MethodDefinition(Method))).ReturnSite;
 
         internal ResponseScope WithBinding(HttpHandlerValue binding) =>
-            new(Method, LexicalParent, Invocation, binding.Resolve, binding.ScopeIdentity);
+            new(Method, LexicalParent, Invocation, binding.Resolve, binding.ScopeIdentity, ResultFrames);
 
         internal ResponseInvocation? FindInvocation(IMethodSymbol owner)
         {
@@ -75,15 +78,14 @@ internal sealed partial class HttpResultPayloads
     }
 
     private sealed class ResponseInvocation(IInvocationOperation call, ResponseScope scope, bool readsReturnValue = false,
-        bool matchesAnyTarget = false, SyntaxNode? returnSite = null)
+        bool matchesAnyTarget = false)
     {
         internal IInvocationOperation Call { get; } = call;
         internal ResponseScope Scope { get; } = scope;
         internal bool ReadsReturnValue { get; } = readsReturnValue;
         internal bool MatchesAnyTarget { get; } = matchesAnyTarget;
-        internal SyntaxNode? ReturnSite { get; } = returnSite;
 
-        internal ResponseInvocation WithAnyTarget() => new(Call, Scope, ReadsReturnValue, matchesAnyTarget: true, returnSite: ReturnSite);
+        internal ResponseInvocation WithAnyTarget() => new(Call, Scope, ReadsReturnValue, matchesAnyTarget: true);
 
         internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter)
         {

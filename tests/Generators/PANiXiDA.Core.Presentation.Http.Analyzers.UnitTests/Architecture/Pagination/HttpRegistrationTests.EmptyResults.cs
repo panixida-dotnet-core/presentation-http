@@ -63,6 +63,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.NotFound()", "ApplyCode(context, 404); try { return Results.Empty; } finally { ApplyCode(context, 200); }", true)]
     [InlineData("TypedResults.NotFound()", "ApplyCode(context, 200); try { return Results.Empty; } finally { ApplyCode(context, 404); }", false)]
     [InlineData("TypedResults.NotFound()", "ApplyCode(context, 404); try { throw new Exception(); } catch { return Results.Empty; } finally { ApplyCode(context, 200); }", true)]
+    [InlineData("TypedResults.Empty", "try { Ignore(setStatus); } catch { ApplyCode(context, 404); }", true)]
+    [InlineData("TypedResults.NotFound()", "try { throw new Exception(); } catch { ApplyCode(context, 404); return Results.Empty; }", false)]
     [InlineData("TypedResults.Empty", "ApplyOnExit(context);", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); if (Environment.TickCount > 0) ApplyCode(context, 200);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); if (false) ApplyCode(context, 200);", false)]
@@ -74,6 +76,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "ApplyStatus(context); Action? reset = Environment.TickCount > 0 ? () => ApplyCode(context, 200) : null; reset?.Invoke();", true)]
     [InlineData("EmptyBeforeReset(context)", "ApplyStatus(context);", false)]
     [InlineData("EmptyAfterReset(context)", "ApplyStatus(context);", true)]
+    [InlineData("result", "var result = EmptyAfterApplyCode(context); ApplyCode(context, 200);", true)]
+    [InlineData("result", "var result = EmptyAfterReset(context); ApplyStatus(context);", false)]
+    [InlineData("result", "var result = EmptyBeforeReset(context); ApplyStatus(context);", false)]
+    [InlineData("Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: _ => Results.Empty)", "ApplyStatus(context);", false)]
+    [InlineData("Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: _ => { ApplyCode(context, 200); return Results.Empty; })", "ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (usePage) ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
@@ -251,6 +258,12 @@ public sealed partial class HttpRegistrationTests
             private static IResult EmptyAfterReset(HttpContext context)
             {
                 ApplyCode(context, 200);
+                return Results.Empty;
+            }
+
+            private static IResult EmptyAfterApplyCode(HttpContext context)
+            {
+                ApplyCode(context, 404);
                 return Results.Empty;
             }
 
