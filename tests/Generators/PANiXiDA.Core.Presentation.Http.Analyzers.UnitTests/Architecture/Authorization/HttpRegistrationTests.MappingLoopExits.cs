@@ -15,6 +15,20 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "do { if (skip) { break; } Record(builder); } while (false); Record(builder);", true)]
     [InlineData("true", "do { if (skip) { continue; } Record(builder); } while (false); Record(builder);", true)]
     [InlineData("true", "for (var index = 0; index < 1; index++, Record(builder)) { if (skip) continue; }", true)]
+    [InlineData("true", "do { if (skip) break; } while (Test(builder));", false)]
+    [InlineData("false", "do { if (skip) break; } while (Test(builder));", true)]
+    [InlineData("Enabled", "do { if (skip) break; } while (Test(builder));", true)]
+    [InlineData("true", "do { if (skip) continue; break; } while (Test(builder));", true)]
+    [InlineData("false", "do { if (skip) continue; break; } while (Test(builder));", false)]
+    [InlineData("Enabled", "do { if (skip) continue; break; } while (Test(builder));", true)]
+    [InlineData("true", "do { while (Enabled) { continue; } if (skip) break; } while (Test(builder));", false)]
+    [InlineData("true", "do { System.Action action = () => { }; void Local() { } if (skip) break; } while (Test(builder));", false)]
+    [InlineData("true", "do { if (skip) return; } while (Test(builder));", false)]
+    [InlineData("true", "for (var index = 0; index < 1; index++, Record(builder)) { if (skip) break; }", false)]
+    [InlineData("false", "for (var index = 0; index < 1; index++, Record(builder)) { if (skip) break; }", true)]
+    [InlineData("true", "for (var index = 0; Test(builder); index++) { if (skip) break; }", true)]
+    [InlineData("true", "for (;; Record(builder)) { if (skip) break; }", false)]
+    [InlineData("true", "while (Test(builder)) { if (skip) break; }", true)]
     [InlineData("true", "do { do { if (skip) break; Record(builder); } while (false); Record(builder); } while (false);", true)]
     [InlineData("true", "switch (skip) { case true: { if (skip) break; Record(builder); } break; }", false)]
     [InlineData("true", "switch (skip) { case true: { if (skip) break; Record(builder); } break; } Record(builder);", true)]
@@ -33,6 +47,12 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void Record(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+
+            private static bool Test(EndpointMapBuilder builder)
+            {
+                Record(builder);
+                return false;
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
