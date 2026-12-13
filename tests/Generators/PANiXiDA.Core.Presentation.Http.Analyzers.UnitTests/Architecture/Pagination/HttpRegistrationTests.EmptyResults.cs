@@ -46,6 +46,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "SetStatus();", false)]
     [InlineData("TypedResults.Empty", "SetStatusIndirectly();", false)]
     [InlineData("TypedResults.Empty", "NoStatus(usePage);", true)]
+    [InlineData("TypedResults.Empty", "Reenter(usePage);", true)]
+    [InlineData("TypedResults.Empty", "RecursiveStatus repeat = (self, again) => { if (again) self(self, false); }; repeat(repeat, usePage);", true)]
     [InlineData("Results.Empty", "setStatus();", false)]
     [InlineData("TypedResults.Empty", "Action alias = setStatus; alias();", false)]
     [InlineData("Results.Empty", "Action target = SetStatus; target();", false)]
@@ -77,11 +79,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "CreateEither(usePage, () => { })();", true)]
     [InlineData("TypedResults.Empty", "CreateStatusCallback(context)();", false)]
     [InlineData("TypedResults.Empty", "ThrowBeforeReturningCallback()();", false)]
+    [InlineData("Results.Empty", "WrapStatus(WrapStatus(WrapStatus(WrapStatus(setStatus))))();", false)]
+    [InlineData("Results.Empty", "ForwardWrap(ForwardWrap(ForwardWrap(ForwardWrap(setStatus))))();", false)]
+    [InlineData("Results.Empty", "ForwardWrap(ForwardWrap(ForwardWrap(ForwardWrap(() => { }))))();", true)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
+            private delegate void RecursiveStatus(RecursiveStatus self, bool again);
+
             public void Map(EndpointMapBuilder builder)
             {
                 builder.MapGet("/page", Handle).Produces<PaginationResult<string>>();
@@ -105,6 +112,8 @@ public sealed partial class HttpRegistrationTests
 
                 static void Invoke(Action callback) => callback();
                 static void Relay(Action callback) => Invoke(callback);
+                static Action WrapStatus(Action callback) => () => callback();
+                static Action ForwardWrap(Action callback) => WrapStatus(callback);
                 static void Forward(int ignored, Action callback) => Invoke(() => callback());
                 static void InvokeWithCallback(Action<Action> invoker, Action callback) => invoker(callback);
                 static void InvokeSecond(Action first, Action second) => second();
@@ -141,6 +150,11 @@ public sealed partial class HttpRegistrationTests
             private static Action CreateStatusCallback(HttpContext context) => () => ApplyStatus(context);
 
             private static Action ThrowBeforeReturningCallback() => throw new InvalidOperationException();
+
+            private static void Reenter(bool again)
+            {
+                if (again) Reenter(false);
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

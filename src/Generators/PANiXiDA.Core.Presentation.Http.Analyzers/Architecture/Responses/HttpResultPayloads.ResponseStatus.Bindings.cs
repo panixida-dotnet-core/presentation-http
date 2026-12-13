@@ -8,14 +8,28 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private bool SameResponseInvocation(ResponseScope active, IMethodSymbol method, ResponseInvocation current)
+    private bool SameResponseInvocation(ResponseScope active, ResponseScope scope, ResponseInvocation current)
     {
-        return HttpSymbols.Same(HttpSymbols.MethodDefinition(active.Method), HttpSymbols.MethodDefinition(method))
-            && active.Invocation is { } previous
-            && HttpOperations.SameSyntax(previous.Call, current.Call)
-            && HttpOperations.SameArgumentOrigins(previous.Call, current.Call,
+        return HttpSymbols.Same(HttpSymbols.MethodDefinition(active.Method), HttpSymbols.MethodDefinition(scope.Method))
+            && active.Invocation is { } previous && SameResponseCall(previous, current)
+            && (scope.Method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction)
+                || SameResponseClosure(active.LexicalParent!, scope.LexicalParent!));
+    }
+
+    private bool SameResponseCall(ResponseInvocation previous, ResponseInvocation current)
+    {
+        return HttpOperations.SameSyntax(previous.Call, current.Call)
+            && HttpOperations.SameArgumentOrigins(previous.Call.Arguments, current.Call.Arguments,
                 operand => ResponseArgumentOrigin(operand, previous.Scope),
                 operand => ResponseArgumentOrigin(operand, current.Scope));
+    }
+
+    private bool SameResponseClosure(ResponseScope previous, ResponseScope current)
+    {
+        return Equals(previous.CreationSite, current.CreationSite)
+            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, current.CreationArguments,
+                operand => ResponseArgumentOrigin(operand, previous.Invocation!.Scope),
+                operand => ResponseArgumentOrigin(operand, current.Invocation!.Scope));
     }
 
     private IOperation ResponseArgumentOrigin(IOperation operation, ResponseScope scope)
@@ -35,15 +49,18 @@ internal sealed partial class HttpResultPayloads
         Func<IOperation, HttpHandlerValue>? resolver = null)
     {
         internal IMethodSymbol Method { get; } = method;
+        internal ResponseScope? LexicalParent { get; } = lexicalParent;
         internal ResponseInvocation? Invocation { get; } = invocation;
+        internal Location? CreationSite { get; } = invocation?.Call.Syntax.GetLocation();
+        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Call.Arguments ?? [];
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
 
-        internal ResponseScope WithResolver(Func<IOperation, HttpHandlerValue>? binding) => new(Method, lexicalParent, Invocation, binding);
+        internal ResponseScope WithResolver(Func<IOperation, HttpHandlerValue>? binding) => new(Method, LexicalParent, Invocation, binding);
 
         internal ResponseInvocation? FindInvocation(IMethodSymbol owner)
         {
             return HttpSymbols.Same(HttpSymbols.MethodDefinition(Method), HttpSymbols.MethodDefinition(owner))
-                ? Invocation : lexicalParent?.FindInvocation(owner);
+                ? Invocation : LexicalParent?.FindInvocation(owner);
         }
     }
 

@@ -32,7 +32,7 @@ internal sealed partial class HttpResultPayloads
     {
         var method = scope.Method;
         if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation)
-            || scope.Invocation is { } invocation && inspected.Any(active => SameResponseInvocation(active, method, invocation)))
+            || scope.Invocation is { } invocation && inspected.Any(active => SameResponseInvocation(active, scope, invocation)))
         {
             return false;
         }
