@@ -76,8 +76,10 @@ internal sealed partial class HttpResultPayloads
         if (operation is ISimpleAssignmentOperation { Target: IPropertyReferenceOperation { Property.Name: StatusCodeProperty } property } status
             && HttpSymbols.Same(property.Property.ContainingType, httpResponse))
         {
-            return ResponseArgumentOrigin(status.Value, scope).ConstantValue is { HasValue: true, Value: int code }
-                ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk;
+            var target = TargetsHandlerResponse(property.Instance!, scope);
+            return (mayWriteOk ? target is not false : target is true)
+                && (ResponseArgumentOrigin(status.Value, scope).ConstantValue is { HasValue: true, Value: int code }
+                    ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk);
         }
 
         if (operation is not IInvocationOperation call)
@@ -85,7 +87,7 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        return IsFrameworkRedirect(call) ? !mayWriteOk
+        return IsFrameworkRedirect(call) ? !mayWriteOk && TargetsHandlerResponse(HttpOperations.Receiver(call)!, scope) is true
             : InspectResponseInvocation(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk), inspected,
                 target => mayWriteOk ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected));
     }
@@ -103,6 +105,7 @@ internal sealed partial class HttpResultPayloads
     {
         var method = scope.Method;
         if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation)
+            || reachableOnly && method.IsIterator
             || scope.Invocation is { } invocation && inspected.Any(active => SameResponseInvocation(active, scope, invocation)))
         {
             return false;

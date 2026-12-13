@@ -88,12 +88,28 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 400);", false)]
+    [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else return TypedResults.Ok((PaginationResult<string>)null!);", false)]
+    [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) return TypedResults.Ok((PaginationResult<string>)null!); else ApplyCode(context, 404);", false)]
     [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 200);", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); if (Environment.TickCount > 0) { ApplyCode(context, 200); ApplyCode(context, 400); }", false)]
     [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\", permanent: false);", false)]
     [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\", permanent: false, preserveMethod: true);", false)]
     [InlineData("TypedResults.Empty", "Redirect(context, \"/login\");", true)]
     [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\"); ApplyCode(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "_ = ApplyWhenEnumerated(context);", true)]
+    [InlineData("TypedResults.Empty", "PrepareOtherResponse(404);", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); PrepareOtherResponse(200);", false)]
+    [InlineData("TypedResults.Empty", "SetResponse(context.Response, 404);", false)]
+    [InlineData("TypedResults.Empty", "var response = context.Response; response.StatusCode = 404;", false)]
+    [InlineData("TypedResults.Empty", "var other = new DefaultHttpContext(); other.Response.Redirect(\"/login\");", true)]
+    [InlineData("TypedResults.Empty", "UnknownResponse().Redirect(\"/login\");", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); context.Response?.Redirect(\"/login\");", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); try { Ignore(setStatus); } catch { context.Response.Redirect(\"/login\"); }", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); UnknownResponse().StatusCode = 200;", true)]
+    [InlineData("TypedResults.Empty", "ForeignResponse.StatusCode = 404;", true)]
+    [InlineData("TypedResults.Empty", "new ResponseHolder().Response.StatusCode = 404;", true)]
+    [InlineData("TypedResults.Empty", "UnknownContext().Response.StatusCode = 404;", true)]
+    [InlineData("TypedResults.Empty", "RepointResponse(context.Response);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, usePage);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, true);", false)]
     [InlineData("TypedResults.Empty", "_ = usePage ? (context.Response.StatusCode = 404) : 0;", true)]
@@ -235,6 +251,35 @@ public sealed partial class HttpRegistrationTests
             private static void ApplyCode(HttpContext context, int status) => context.Response.StatusCode = status;
 
             private static void Redirect(HttpContext context, string target) { }
+
+            private static System.Collections.Generic.IEnumerable<int> ApplyWhenEnumerated(HttpContext context)
+            {
+                ApplyCode(context, 404);
+                yield break;
+            }
+
+            private static void PrepareOtherResponse(int status)
+            {
+                HttpContext other = new DefaultHttpContext();
+                SetResponse(other.Response, status);
+            }
+
+            private static void SetResponse(HttpResponse response, int status) => response.StatusCode = status;
+
+            private static extern HttpResponse UnknownResponse();
+            private static extern HttpContext UnknownContext();
+            private static HttpResponse ForeignResponse => UnknownResponse();
+
+            private sealed class ResponseHolder
+            {
+                internal HttpResponse Response => UnknownResponse();
+            }
+
+            private static void RepointResponse(HttpResponse response)
+            {
+                response = new DefaultHttpContext().Response;
+                response.StatusCode = 404;
+            }
 
             private static void ApplyUnlessSkipped(HttpContext context, bool skip)
             {

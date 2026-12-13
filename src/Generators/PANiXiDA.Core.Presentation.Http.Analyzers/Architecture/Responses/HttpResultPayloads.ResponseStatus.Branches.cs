@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
@@ -30,9 +31,29 @@ internal sealed partial class HttpResultPayloads
         {
             true => ResponseStatusIn(conditional.Statement, conditional.Statement, model, scope, inspected, beforeBranches),
             false => ResponseStatusInElse(conditional.Else, model, scope, inspected, beforeBranches),
-            _ => ResponseStatusIn(conditional.Statement, conditional.Statement, model, scope, inspected, beforeBranches)
-                && ResponseStatusInElse(conditional.Else, model, scope, inspected, beforeBranches)
+            _ => JoinResponseBranches(conditional, returnSite, model, scope, inspected, beforeBranches)
         };
+    }
+
+    private bool JoinResponseBranches(IfStatementSyntax conditional, SyntaxNode? returnSite, SemanticModel model, ResponseScope scope,
+        List<ResponseScope> inspected, bool nonOk)
+    {
+        return (TerminatesBeforeResponse(conditional.Statement, returnSite, model)
+                || ResponseStatusIn(conditional.Statement, conditional.Statement, model, scope, inspected, nonOk))
+            && (TerminatesBeforeResponse(conditional.Else?.Statement, returnSite, model)
+                || ResponseStatusInElse(conditional.Else, model, scope, inspected, nonOk));
+    }
+
+    private static bool TerminatesBeforeResponse(StatementSyntax? branch, SyntaxNode? returnSite, SemanticModel model)
+    {
+        if (branch is null || returnSite is null || returnSite.SyntaxTree != branch.SyntaxTree || branch.Span.End >= returnSite.SpanStart)
+        {
+            return false;
+        }
+
+        var flow = model.AnalyzeControlFlow(branch);
+        return flow is { Succeeded: true, EndPointIsReachable: false } && !flow.ExitPoints.IsEmpty
+            && flow.ExitPoints.All(exit => exit is ReturnStatementSyntax);
     }
 
     private bool ResponseStatusInElse(ElseClauseSyntax? alternative, SemanticModel model, ResponseScope scope,

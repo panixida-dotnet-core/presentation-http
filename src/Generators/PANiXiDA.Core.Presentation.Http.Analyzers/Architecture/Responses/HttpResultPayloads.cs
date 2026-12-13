@@ -22,6 +22,8 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     private readonly INamedTypeSymbol? typedOk = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TypedOk);
     private readonly INamedTypeSymbol? typedOkOfValue = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TypedOkOfValue);
     private readonly INamedTypeSymbol? emptyResult = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EmptyHttpResult);
+    private readonly INamedTypeSymbol? httpContext = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.HttpContext);
+    private readonly INamedTypeSymbol? defaultHttpContext = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.DefaultHttpContext);
     private readonly INamedTypeSymbol? httpResponse = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.HttpResponse);
     private readonly INamedTypeSymbol? responseExtensions = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.ResponseExtensions);
     private readonly INamedTypeSymbol? task = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue);
