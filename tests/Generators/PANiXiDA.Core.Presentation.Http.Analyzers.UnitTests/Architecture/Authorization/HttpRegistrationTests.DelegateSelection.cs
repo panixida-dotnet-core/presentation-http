@@ -94,18 +94,21 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Coalescing mapping delegates check the fallback only when it can run")]
-    [InlineData("null", true)]
-    [InlineData(AllowedFirstRoute, false)]
-    [InlineData("Optional", true)]
-    public async Task CoalescingMappingDelegate(string left, bool missing)
+    [InlineData("null", false, true)]
+    [InlineData(AllowedFirstRoute, false, false)]
+    [InlineData("Optional", false, true)]
+    [InlineData("null", true, true)]
+    public async Task CoalescingMappingDelegate(string left, bool alternative, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
+        const string coalesced = "optional ?? (() => builder.MapGet(builder.Route, TypedResults.NoContent))";
+        var selection = alternative ? $"Environment.TickCount > 0 ? ({coalesced}) : {AllowedFirstRoute}" : coalesced;
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
                 Action? optional = {{left}};
-                Action register = optional ?? (() => builder.MapGet(builder.Route, TypedResults.NoContent));
+                Action register = {{selection}};
                 register();
             }
 
