@@ -27,14 +27,23 @@ internal sealed partial class HttpResultPayloads
             return SuccessPayloads(HttpOperations.Argument(call, SuccessCallbackArgument)!.Value, visited);
         }
 
+        if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(call.Instance!) is { } callback
+            && callback is IAnonymousFunctionOperation or IMethodReferenceOperation)
+        {
+            return CallbackPayloads(callback, visited);
+        }
+
         return IsResultHelper(method) ? ReturnedValues(method, null, visited) : TypedResultPayloads(call, visited);
     }
 
-    private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited) =>
+        CallbackPayloads(resolveHandlerValue?.Invoke(operation) ?? HttpOperations.ResolveLocalValue(operation, cancellationToken), visited);
+
+    private IEnumerable<Payload> CallbackPayloads(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
     {
-        return HttpOperations.ResolveLocalValue(operation, cancellationToken) switch
+        return operation switch
         {
-            IAnonymousFunctionOperation callback => Returns(callback.Body, visited),
+            IAnonymousFunctionOperation callback => ReturnedValues(callback.Symbol, callback, visited),
             IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
             IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
             _ => []

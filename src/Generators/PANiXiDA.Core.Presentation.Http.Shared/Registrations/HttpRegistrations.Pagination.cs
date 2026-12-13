@@ -27,7 +27,8 @@ internal sealed partial class HttpRegistrations
                 var metadata = produces.Where(site => ProducesForRegistration(site, mapping))
                     .SelectMany(site => ProducedResponses((IInvocationOperation)site.Operation, site.Scope));
                 var handler = ScopedOrigin(mapping.With(HandlerValue(call)));
-                yield return new PaginationRegistration(call, handler.Operation, handler.Scope.MethodPath(), [.. metadata]);
+                yield return new PaginationRegistration(call, handler.Operation, handler.Scope.MethodPath(), [.. metadata],
+                    operand => ScopedOrigin(handler.With(operand)).Operation);
             }
         }
     }
@@ -70,11 +71,13 @@ internal sealed partial class HttpRegistrations
         internal bool IsOk { get; } = isOk;
     }
 
-    internal readonly struct PaginationRegistration(IInvocationOperation call, IOperation handler, IMethodSymbol[] handlerScope, PaginationResponse[] produces)
+    internal readonly struct PaginationRegistration(IInvocationOperation call, IOperation handler, IMethodSymbol[] handlerScope,
+        PaginationResponse[] produces, Func<IOperation, IOperation>? resolveHandlerValue = null)
     {
         internal IInvocationOperation Call { get; } = call;
         internal IOperation Handler { get; } = handler;
         internal IMethodSymbol[] HandlerScope { get; } = handlerScope;
         internal PaginationResponse[] Produces { get; } = produces;
+        internal Func<IOperation, IOperation>? ResolveHandlerValue { get; } = resolveHandlerValue;
     }
 }

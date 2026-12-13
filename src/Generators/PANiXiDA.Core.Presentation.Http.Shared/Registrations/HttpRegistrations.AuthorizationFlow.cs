@@ -19,7 +19,8 @@ internal sealed partial class HttpRegistrations
     private bool RunsOnEntry(ScopedOperation operation)
     {
         var syntax = operation.Syntax;
-        var ancestors = syntax.Ancestors().TakeWhile(node => node is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax));
+        var ancestors = syntax.Ancestors().TakeWhile(node => node is not
+            (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax));
         var statement = syntax.FirstAncestorOrSelf<StatementSyntax>();
         if (ConditionalBranches(syntax, statement).Any())
         {

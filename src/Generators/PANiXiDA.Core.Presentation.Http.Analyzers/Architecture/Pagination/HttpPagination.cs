@@ -50,18 +50,22 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
     {
         var pages = registration.Produces.Where(response => IsPage(response.Type, symbols)).ToArray();
-        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages, registration.HandlerScope));
+        var payloads = registration.ResolveHandlerValue is { } resolver
+            ? new HttpResultPayloads(symbols, cancellationToken, reachableOnly: true, resolveHandlerValue: resolver)
+            : results;
+        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages, registration.HandlerScope, payloads));
         var name = invalid?.Expression is null ? invalid?.Method.ContainingType.Name : invalid.Method.Name;
         checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
     }
 
-    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages, IMethodSymbol[] scope)
+    private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages, IMethodSymbol[] scope,
+        HttpResultPayloads payloadReader)
     {
         IMethodSymbol[] path = [.. scope, handler.Method];
         var hasParameters = handler.Method.Parameters.Any(parameter =>
             HttpSymbols.Same(HttpTypeArguments.Bind(parameter.Type, symbols.Compilation, path), symbols.PageParameters));
         var declared = declaredPages.Where(page => page.IsOk).Select(page => page.Type).ToArray();
-        var payloads = results.ForHandler(handler.Method, handler.Expression, scope).ToArray();
+        var payloads = payloadReader.ForHandler(handler.Method, handler.Expression, scope).ToArray();
         var ok = payloads.Where(payload => payload.IsHttpOk).ToArray();
         var pages = ok.Where(payload => payload.IsTypedOk).Select(payload => payload.Type).OfType<ITypeSymbol>()
             .Where(type => IsPage(type, symbols)).ToArray();

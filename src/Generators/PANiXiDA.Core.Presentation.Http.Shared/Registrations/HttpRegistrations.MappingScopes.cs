@@ -39,7 +39,7 @@ internal sealed partial class HttpRegistrations
             var receiver = ScopedOrigin(new ScopedOperation(scope, invocation.Instance!));
             return receiver.Operation switch
             {
-                IAnonymousFunctionOperation lambda => MappingCalls(lambda.Symbol, scope, invocation, lambda),
+                IAnonymousFunctionOperation lambda when !scope.Contains(lambda.Symbol) => MappingCalls(lambda.Symbol, scope, invocation, lambda),
                 IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation),
                 _ => null
             };

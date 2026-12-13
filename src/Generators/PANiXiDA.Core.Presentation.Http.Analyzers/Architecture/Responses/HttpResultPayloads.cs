@@ -5,7 +5,8 @@ using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
-internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token, bool reachableOnly = false)
+internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, CancellationToken token, bool reachableOnly = false,
+    Func<IOperation, IOperation>? resolveHandlerValue = null)
 {
     private const string ResultArgument = "result";
     private const string TaskArgument = "task";

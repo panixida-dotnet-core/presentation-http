@@ -49,4 +49,52 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
+
+    [Fact(DisplayName = "Recursive delegate expansion terminates and checks the known registration once")]
+    public async Task RecursiveMappingDelegate()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            private delegate void Recur(Recur self, int depth);
+
+            public void Map(EndpointMapBuilder builder)
+            {
+                Recur run = (self, depth) =>
+                {
+                    if (depth > 0) self(self, depth - 1);
+                    builder.MapGet(builder.Route, TypedResults.NoContent);
+                };
+                run(run, 1);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
+
+    [Theory(DisplayName = "An outer arrow body cannot establish that a lambda always applies authorization")]
+    [InlineData("if (Environment.TickCount > 0)", true)]
+    [InlineData("", false)]
+    public async Task AuthorizationInNestedBlockLambda(string condition, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Protect();
+
+                void Protect() => Invoke(() => { {{condition}} route.RequireAuthorization(); });
+            }
+
+            private static void Invoke(Action action) => action();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }
