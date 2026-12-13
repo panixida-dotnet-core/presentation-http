@@ -185,7 +185,7 @@ internal static partial class HttpOperations
             || reference.Parent is IIncrementOrDecrementOperation
             || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
             || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
-                { Left: TupleExpressionSyntax });
+            { Left: TupleExpressionSyntax });
     }
 
     internal static bool SameSyntax(IOperation? left, IOperation right)
