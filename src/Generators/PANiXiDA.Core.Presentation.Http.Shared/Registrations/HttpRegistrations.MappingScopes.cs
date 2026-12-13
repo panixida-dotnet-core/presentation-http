@@ -175,15 +175,15 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<ScopedOperation> FactoryValues(ScopedOperation operation)
     {
         return operation.Scope.Helpers.TryGetValue(operation.Syntax.Span, out var factories)
-            ? factories.SelectMany(ReturnedFactoryValues) : [];
+            ? factories.SelectMany(ReachableReturnedValues) : [];
     }
 
-    private IEnumerable<ScopedOperation> ReturnedFactoryValues(MappingScope factory)
+    private IEnumerable<ScopedOperation> ReachableReturnedValues(MappingScope method)
     {
-        var bodies = factory.Lambda is { } lambda
-            ? [lambda.Body] : HttpOperations.MethodBodies(factory.Method, symbols.Compilation, cancellationToken);
+        var bodies = method.Lambda is { } lambda
+            ? [lambda.Body] : HttpOperations.MethodBodies(method.Method, symbols.Compilation, cancellationToken);
         return bodies.SelectMany(body => HttpOperations.ReturnValues(body, symbols.Compilation)).OfType<IOperation>()
-            .Select(value => new ScopedOperation(factory, value));
+            .Select(value => new ScopedOperation(method, value));
     }
 
     private static (ArrowExpressionClauseSyntax?, BlockSyntax?) LocalFunctionBody(LocalFunctionStatementSyntax local) =>

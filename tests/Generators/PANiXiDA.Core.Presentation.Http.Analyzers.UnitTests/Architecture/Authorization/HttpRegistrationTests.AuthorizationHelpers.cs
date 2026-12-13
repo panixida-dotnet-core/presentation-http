@@ -46,7 +46,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);", 0)]
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { return builder.MapGet(builder.Route, TypedResults.NoContent); }", 0)]
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { builder.MapGet(builder.Route, TypedResults.NoContent); return builder.MapPost(\"/other\", TypedResults.NoContent); }", 1)]
-    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { if (Environment.TickCount > 0) return builder.MapGet(builder.Route, TypedResults.NoContent); return builder.MapPost(\"/other\", TypedResults.NoContent); }", 2)]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { if (Environment.TickCount > 0) return builder.MapGet(builder.Route, TypedResults.NoContent); return builder.MapPost(\"/other\", TypedResults.NoContent); }", 0)]
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { static int Measure() { return 1; } _ = Measure(); return builder.MapGet(builder.Route, TypedResults.NoContent); }", 0)]
     public async Task ReturnedRegistration(string helper, int missing)
     {

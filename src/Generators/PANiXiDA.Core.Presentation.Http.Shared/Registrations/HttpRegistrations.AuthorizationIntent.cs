@@ -102,8 +102,16 @@ internal sealed partial class HttpRegistrations
         });
 
     private bool SelectsHelperResult(ScopedOperation receiver, IInvocationOperation invocation, ScopedOperation mapping) =>
-        receiver.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers) && helpers.Any(helper =>
-            ReturnedValue(helper) is { } returned && SelectsRegistration(ScopedOrigin(new ScopedOperation(helper, returned)), mapping));
+        receiver.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers)
+        && helpers.Any(helper => ReturnsRegistration(helper, mapping));
+
+    private bool ReturnsRegistration(MappingScope helper, ScopedOperation mapping)
+    {
+        var values = ReachableReturnedValues(helper).ToArray();
+        var matching = values.Where(value => SelectsRegistration(ScopedOrigin(value), mapping)).ToArray();
+        return matching.Length > 0 && (matching.Length == values.Length
+            || ProjectSyntax(mapping, helper) is { } projected && matching.Any(value => RunsWith(value.Syntax, projected)));
+    }
 
     private bool BranchSelects(ScopedOperation branch, ScopedOperation mapping) =>
         ProjectSyntax(mapping, branch.Scope) is { } projected && branch.Syntax.Span.Contains(projected.Span)
