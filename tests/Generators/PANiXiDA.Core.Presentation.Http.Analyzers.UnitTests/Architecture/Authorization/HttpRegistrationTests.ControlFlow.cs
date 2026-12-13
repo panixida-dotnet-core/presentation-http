@@ -26,7 +26,7 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Control flow prevents a different statement from supplying authorization")]
-    [InlineData("if (Environment.TickCount > 0) { branch.MapGet(builder.Route, TypedResults.NoContent); } branch.RequireAuthorization();")]
+    [InlineData("if (Environment.TickCount > 0) { branch.MapGet(builder.Route, TypedResults.NoContent); return; } branch.RequireAuthorization();")]
     [InlineData("var mapped = builder.MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) goto Done; mapped.RequireAuthorization(); Done: return;")]
     [InlineData("if (Environment.TickCount > 0) goto Policy; var mapped = builder.MapGet(builder.Route, TypedResults.NoContent); Policy: branch.RequireAuthorization();")]
     [InlineData("if (Environment.TickCount > 0) goto Map; builder.Group.RequireAuthorization(); Map: builder.MapGet(builder.Route, TypedResults.NoContent);")]
@@ -45,6 +45,27 @@ public sealed partial class HttpRegistrationTests
             """);
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
+    }
+
+    [Fact(DisplayName = "A later unconditional group policy applies to a route on the same group in a conditional block")]
+    public async Task GroupPolicyAfterConditionalMapping()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.MapGroup("/widgets");
+                if (Environment.TickCount > 0)
+                {
+                    group.MapGet(builder.Route, TypedResults.NoContent);
+                }
+
+                group.RequireAuthorization();
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "Authorization in an unconditional operand runs with its registration")]
