@@ -8,6 +8,41 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "A bound mapping helper checks only registrations that can execute")]
+    [InlineData("false", "if (enabled) Forward(builder);", false)]
+    [InlineData("true", "if (enabled) Forward(builder);", true)]
+    [InlineData("Environment.TickCount > 0", "if (enabled) Forward(builder);", true)]
+    [InlineData("false", "if (enabled) { Forward(builder); } else { return; }", false)]
+    [InlineData("false", "if (!enabled) return; Forward(builder);", false)]
+    [InlineData("true", "if (!enabled) return; Forward(builder);", true)]
+    [InlineData("true", "if (enabled) { if (enabled) return; } Forward(builder);", false)]
+    [InlineData("Environment.TickCount > 0", "if (enabled) { return; } else { return; } Forward(builder);", false)]
+    [InlineData("false", "while (enabled) { Forward(builder); break; }", false)]
+    [InlineData("true", "while (enabled) { Forward(builder); break; }", true)]
+    [InlineData("false", "for (; enabled;) { Forward(builder); break; }", false)]
+    [InlineData("true", "for (; enabled;) { Forward(builder); break; }", true)]
+    [InlineData("false", "do { Forward(builder); } while (enabled);", true)]
+    [InlineData("true", "if (enabled) goto Register; return; Register: Forward(builder);", true)]
+    public async Task BoundMappingHelperCalls(string argument, string mapping, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                {{mapping}}
+            }
+
+            private static void Forward(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "A helper declaring authorization must receive and consistently authorize the actual route")]
     [InlineData("route", "=> route.AllowAnonymous();", false)]
     [InlineData("route", "{ route.AllowAnonymous(); }", false)]

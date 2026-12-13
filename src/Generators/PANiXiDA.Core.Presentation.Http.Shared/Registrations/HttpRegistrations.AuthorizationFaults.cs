@@ -29,7 +29,7 @@ internal sealed partial class HttpRegistrations
         return node.Ancestors().TakeWhile(ancestor => ancestor != declaration)
             .Select(ancestor => model.GetOperation(ancestor, cancellationToken)).OfType<IConditionalOperation>()
             .All(conditional => conditional.Condition.Syntax.Span.Contains(node.Span)
-                || ScopedOrigin(new ScopedOperation(scope, conditional.Condition), expandFactories: false).Operation.ConstantValue.Value is not bool selected
+                || HttpOperations.BoundBoolean(conditional.Condition, operand => BoundMappingOperand(scope, operand)) is not bool selected
                 || conditional.WhenTrue.Syntax.Span.Contains(node.Span) == selected);
     }
 

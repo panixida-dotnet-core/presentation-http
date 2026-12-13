@@ -16,9 +16,7 @@ internal sealed partial class HttpRegistrations
         IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null)
     {
         var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent);
-        var invocations = lambda is null
-            ? HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false)
-            : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, includeNestedFunctions: false, cancellationToken);
+        var invocations = MappingBodies(scope).SelectMany(body => HttpOperations.BoundInvocations(body, operand => BoundMappingOperand(scope, operand)));
         foreach (var invocation in invocations.OrderBy(operation => operation.Syntax.Span.End).ThenBy(operation => operation.Syntax.Span.Length))
         {
             scope.Calls.Add(new ScopedOperation(scope, invocation));
@@ -104,7 +102,7 @@ internal sealed partial class HttpRegistrations
 
     private ScopedOperation[] ConditionalValues(ScopedOperation origin, IConditionalOperation conditional)
     {
-        if (ScopedOrigin(origin.With(conditional.Condition)).Operation.ConstantValue is { HasValue: true, Value: bool selected })
+        if (HttpOperations.BoundBoolean(conditional.Condition, operand => BoundMappingOperand(origin.Scope, operand)) is { } selected)
         {
             return [origin.With(selected ? conditional.WhenTrue : conditional.WhenFalse!)];
         }
@@ -249,12 +247,16 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<ScopedOperation> ReachableReturnedValues(MappingScope method)
     {
-        var bodies = method.Lambda is { } lambda
-            ? [lambda.Body] : HttpOperations.MethodBodies(method.Method, symbols.Compilation, cancellationToken);
-        return bodies.SelectMany(body => HttpOperations.BoundReturnValues(body, symbols.Compilation,
-                operand => ScopedOrigin(new ScopedOperation(method, operand), expandFactories: false).Operation)).OfType<IOperation>()
+        return MappingBodies(method).SelectMany(body => HttpOperations.BoundReturnValues(body, symbols.Compilation,
+                operand => BoundMappingOperand(method, operand))).OfType<IOperation>()
             .Select(value => new ScopedOperation(method, value));
     }
+
+    private IEnumerable<IOperation> MappingBodies(MappingScope scope) =>
+        scope.Lambda is { } lambda ? [lambda.Body] : HttpOperations.MethodBodies(scope.Method, symbols.Compilation, cancellationToken);
+
+    private IOperation BoundMappingOperand(MappingScope scope, IOperation operand) =>
+        ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation;
 
     private static (ArrowExpressionClauseSyntax?, BlockSyntax?) LocalFunctionBody(LocalFunctionStatementSyntax local) =>
         (local.ExpressionBody, local.Body);

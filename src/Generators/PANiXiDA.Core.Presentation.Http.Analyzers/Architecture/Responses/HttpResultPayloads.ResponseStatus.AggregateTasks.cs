@@ -37,7 +37,8 @@ internal sealed partial class HttpResultPayloads
             {
                 nonOk = true;
             }
-            else if (InvocationWritesResponseStatus(new ResponseInvocation(member.Call, member.Scope, matchesAnyTarget: true), inspected))
+            else if (InvocationWritesResponseStatus(member.WithAnyTarget(), inspected)
+                || InvocationWritesResponseStatus(new ResponseInvocation(member.Call, member.Scope, matchesAnyTarget: true), inspected))
             {
                 return false;
             }

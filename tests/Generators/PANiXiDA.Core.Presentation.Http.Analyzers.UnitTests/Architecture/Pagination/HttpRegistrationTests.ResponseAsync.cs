@@ -100,6 +100,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; await Task.WhenAll(Replace(tasks)); await Task.WhenAll(tasks); static Task[] Replace(Task[] array) { array[0] = Task.CompletedTask; return array; }", true)]
     [InlineData("var tasks = new[] { SetAfterAwait(context, new TaskCompletionSource().Task) }; _ = (TaskArrayConversion)tasks; await Task.WhenAll(tasks);", true)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), ResetLater(context, Task.CompletedTask));", true)]
+    [InlineData("var gate = new TaskCompletionSource(); await Task.WhenAll(Task.WhenAll(ResetLater(context, gate.Task)), SetAndRelease(context, gate));", true)]
+    [InlineData("await Task.WhenAll(Task.WhenAll(SetAfterAwait(context, Task.CompletedTask)), Task.Delay(1));", false)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), SetAfterAwait(context, Task.CompletedTask));", false)]
     [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), Task.Delay(1));", false)]
     [InlineData("await Task.WhenAll(ResetThenReject(context, Task.CompletedTask), ResetThenReject(context, Task.CompletedTask));", false)]
@@ -240,6 +242,13 @@ public sealed partial class HttpRegistrationTests
                 await ready;
                 context.Response.StatusCode = 200;
                 done.SetResult();
+            }
+
+            private static async Task SetAndRelease(HttpContext context, TaskCompletionSource gate)
+            {
+                await Task.CompletedTask;
+                context.Response.StatusCode = 404;
+                gate.SetResult();
             }
 
             private static Task SetSynchronously(HttpContext context)
