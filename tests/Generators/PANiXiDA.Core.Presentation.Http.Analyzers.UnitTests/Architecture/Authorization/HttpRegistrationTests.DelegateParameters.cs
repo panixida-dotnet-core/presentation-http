@@ -153,6 +153,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var register = first + second; register -= null; register -= second;")]
     [InlineData("var register = Without(first, second);")]
     [InlineData("var register = RemoveFrom(first + second, second);")]
+    [InlineData("Action ignored = IgnoreInstance; var register = first + ignored; register -= ignored;")]
     public async Task AuthorizationAfterRemovingMappingDelegate(string composition)
     {
         using var workspace = new HttpWorkspace();
@@ -168,6 +169,7 @@ public sealed partial class HttpRegistrationTests
 
             private static void Ignore() { }
             private static void IgnoreOther() { }
+            private void IgnoreInstance() { }
             private static Action? Without(Action first, Action second) => (first + second) - second;
             private static Action? RemoveFrom(Action source, Action removal) => source - removal;
             """);

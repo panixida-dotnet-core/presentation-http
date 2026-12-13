@@ -17,7 +17,8 @@ internal static partial class HttpOperations
             return [.. remaining];
         }
 
-        for (var index = remaining.Count - removed.Length; index >= 0; index--)
+        var index = remaining.Count - removed.Length;
+        while (index >= 0)
         {
             var match = MatchesDelegateSequence(remaining, removed, index, resolve);
             if (match is null)
@@ -25,16 +26,19 @@ internal static partial class HttpOperations
                 return null;
             }
 
-            if (match.Value)
+            if (!match.Value)
             {
-                remaining.RemoveRange(index, removed.Length);
-                if (!removeAll)
-                {
-                    break;
-                }
-
-                index = remaining.Count - removed.Length + 1;
+                index--;
+                continue;
             }
+
+            remaining.RemoveRange(index, removed.Length);
+            if (!removeAll)
+            {
+                break;
+            }
+
+            index = remaining.Count - removed.Length;
         }
 
         return [.. remaining];
@@ -44,13 +48,13 @@ internal static partial class HttpOperations
         (IOperation Operation, TScope Scope) operand, Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve,
         CancellationToken cancellationToken)
     {
-        var effective = resolve(operand.Operation, operand.Scope);
-        if (effective.Operation.ConstantValue is { HasValue: true, Value: null })
+        var (operation, scope) = resolve(operand.Operation, operand.Scope);
+        if (operation.ConstantValue is { HasValue: true, Value: null })
         {
             return [];
         }
 
-        var parts = CombinedDelegateOperands(effective.Operation, effective.Scope, resolve, cancellationToken);
+        var parts = CombinedDelegateOperands(operation, scope, resolve, cancellationToken);
         return parts is null ? [operand] : parts.SelectMany(part => FlattenDelegateOperands(part, resolve, cancellationToken));
     }
 
@@ -59,8 +63,8 @@ internal static partial class HttpOperations
     {
         var comparisons = removal.Select((target, index) =>
         {
-            var operand = source[start + index];
-            return SameDelegateTarget(resolve(operand.Operation, operand.Scope), resolve(target.Operation, target.Scope));
+            var (operation, scope) = source[start + index];
+            return SameDelegateTarget(resolve(operation, scope), resolve(target.Operation, target.Scope));
         }).ToArray();
         if (comparisons.Contains(false))
         {
@@ -74,17 +78,29 @@ internal static partial class HttpOperations
     {
         var leftValue = left.Operation;
         var rightValue = right.Operation;
-        if (leftValue is IAnonymousFunctionOperation first && rightValue is IAnonymousFunctionOperation second)
+        if (leftValue is IAnonymousFunctionOperation && rightValue is IAnonymousFunctionOperation)
         {
-            return !SameSyntax(first, second) ? false : EqualityComparer<TScope>.Default.Equals(left.Scope, right.Scope) ? true : null;
+            return SameDelegateOrigin(left, right, differentSyntax: false);
         }
 
         if (leftValue is IMethodReferenceOperation leftMethod && rightValue is IMethodReferenceOperation rightMethod)
         {
-            return leftMethod.Method.IsStatic && rightMethod.Method.IsStatic ? HttpSymbols.Same(leftMethod.Method, rightMethod.Method) : null;
+            return leftMethod.Method.IsStatic && rightMethod.Method.IsStatic ? HttpSymbols.Same(leftMethod.Method, rightMethod.Method)
+                : SameDelegateOrigin(left, right, differentSyntax: null);
         }
 
         return leftValue is IAnonymousFunctionOperation && rightValue is IMethodReferenceOperation
             || leftValue is IMethodReferenceOperation && rightValue is IAnonymousFunctionOperation ? false : null;
+    }
+
+    private static bool? SameDelegateOrigin<TScope>((IOperation Operation, TScope Scope) left,
+        (IOperation Operation, TScope Scope) right, bool? differentSyntax)
+    {
+        if (!SameSyntax(left.Operation, right.Operation))
+        {
+            return differentSyntax;
+        }
+
+        return EqualityComparer<TScope>.Default.Equals(left.Scope, right.Scope) ? true : null;
     }
 }

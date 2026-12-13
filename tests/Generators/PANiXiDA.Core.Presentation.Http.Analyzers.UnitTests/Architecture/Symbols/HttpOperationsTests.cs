@@ -154,6 +154,8 @@ public sealed class HttpOperationsTests
     [InlineData("Static", "Instance", null)]
     [InlineData("Static", "Unknown()", null)]
     [InlineData("Instance", "Static", null)]
+    [InlineData("boundInstance", "boundInstance", 0)]
+    [InlineData("boundInstance", "OtherInstance", null)]
     [InlineData("Unknown()", "Lambda", null)]
     [InlineData("Unknown()", "Unknown()", null)]
     [InlineData("Lambda", "Lambda", null, true)]
@@ -167,6 +169,7 @@ public sealed class HttpOperationsTests
                 {
                     Action Lambda = () => { };
                     Action OtherLambda = () => { };
+                    Action boundInstance = Instance;
                     Action source = {{source}};
                     Action removal = {{removal}};
                     return Delegate.Remove(source, removal);
@@ -175,6 +178,7 @@ public sealed class HttpOperationsTests
                 static void Static() { }
                 static void OtherStatic() { }
                 void Instance() { }
+                void OtherInstance() { }
                 extern Action Unknown();
             }
             """);
