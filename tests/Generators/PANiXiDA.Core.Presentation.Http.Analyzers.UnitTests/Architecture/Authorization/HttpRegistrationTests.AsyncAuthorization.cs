@@ -16,6 +16,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "await new TaskCompletionSource().Task; route.RequireAuthorization();", true)]
     [InlineData("async void", "Func<Task> authorize = async () => { await Task.CompletedTask; route.RequireAuthorization(); }; await authorize();", false)]
     [InlineData("void", "Func<Task> authorize = async () => { await new TaskCompletionSource().Task; route.RequireAuthorization(); }; _ = authorize();", true)]
+    [InlineData("void", "_ = Outer(route, new TaskCompletionSource().Task);", true)]
+    [InlineData("async void", "var pending = Outer(route, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
+    [InlineData("async void", "var pending = Outer(route, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
+    [InlineData("void", "_ = OuterBefore(route, new TaskCompletionSource().Task);", false)]
     public async Task AsyncAuthorizationHelper(string signature, string useHelper, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -38,6 +42,10 @@ public sealed partial class HttpRegistrationTests
                 route.RequireAuthorization();
                 await ready;
             }
+
+            private static async Task Outer(RouteHandlerBuilder route, Task ready) => await After(route, ready);
+
+            private static async Task OuterBefore(RouteHandlerBuilder route, Task ready) => await Before(route, ready);
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
