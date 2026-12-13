@@ -29,7 +29,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(HttpOperations.DelegateReceiver(call)) is
-            { Operation: IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation } callback)
+            { Operation: IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation or ICoalesceOperation } callback)
         {
             return CallbackPayloads(callback, visited);
         }
@@ -38,8 +38,10 @@ internal sealed partial class HttpResultPayloads
     }
 
     private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited) =>
-        CallbackPayloads(resolveHandlerValue?.Invoke(operation)
-            ?? new HttpHandlerValue(HttpOperations.ResolveLocalValue(operation, cancellationToken), []), visited);
+        CallbackPayloads(BindCallback(operation), visited);
+
+    private HttpHandlerValue BindCallback(IOperation operation) =>
+        resolveHandlerValue?.Invoke(operation) ?? new HttpHandlerValue(HttpOperations.ResolveLocalValue(operation, cancellationToken), []);
 
     private IEnumerable<Payload> CallbackPayloads(HttpHandlerValue callback, IReadOnlyList<IMethodSymbol> visited)
     {
@@ -67,6 +69,8 @@ internal sealed partial class HttpResultPayloads
             IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited, scopedCallback: scoped),
             IConditionalOperation choice => ConditionalCallbackPayloads(choice, visited),
             ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => SuccessPayloads(arm.Value, visited)),
+            ICoalesceOperation choice => HttpOperations.DelegateCoalesceOperands(choice, BindCallback(choice.Value).Operation)
+                .SelectMany(operand => SuccessPayloads(operand, visited)),
             _ => []
         };
     }

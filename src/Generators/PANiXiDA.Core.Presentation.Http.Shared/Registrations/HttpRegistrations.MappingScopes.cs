@@ -52,8 +52,17 @@ internal sealed partial class HttpRegistrations
             IConditionalOperation conditional => ConditionalDelegateScopes(origin, conditional, scope, invocation, alternative),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
                 DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),
+            ICoalesceOperation coalesce => CoalescingDelegateScopes(origin, coalesce, scope, invocation, alternative),
             _ => []
         };
+    }
+
+    private IEnumerable<MappingScope> CoalescingDelegateScopes(ScopedOperation origin, ICoalesceOperation coalesce, MappingScope scope,
+        IInvocationOperation invocation, bool alternative)
+    {
+        var left = ScopedOrigin(origin.With(coalesce.Value)).Operation;
+        var operands = HttpOperations.DelegateCoalesceOperands(coalesce, left);
+        return operands.SelectMany(operand => DelegateScopes(origin.With(operand), scope, invocation, alternative || operands.Length > 1));
     }
 
     private IEnumerable<MappingScope> ConditionalDelegateScopes(ScopedOperation origin, IConditionalOperation conditional, MappingScope scope,
@@ -185,7 +194,10 @@ internal sealed partial class HttpRegistrations
             || Caller?.Contains(target) == true;
 
         internal bool ContainsLambda(IMethodSymbol target, MappingScope lexicalScope) =>
-            LexicalParent == lexicalScope && HttpSymbols.Same(Method, target) || Caller?.ContainsLambda(target, lexicalScope) == true;
+            HttpSymbols.Same(Method, target) && (LexicalParent == lexicalScope || lexicalScope.IsNestedIn(this))
+            || Caller?.ContainsLambda(target, lexicalScope) == true;
+
+        private bool IsNestedIn(MappingScope ancestor) => this == ancestor || Caller?.IsNestedIn(ancestor) == true;
     }
 
     private readonly struct ScopedOperation(MappingScope scope, IOperation operation)

@@ -117,6 +117,13 @@ internal static class HttpOperations
         return ((IConditionalAccessOperation)operation).Operation;
     }
 
+    internal static IOperation[] DelegateCoalesceOperands(ICoalesceOperation coalesce, IOperation? resolved) => resolved switch
+    {
+        { ConstantValue: { HasValue: true, Value: null } } => [coalesce.WhenNull],
+        IAnonymousFunctionOperation or IMethodReferenceOperation => [coalesce.Value],
+        _ => [coalesce.Value, coalesce.WhenNull]
+    };
+
     internal static IArgumentOperation? ReceiverArgument(IInvocationOperation invocation)
     {
         return invocation.TargetMethod.IsExtensionMethod && invocation.TargetMethod.ReducedFrom is null

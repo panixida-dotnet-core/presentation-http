@@ -22,10 +22,17 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             IAnonymousFunctionOperation lambda => [new Handler(lambda.Symbol, argument.WithOperation(lambda))],
             IConditionalOperation conditional => ConditionalHandlers(argument, conditional, factories),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => ResolveOperand(argument, arm.Value, factories)),
+            ICoalesceOperation coalesce => CoalescingHandlers(argument, coalesce, factories),
             IInvocationOperation call when CanInspectFactory(call.TargetMethod, factories) => FactoryHandlers(argument, call.TargetMethod, factories),
             _ => HttpOperations.Unwrap(argument.Operation)!.Type is INamedTypeSymbol { DelegateInvokeMethod: { } signature }
                 ? [new Handler(signature, argument.WithOperation(null))] : []
         };
+    }
+
+    private IEnumerable<Handler> CoalescingHandlers(HttpHandlerValue argument, ICoalesceOperation coalesce, IReadOnlyList<IMethodSymbol> factories)
+    {
+        var left = argument.Resolve?.Invoke(coalesce.Value).Operation ?? HttpOperations.ResolveLocalValue(coalesce.Value, cancellationToken);
+        return HttpOperations.DelegateCoalesceOperands(coalesce, left).SelectMany(operand => ResolveOperand(argument, operand, factories));
     }
 
     private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)

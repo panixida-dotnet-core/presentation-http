@@ -92,4 +92,28 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
     }
+
+    [Theory(DisplayName = "Coalescing mapping delegates check the fallback only when it can run")]
+    [InlineData("null", true)]
+    [InlineData(AllowedFirstRoute, false)]
+    [InlineData("Optional", true)]
+    public async Task CoalescingMappingDelegate(string left, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action? optional = {{left}};
+                Action register = optional ?? (() => builder.MapGet(builder.Route, TypedResults.NoContent));
+                register();
+            }
+
+            private static Action? Optional => Environment.TickCount > 0 ? () => { } : null;
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }

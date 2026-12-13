@@ -124,4 +124,31 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Fact(DisplayName = "Recursive delegate factories terminate even when the lexical scope changes at each call")]
+    public async Task RecursiveMappingDelegateFactory()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var register = Create(builder, 1);
+                register();
+            }
+
+            private static Action Create(EndpointMapBuilder builder, int depth) =>
+                () =>
+                {
+                    builder.MapGet(builder.Route, TypedResults.NoContent);
+                    if (depth > 0)
+                    {
+                        var next = Create(builder, depth - 1);
+                        next();
+                    }
+                };
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
 }

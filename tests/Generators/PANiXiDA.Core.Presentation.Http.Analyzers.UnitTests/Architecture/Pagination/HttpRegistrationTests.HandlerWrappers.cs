@@ -97,4 +97,31 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "Pagination follows the fallback of a coalesced route or callback delegate")]
+    [InlineData("optional ?? Handle", PageOk, false)]
+    [InlineData("optional ?? Handle", OtherOk, true)]
+    [InlineData("Wrap(optional)", PageOk, false)]
+    [InlineData("Wrap(optional)", OtherOk, true)]
+    public async Task PaginationWithCoalescedHandler(string handler, string result, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<PaginationParameters, IResult>? optional = null;
+                builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<string>>();
+            }
+
+            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult>? next) =>
+                paging => (next ?? Handle)(paging);
+
+            private static IResult Handle(PaginationParameters paging) => {{result}};
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }
