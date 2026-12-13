@@ -55,6 +55,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); ApplyCode(context, 200);", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 200); ApplyCode(context, 404);", false)]
+    [InlineData("TypedResults.Empty", "ApplyUnlessSkipped(context, true);", true)]
+    [InlineData("TypedResults.Empty", "ApplyUnlessSkipped(context, false);", false)]
+    [InlineData("TypedResults.Empty", "ApplyUnlessSkipped(context, Environment.TickCount > 0);", true)]
+    [InlineData("TypedResults.Empty", "ApplyInElse(context, false);", false)]
+    [InlineData("Environment.TickCount > 0 ? Results.Empty : ResetAndReturnNotFound(context)", "ApplyStatus(context);", false)]
+    [InlineData("TypedResults.NotFound()", "ApplyCode(context, 404); try { return Results.Empty; } finally { ApplyCode(context, 200); }", true)]
+    [InlineData("TypedResults.NotFound()", "ApplyCode(context, 200); try { return Results.Empty; } finally { ApplyCode(context, 404); }", false)]
+    [InlineData("TypedResults.NotFound()", "ApplyCode(context, 404); try { throw new Exception(); } catch { return Results.Empty; } finally { ApplyCode(context, 200); }", true)]
+    [InlineData("TypedResults.Empty", "ApplyOnExit(context);", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); if (Environment.TickCount > 0) ApplyCode(context, 200);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); if (false) ApplyCode(context, 200);", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); Action reset = () => ApplyCode(context, 200); (setStatus + reset)();", true)]
@@ -207,6 +216,30 @@ public sealed partial class HttpRegistrationTests
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
 
             private static void ApplyCode(HttpContext context, int status) => context.Response.StatusCode = status;
+
+            private static void ApplyUnlessSkipped(HttpContext context, bool skip)
+            {
+                if (skip) return;
+                ApplyCode(context, 404);
+            }
+
+            private static void ApplyInElse(HttpContext context, bool skip)
+            {
+                if (skip) return;
+                else ApplyCode(context, 404);
+            }
+
+            private static IResult ResetAndReturnNotFound(HttpContext context)
+            {
+                ApplyCode(context, 200);
+                return TypedResults.NotFound();
+            }
+
+            private static void ApplyOnExit(HttpContext context)
+            {
+                try { return; }
+                finally { ApplyCode(context, 404); }
+            }
 
             private static IResult EmptyBeforeReset(HttpContext context)
             {

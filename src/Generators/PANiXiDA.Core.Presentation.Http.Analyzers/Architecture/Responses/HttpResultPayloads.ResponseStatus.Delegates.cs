@@ -74,7 +74,7 @@ internal sealed partial class HttpResultPayloads
             return InspectResponseDelegate(selected ? choice.WhenTrue : choice.WhenFalse, scope, invocation, inspected, inspect);
         }
 
-        return MatchResponseTargets(new[] { choice.WhenTrue, choice.WhenFalse }, invocation,
+        return MatchResponseTargets<IOperation?>([choice.WhenTrue, choice.WhenFalse], invocation,
             operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect));
     }
 

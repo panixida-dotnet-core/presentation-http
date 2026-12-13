@@ -76,9 +76,10 @@ internal sealed partial class HttpResultPayloads
                 target => mayWriteOk ? MayRestoreOk(target, inspected, returnSite) : AccessesResponse(target, inspected, returnSite));
     }
 
-    private static IEnumerable<ExpressionSyntax> ResponseExpressions(SyntaxNode declaration) => declaration
-        .DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-        .OfType<ExpressionSyntax>();
+    private static IEnumerable<ExpressionSyntax> ResponseExpressions(SyntaxNode declaration) => ResponseNodes(declaration).OfType<ExpressionSyntax>();
+
+    private static IEnumerable<SyntaxNode> ResponseNodes(SyntaxNode declaration) => declaration
+        .DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
 
     private bool InspectResponseMethod(ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> inspect)
     {

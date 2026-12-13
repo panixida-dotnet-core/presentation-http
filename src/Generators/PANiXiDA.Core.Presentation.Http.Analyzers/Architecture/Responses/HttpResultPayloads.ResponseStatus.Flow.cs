@@ -6,19 +6,24 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private bool IsResponseExpression(ExpressionSyntax expression, SyntaxNode declaration, SyntaxNode? returnSite,
+    private bool IsResponseExpression(SyntaxNode expression, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, bool required)
     {
         var target = returnSite is not null && returnSite.SyntaxTree == declaration.SyntaxTree && declaration.Span.Contains(returnSite.Span)
             ? returnSite : declaration;
-        if (expression.SpanStart > target.Span.End)
+        if (expression.SpanStart > target.Span.End && !RunsInFinallyAfter(expression, target))
+        {
+            return false;
+        }
+
+        if (required && target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope))
         {
             return false;
         }
 
         for (SyntaxNode node = expression; node.Parent != declaration; node = node.Parent!)
         {
-            if (!node.Span.Contains(target.Span) && !IsResponseRegion(node, node.Parent!, model, scope, required))
+            if (!node.Span.Contains(target.Span) && !IsResponseRegion(node, node.Parent!, target, model, scope, required))
             {
                 return false;
             }
@@ -27,10 +32,21 @@ internal sealed partial class HttpResultPayloads
         return true;
     }
 
-    private bool IsResponseRegion(SyntaxNode node, SyntaxNode parent, SemanticModel model, ResponseScope scope, bool required) => parent switch
+    private bool CanReturnBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) => ResponseNodes(declaration)
+        .OfType<ReturnStatementSyntax>().Any(exit => exit.Span.End < expression.SpanStart
+            && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: false));
+
+    private static bool RunsInFinallyAfter(SyntaxNode expression, SyntaxNode returnSite) => expression.Ancestors().OfType<FinallyClauseSyntax>()
+        .Select(finallyClause => (TryStatementSyntax)finallyClause.Parent!)
+        .Any(statement => statement.Block.Span.Contains(returnSite.Span)
+            || statement.Catches.Any(catchClause => catchClause.Block.Span.Contains(returnSite.Span)));
+
+    private bool IsResponseRegion(SyntaxNode node, SyntaxNode parent, SyntaxNode target, SemanticModel model, ResponseScope scope, bool required) => parent switch
     {
-        IfStatementSyntax branch when node != branch.Condition => IsSelectedResponseBranch(branch.Condition, node == branch.Statement, model, scope, required),
-        ConditionalExpressionSyntax branch when node != branch.Condition => IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
+        IfStatementSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
+            && IsSelectedResponseBranch(branch.Condition, node == branch.Statement, model, scope, required),
+        ConditionalExpressionSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
+            && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
         SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or ForEachStatementSyntax or ForStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
