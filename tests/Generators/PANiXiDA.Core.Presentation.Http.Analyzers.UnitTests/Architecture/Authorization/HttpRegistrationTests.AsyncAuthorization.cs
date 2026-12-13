@@ -20,6 +20,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "var pending = Outer(route, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
     [InlineData("async void", "var pending = Outer(route, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
     [InlineData("void", "_ = OuterBefore(route, new TaskCompletionSource().Task);", false)]
+    [InlineData("async void", "await Forward(route, Task.CompletedTask);", false)]
+    [InlineData("async void", "var pending = ForwardLocal(route, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
+    [InlineData("async void", "await ForwardDistinct(route, Task.CompletedTask);", true)]
+    [InlineData("void", "_ = Forward(route, new TaskCompletionSource().Task);", true)]
     public async Task AsyncAuthorizationHelper(string signature, string useHelper, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -46,6 +50,20 @@ public sealed partial class HttpRegistrationTests
             private static async Task Outer(RouteHandlerBuilder route, Task ready) => await After(route, ready);
 
             private static async Task OuterBefore(RouteHandlerBuilder route, Task ready) => await Before(route, ready);
+
+            private static Task Forward(RouteHandlerBuilder route, Task ready) => After(route, ready);
+
+            private static Task ForwardLocal(RouteHandlerBuilder route, Task ready)
+            {
+                var operation = After(route, ready);
+                return operation;
+            }
+
+            private static Task ForwardDistinct(RouteHandlerBuilder route, Task ready)
+            {
+                _ = After(route, new TaskCompletionSource().Task);
+                return ready;
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

@@ -27,12 +27,23 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
+        return CompletesMappingInvocation(caller, scope) && (caller.Caller is null || IsAwaitedMappingHelper(caller));
+    }
+
+    private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)
+    {
+        var invocation = scope.Invocation!;
+        if (!caller.Method.IsAsync)
+        {
+            var returned = HttpOperations.ResolveLocalValue(ReturnedValue(caller), cancellationToken);
+            return HttpOperations.SameSyntax(returned, invocation);
+        }
+
         var declaration = MappingDeclaration(caller);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        var isAwaited = HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, scope.Invocation!.Syntax)
+        return HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, invocation.Syntax)
             && HttpOperations.SameSyntax(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
-                symbols.Compilation, cancellationToken), scope.Invocation));
-        return isAwaited && (caller.Caller is null || IsAwaitedMappingHelper(caller));
+                symbols.Compilation, cancellationToken), invocation));
     }
 
     private SyntaxNode MappingDeclaration(MappingScope scope) => scope.Lambda?.Syntax

@@ -17,7 +17,7 @@ internal sealed partial class HttpResultPayloads
             .Aggregate(nonOk, (status, node) => ResponseStatusAfter(node, declaration, returnSite, model, scope, inspected, status));
     }
 
-    private static bool IsResponseBranch(SyntaxNode node) => node is IfStatementSyntax or SwitchStatementSyntax;
+    private static bool IsResponseBranch(SyntaxNode node) => node is IfStatementSyntax or SwitchStatementSyntax or TryStatementSyntax;
 
     private bool ResponseStatusAfterConditional(IfStatementSyntax conditional, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)

@@ -5,6 +5,26 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "A delegate invoked as the value of an assignment registers its route")]
+    [InlineData("", true)]
+    [InlineData(".RequireAuthorization()", false)]
+    public async Task AssignedDelegateRegistration(string authorization, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action register;
+                (register = () => builder.MapGet(builder.Route, TypedResults.NoContent){{authorization}})();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
     private const string FirstRoute = """() => builder.MapGet("/first", TypedResults.NoContent)""";
     private const string SecondRoute = """() => builder.MapPost("/second", TypedResults.NoContent)""";
     private const string AllowedFirstRoute = FirstRoute + ".AllowAnonymous()";

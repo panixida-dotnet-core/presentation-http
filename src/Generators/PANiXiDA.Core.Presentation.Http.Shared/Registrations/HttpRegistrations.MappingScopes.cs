@@ -56,6 +56,7 @@ internal sealed partial class HttpRegistrations
             IAnonymousFunctionOperation lambda when !IsActiveMappingInvocation(lambda.Symbol, scope, invocation, origin.Scope) =>
                 [MappingCalls(lambda.Symbol, scope, invocation, lambda, alternative, lexicalParent: origin.Scope)],
             IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation, alternative, lexicalParent: origin.Scope),
+            ISimpleAssignmentOperation assignment => DelegateScopes(origin.With(assignment.Value), scope, invocation, alternative),
             IConditionalOperation conditional => ConditionalDelegateScopes(origin, conditional, scope, invocation, alternative),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
                 DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),

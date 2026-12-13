@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
@@ -17,7 +18,8 @@ internal sealed partial class HttpResultPayloads
         }
 
         if (required && (target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope)
-            || CanSkipDoResponseWrite(expression, declaration, target, model, scope)))
+            || CanSkipDoResponseWrite(expression, declaration, target, model, scope)
+            || CanJumpPastResponseWrite(expression, declaration, target, model, scope)))
         {
             return false;
         }
@@ -37,6 +39,14 @@ internal sealed partial class HttpResultPayloads
         .OfType<ReturnStatementSyntax>().Any(exit => exit.Span.End < expression.SpanStart
             && !RunsInFinallyAfter(expression, exit) && IsResponseExpression(exit, declaration, expression, model, scope, required: false));
 
+    private bool CanJumpPastResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
+    {
+        return ResponseNodes(declaration).OfType<GotoStatementSyntax>().Any(jump => jump.Span.End < expression.SpanStart
+            && model.GetOperation(jump, cancellationToken) is IBranchOperation branch
+            && branch.Target.DeclaringSyntaxReferences.Any(label => label.Span.Start > expression.Span.End && label.Span.Start <= target.Span.End)
+            && IsResponseExpression(jump, declaration, expression, model, scope, required: false));
+    }
+
     private static bool RunsInFinallyAfter(SyntaxNode expression, SyntaxNode returnSite) => expression.Ancestors().OfType<FinallyClauseSyntax>()
         .Select(finallyClause => (TryStatementSyntax)finallyClause.Parent!)
         .Any(statement => statement.Block.Span.Contains(returnSite.Span)
@@ -49,19 +59,11 @@ internal sealed partial class HttpResultPayloads
         ConditionalExpressionSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
             && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
-        TryStatementSyntax attempt when node == attempt.Block => !required || attempt.Catches.All(clause => CaughtPathExits(clause, target, model)),
         CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or CommonForEachStatementSyntax or ForStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
             or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => !required,
         _ => true
     };
-
-    private static bool CaughtPathExits(CatchClauseSyntax clause, SyntaxNode target, SemanticModel model)
-    {
-        var flow = model.AnalyzeControlFlow(clause.Block);
-        return flow is { Succeeded: true, EndPointIsReachable: false } && flow.ExitPoints.All(exit =>
-            exit is ReturnStatementSyntax && clause.Span.End < target.SpanStart);
-    }
 
     private bool IsSelectedResponseBranch(ExpressionSyntax condition, bool whenTrue, SemanticModel model, ResponseScope scope, bool required)
     {

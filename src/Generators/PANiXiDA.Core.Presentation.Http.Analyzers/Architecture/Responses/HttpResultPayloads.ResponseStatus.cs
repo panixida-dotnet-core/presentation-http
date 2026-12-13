@@ -52,6 +52,11 @@ internal sealed partial class HttpResultPayloads
             return ResponseStatusAfterSwitch(selection, declaration, returnSite, model, scope, inspected, nonOk);
         }
 
+        if (expression is TryStatementSyntax attempt)
+        {
+            return ResponseStatusAfterTry(attempt, declaration, returnSite, model, scope, inspected, nonOk);
+        }
+
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
             && ObservesResponseStatus(expression, scope, required: true)
