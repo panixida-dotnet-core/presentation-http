@@ -18,7 +18,7 @@ internal sealed partial class HttpRegistrations
         var scope = new MappingScope(method, caller, call, lambda);
         var invocations = lambda is null
             ? HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false)
-            : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, cancellationToken, includeNestedFunctions: false);
+            : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, includeNestedFunctions: false, cancellationToken);
         foreach (var invocation in invocations)
         {
             scope.Calls.Add(new ScopedOperation(scope, invocation));

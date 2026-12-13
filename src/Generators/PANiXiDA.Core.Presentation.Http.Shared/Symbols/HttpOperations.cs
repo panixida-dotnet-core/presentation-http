@@ -46,20 +46,18 @@ internal static class HttpOperations
     internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,
         bool includeNestedFunctions = true)
     {
-        foreach (var reference in HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences)
+        var references = HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Where(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
+        foreach (var reference in references)
         {
-            if (compilation.ContainsSyntaxTree(reference.SyntaxTree))
+            foreach (var invocation in Invocations(reference.GetSyntax(cancellationToken), compilation, includeNestedFunctions, cancellationToken))
             {
-                foreach (var invocation in Invocations(reference.GetSyntax(cancellationToken), compilation, cancellationToken, includeNestedFunctions))
-                {
-                    yield return invocation;
-                }
+                yield return invocation;
             }
         }
     }
 
-    internal static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, CancellationToken cancellationToken,
-        bool includeNestedFunctions)
+    internal static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, bool includeNestedFunctions,
+        CancellationToken cancellationToken)
     {
         var model = compilation.GetSemanticModel(declaration.SyntaxTree);
         var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax)
