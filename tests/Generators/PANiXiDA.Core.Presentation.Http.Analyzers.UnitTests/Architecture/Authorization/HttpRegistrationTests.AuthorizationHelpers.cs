@@ -42,6 +42,33 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Calling but not enumerating an iterator cannot declare authorization")]
+    [InlineData("_ = Authorize(route);", true)]
+    [InlineData("_ = Authorize(route); route.AllowAnonymous();", false)]
+    [InlineData("Func<RouteHandlerBuilder, System.Collections.Generic.IEnumerable<int>> authorize = Authorize; _ = authorize(route);", true)]
+    public async Task UnenumeratedAuthorizationIterator(string invocation, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                {{invocation}}
+            }
+
+            private static System.Collections.Generic.IEnumerable<int> Authorize(RouteHandlerBuilder route)
+            {
+                route.RequireAuthorization();
+                yield break;
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "Fluent authorization stays with the route actually returned by a mapping helper")]
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);", 0)]
     [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { return builder.MapGet(builder.Route, TypedResults.NoContent); }", 0)]

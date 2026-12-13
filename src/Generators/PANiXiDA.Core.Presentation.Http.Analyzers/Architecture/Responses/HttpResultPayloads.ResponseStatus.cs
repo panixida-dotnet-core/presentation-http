@@ -55,12 +55,14 @@ internal sealed partial class HttpResultPayloads
 
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
+            && ObservesResponseStatus(expression, scope, required: true)
             && WritesResponseStatus(operation, scope, inspected, mayWriteOk: false))
         {
             return true;
         }
 
         return nonOk && !(IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
+            && ObservesResponseStatus(expression, scope, required: false)
             && WritesResponseStatus(operation, scope, inspected, mayWriteOk: true));
     }
 
@@ -74,6 +76,7 @@ internal sealed partial class HttpResultPayloads
     private bool MayRestoreOkIn(SyntaxNode region, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected) => ResponseExpressions(region)
         .Any(expression => IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
+            && ObservesResponseStatus(expression, scope, required: false)
             && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
 
     private bool WritesResponseStatus(IOperation? operation, ResponseScope scope, List<ResponseScope> inspected, bool mayWriteOk)
@@ -87,14 +90,21 @@ internal sealed partial class HttpResultPayloads
                     ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk);
         }
 
-        if (operation is not IInvocationOperation call)
+        if (operation is IAwaitOperation awaited)
         {
-            return false;
+            return ResponseAwaitedOperand(awaited.Operation) is IInvocationOperation completed
+                && InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, matchesAnyTarget: mayWriteOk, completion: awaited), inspected);
         }
 
-        return IsFrameworkRedirect(call) ? !mayWriteOk && TargetsHandlerResponse(HttpOperations.Receiver(call)!, scope) is true
-            : InspectResponseInvocation(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk), inspected,
-                target => mayWriteOk ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected));
+        return operation is IInvocationOperation call && (IsFrameworkRedirect(call)
+            ? !mayWriteOk && TargetsHandlerResponse(HttpOperations.Receiver(call)!, scope) is true
+            : InvocationWritesResponseStatus(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk), inspected));
+    }
+
+    private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
+    {
+        return InspectResponseInvocation(invocation, inspected, target => (invocation.Completion is null || target.Method.IsAsync)
+            && (invocation.MatchesAnyTarget ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected)));
     }
 
     private bool IsFrameworkRedirect(IInvocationOperation call) => call.TargetMethod.Name == RedirectMethod

@@ -13,6 +13,25 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask); await pending;", false)]
     [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
     [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(); await pending;", false)]
+    [InlineData("var gate = new TaskCompletionSource<int>(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(1); await pending.ConfigureAwait(false);", false)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); gate.SetResult(); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); gate.SetResult(); await pending; context.Response.StatusCode = 200;", true)]
+    [InlineData("var pending = SetAfterAwait(context, Task.CompletedTask); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var pending = SetBeforeAwait(context, Task.CompletedTask); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetBeforeAwait(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(); await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; if (usePage) { gate.SetResult(); } await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); gate.TrySetResult(); context.Response.StatusCode = 200; gate.SetResult(); await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); GC.KeepAlive(gate); gate.SetResult(); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); Action release = () => gate.SetResult(); release(); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); if (usePage) gate.SetResult(); context.Response.StatusCode = 200; if (!usePage) gate.SetResult(); await pending;", true)]
+    [InlineData("var gate = GetGate(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(); await pending;", true)]
+    [InlineData("var gate = new OtherGate(); var pending = SetAfterAwait(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(); await pending;", true)]
+    [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); await ResetAsync(context); gate.SetResult(); await pending; context.Response.StatusCode = 200;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = ResetLater(context, gate.Task); context.Response.StatusCode = 404; gate.SetResult(); await pending;", true)]
+    [InlineData("var pending = SetSynchronously(context); context.Response.StatusCode = 200; await pending;", true)]
     public async Task PaginationFromAsyncResponseSetter(string apply, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -37,6 +56,32 @@ public sealed partial class HttpRegistrationTests
             {
                 context.Response.StatusCode = 404;
                 await ready;
+            }
+
+            private static TaskCompletionSource GetGate() => new();
+
+            private static Task ResetAsync(HttpContext context)
+            {
+                context.Response.StatusCode = 200;
+                return Task.CompletedTask;
+            }
+
+            private static async Task ResetLater(HttpContext context, Task ready)
+            {
+                await ready;
+                context.Response.StatusCode = 200;
+            }
+
+            private static Task SetSynchronously(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                return Task.CompletedTask;
+            }
+
+            private sealed class OtherGate
+            {
+                public Task Task => System.Threading.Tasks.Task.CompletedTask;
+                public void SetResult() { }
             }
             """);
 

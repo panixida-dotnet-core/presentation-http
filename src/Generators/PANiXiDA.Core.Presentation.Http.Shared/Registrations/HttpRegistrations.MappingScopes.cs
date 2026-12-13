@@ -162,7 +162,7 @@ internal sealed partial class HttpRegistrations
 
     private bool CanInspectHelper(IMethodSymbol method) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
-        && !method.IsVirtual && !method.IsOverride && !method.IsAbstract
+        && !method.IsVirtual && !method.IsOverride && !method.IsAbstract && !HttpSymbols.MethodImplementation(method).IsIterator
         && (method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
             parameter.Type.TypeKind == TypeKind.Delegate || IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
