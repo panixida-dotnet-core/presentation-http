@@ -43,6 +43,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "", true)]
     [InlineData("TypedResults.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
     [InlineData("Results.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Results.Empty", "SetStatus();", false)]
+    [InlineData("TypedResults.Empty", "SetStatusIndirectly();", false)]
+    [InlineData("TypedResults.Empty", "NoStatus(usePage);", true)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -65,7 +68,12 @@ public sealed partial class HttpRegistrationTests
                     return TypedResults.Ok((PaginationResult<string>)null!);
                 }
 
-                void Unused() => context.Response.StatusCode = StatusCodes.Status404NotFound;
+                void SetStatus() => context.Response.StatusCode = StatusCodes.Status404NotFound;
+                void SetStatusIndirectly() => SetStatus();
+                void NoStatus(bool again)
+                {
+                    if (again) NoStatus(false);
+                }
 
                 {{response}}
                 return {{empty}};

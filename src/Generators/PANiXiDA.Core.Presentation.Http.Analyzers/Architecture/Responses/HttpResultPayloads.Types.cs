@@ -42,14 +42,25 @@ internal sealed partial class HttpResultPayloads
 
     private bool AccessesResponse(IReadOnlyList<IMethodSymbol> execution)
     {
-        return execution.SelectMany(method => HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences).Any(reference =>
-        {
-            var declaration = reference.GetSyntax(cancellationToken);
-            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-                .OfType<ExpressionSyntax>()
-                .Any(expression => HttpSymbols.Same(model.GetOperation(expression, cancellationToken)?.Type, httpResponse));
-        });
+        var inspected = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        return execution.Any(method => AccessesResponse(method, inspected));
+    }
+
+    private bool AccessesResponse(IMethodSymbol method, HashSet<IMethodSymbol> inspected)
+    {
+        return inspected.Add(HttpSymbols.MethodDefinition(method)) && HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences
+            .Any(reference => AccessesResponse(reference.GetSyntax(cancellationToken), inspected));
+    }
+
+    private bool AccessesResponse(SyntaxNode declaration, HashSet<IMethodSymbol> inspected)
+    {
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+            .OfType<ExpressionSyntax>()
+            .Select(expression => model.GetOperation(expression, cancellationToken))
+            .Any(operation => HttpSymbols.Same(operation?.Type, httpResponse)
+                || operation is IInvocationOperation { TargetMethod.MethodKind: MethodKind.LocalFunction } call
+                    && AccessesResponse(call.TargetMethod, inspected));
     }
 
     private bool IsResultUnion(INamedTypeSymbol type)
