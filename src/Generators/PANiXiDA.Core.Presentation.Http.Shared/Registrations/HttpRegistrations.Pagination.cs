@@ -22,7 +22,7 @@ internal sealed partial class HttpRegistrations
         {
             var call = (IInvocationOperation)mapping.Operation;
             var receiver = mapping.With(HttpOperations.Receiver(call)!);
-            if (AuthorizationPaths(receiver, []).Any(path => HttpSymbols.Same(ScopedEndpointBuilder(path.Root).Operation.Type, symbols.MapBuilder)))
+            if (AuthorizationPaths(receiver, []).Any(path => HttpSymbols.Same(path.Root.Operation.Type, symbols.MapBuilder)))
             {
                 var metadata = produces.Where(site => ProducesForRegistration(site, mapping))
                     .SelectMany(site => ProducedResponses((IInvocationOperation)site.Operation, site.Scope));

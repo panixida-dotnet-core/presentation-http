@@ -38,7 +38,7 @@ internal sealed partial class HttpRegistrations
     private bool MissingIntent(AuthorizationPath path, ScopedOperation mapping, MappingScope entry, INamedTypeSymbol? group,
         ScopedOperation[] declarations)
     {
-        var builder = ScopedEndpointBuilder(path.Root);
+        var builder = path.Root;
         if (!HttpSymbols.Same(builder.Operation.Type, symbols.MapBuilder))
         {
             return false;
@@ -48,9 +48,6 @@ internal sealed partial class HttpRegistrations
             && HttpOperations.IsUnmodified(parameter, cancellationToken) && groupIntents.GetOrAdd(group, GroupDeclaresIntent);
         return !inherits && !declarations.Any(declaration => CoversEndpoint(declaration, mapping, path, builder));
     }
-
-    private ScopedOperation ScopedEndpointBuilder(ScopedOperation root) => root.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
-        ? ScopedOrigin(root.With(property.Instance!)) : root;
 
     private bool CoversEndpoint(ScopedOperation declaration, ScopedOperation mapping, AuthorizationPath path, ScopedOperation builder)
     {
@@ -126,8 +123,17 @@ internal sealed partial class HttpRegistrations
                 .Concat(AuthorizationPaths(origin.With(selection.WhenFalse!), [.. targets, origin])),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => AuthorizationPaths(origin.With(arm.Value), [.. targets, origin])),
             IInvocationOperation group when IsMapGroup(group) => AuthorizationPaths(origin.With(HttpOperations.Receiver(group)!), [.. targets, origin]),
+            IInvocationOperation => ReturnedBuilderPaths(origin, targets),
+            IPropertyReferenceOperation property when IsBuilderGroup(property) => AuthorizationPaths(origin.With(property.Instance!), targets),
             _ => [new AuthorizationPath(origin, targets)]
         };
+    }
+
+    private IEnumerable<AuthorizationPath> ReturnedBuilderPaths(ScopedOperation origin, ScopedOperation[] targets)
+    {
+        var values = FactoryValues(origin).ToArray();
+        return values.Length == 0 ? [new AuthorizationPath(origin, targets)]
+            : values.SelectMany(value => AuthorizationPaths(value, [.. targets, origin]));
     }
 
     private readonly struct AuthorizationPath(ScopedOperation root, ScopedOperation[] targets)
