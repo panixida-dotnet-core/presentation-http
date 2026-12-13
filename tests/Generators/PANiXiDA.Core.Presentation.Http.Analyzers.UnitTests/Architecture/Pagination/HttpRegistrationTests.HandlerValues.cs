@@ -151,6 +151,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "if (select) { GC.KeepAlive(select); } else return Wrong; return Good;", false)]
     [InlineData("false", "if (select) return Wrong; else return Good;", false)]
     [InlineData("true", "if (select) { return Good; } else { return Wrong; }", false)]
+    [InlineData("true", "switch (select) { case true: return Good; default: return Wrong; }", false)]
+    [InlineData("false", "switch (select) { case true: return Good; default: return Wrong; }", true)]
     [InlineData("true", "if (select) goto UseWrong; return Good; UseWrong: return Wrong;", true)]
     public async Task PaginationFromBoundReturnStatements(string selection, string body, bool hasDiagnostic)
     {

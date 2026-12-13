@@ -26,20 +26,17 @@ internal static partial class HttpOperations
         }
     }
 
-    internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,
-        bool includeNestedFunctions = true)
+    internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
     {
         return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences
             .Where(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree))
-            .SelectMany(reference => Invocations(reference.GetSyntax(cancellationToken), compilation, includeNestedFunctions, cancellationToken));
+            .SelectMany(reference => Invocations(reference.GetSyntax(cancellationToken), compilation, cancellationToken));
     }
 
-    internal static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, bool includeNestedFunctions,
-        CancellationToken cancellationToken)
+    private static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, CancellationToken cancellationToken)
     {
         var model = compilation.GetSemanticModel(declaration.SyntaxTree);
-        var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax)
-            && (includeNestedFunctions || node == declaration || node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)))
+        var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax))
             .OfType<InvocationExpressionSyntax>();
         return invocations.Select(syntax => model.GetOperation(syntax, cancellationToken)).OfType<IInvocationOperation>();
     }

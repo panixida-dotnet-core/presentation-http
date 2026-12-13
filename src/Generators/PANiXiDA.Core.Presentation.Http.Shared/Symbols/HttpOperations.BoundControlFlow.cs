@@ -36,13 +36,14 @@ internal static partial class HttpOperations
             new[] { conditional.Condition, SelectedBranch(conditional, selected) }.OfType<IOperation>(),
         IWhileLoopOperation { ConditionIsTop: true, Condition: { } condition } when BoundBoolean(condition, resolve) is false => [condition],
         IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
-        IBlockOperation block when resolve is not null => BoundStatements(block, resolve),
+        ISwitchOperation selection when resolve is not null => BoundSwitchChildren(selection, resolve),
+        IBlockOperation block when resolve is not null => BoundStatements(block.Operations, resolve),
         _ => operation.ChildOperations
     };
 
-    private static IEnumerable<IOperation> BoundStatements(IBlockOperation block, Func<IOperation, IOperation> resolve)
+    private static IEnumerable<IOperation> BoundStatements(IEnumerable<IOperation> statements, Func<IOperation, IOperation> resolve)
     {
-        foreach (var statement in block.Operations)
+        foreach (var statement in statements)
         {
             yield return statement;
             if (ExitsBoundBlock(statement, resolve))

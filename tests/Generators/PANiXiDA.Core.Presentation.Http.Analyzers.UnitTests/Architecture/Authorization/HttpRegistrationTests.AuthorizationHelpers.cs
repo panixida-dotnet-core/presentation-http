@@ -12,6 +12,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "if (enabled) Forward(builder);", false)]
     [InlineData("true", "if (enabled) Forward(builder);", true)]
     [InlineData("Environment.TickCount > 0", "if (enabled) Forward(builder);", true)]
+    [InlineData("Environment.TickCount > 0", "if (!enabled) Forward(builder);", true)]
     [InlineData("false", "if (enabled) { Forward(builder); } else { return; }", false)]
     [InlineData("false", "if (!enabled) return; Forward(builder);", false)]
     [InlineData("true", "if (!enabled) return; Forward(builder);", true)]
@@ -22,6 +23,20 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "for (; enabled;) { Forward(builder); break; }", false)]
     [InlineData("true", "for (; enabled;) { Forward(builder); break; }", true)]
     [InlineData("false", "do { Forward(builder); } while (enabled);", true)]
+    [InlineData("false", "switch (enabled) { case true: Forward(builder); break; }", false)]
+    [InlineData("true", "switch (enabled) { case true: Forward(builder); break; }", true)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: Forward(builder); break; }", true)]
+    [InlineData("false", "switch (enabled) { default: Forward(builder); break; case false: break; }", false)]
+    [InlineData("false", "switch (enabled) { case true: break; default: Forward(builder); break; }", true)]
+    [InlineData("false", "switch (true) { case true when enabled: Forward(builder); break; default: break; }", false)]
+    [InlineData("true", "switch (true) { case true when enabled: Forward(builder); break; default: break; }", true)]
+    [InlineData("false", "switch (enabled) { case true when Record(): break; default: break; }", false)]
+    [InlineData("true", "switch (enabled) { case true when Record(): break; default: break; }", true)]
+    [InlineData("true", "switch (enabled) { case true when Environment.TickCount > 0: case true: Forward(builder); break; }", true)]
+    [InlineData("true", "switch (enabled) { case var value when Environment.TickCount > 0: Forward(builder); break; }", true)]
+    [InlineData("true", "switch (enabled) { case true: goto default; default: Forward(builder); break; }", true)]
+    [InlineData("false", "if (!new RuntimeChoice()) Forward(builder);", true)]
+    [InlineData("false", "if (new RuntimeChoice()) Forward(builder);", true)]
     [InlineData("true", "if (enabled) goto Register; return; Register: Forward(builder);", true)]
     public async Task BoundMappingHelperCalls(string argument, string mapping, bool missing)
     {
@@ -33,9 +48,22 @@ public sealed partial class HttpRegistrationTests
             private static void Register(EndpointMapBuilder builder, bool enabled)
             {
                 {{mapping}}
+
+                bool Record()
+                {
+                    Forward(builder);
+                    return false;
+                }
             }
 
             private static void Forward(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+
+            private sealed class RuntimeChoice
+            {
+                public static bool operator !(RuntimeChoice choice) => Environment.TickCount > 0;
+                public static bool operator true(RuntimeChoice choice) => Environment.TickCount > 0;
+                public static bool operator false(RuntimeChoice choice) => Environment.TickCount <= 0;
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -52,6 +80,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("route", "{ if (Environment.TickCount > 0) route.AllowAnonymous(); }", true)]
     [InlineData("route", "{ if (Environment.TickCount > 0) { route.AllowAnonymous(); } }", true)]
     [InlineData("route", "{ for (; false; route.AllowAnonymous()) { } }", true)]
+    [InlineData("route", "{ for (; Environment.TickCount > 0; route.AllowAnonymous()) { } }", true)]
     [InlineData("route", "=> _ = Environment.TickCount > 0 ? route.AllowAnonymous() : route;", true)]
     [InlineData("other", "=> route.AllowAnonymous();", true)]
     [InlineData("route", "{ route = Changed; route.AllowAnonymous(); }", true)]
