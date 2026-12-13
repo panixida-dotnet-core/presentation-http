@@ -21,6 +21,23 @@ internal static partial class HttpOperations
 
     internal static bool IsSuspension(SyntaxNode node) => node.ChildTokens().Any(token => token.IsKind(SyntaxKind.AwaitKeyword));
 
+    internal static bool CanSuspend(SyntaxNode node, SemanticModel model, Func<IOperation, IOperation> resolve, CancellationToken cancellationToken)
+    {
+        if (!IsSuspension(node))
+        {
+            return false;
+        }
+
+        if (node is not AwaitExpressionSyntax wait)
+        {
+            return true;
+        }
+
+        var operand = AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), model.Compilation, cancellationToken,
+            requireSynchronousContinuation: true);
+        return operand is null || !IsCompletedFrameworkTask(resolve(operand), model.Compilation);
+    }
+
     internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken,
         bool requireSynchronousContinuation = false)
     {
@@ -36,6 +53,15 @@ internal static partial class HttpOperations
 
     internal static bool IsFrameworkAwaitable(INamedTypeSymbol type, Compilation compilation) => s_awaitableTypes.Any(name =>
         HttpSymbols.Same(compilation.GetTypeByMetadataName(name), type.OriginalDefinition));
+
+    private static bool IsCompletedFrameworkTask(IOperation operation, Compilation compilation) => operation switch
+    {
+        IPropertyReferenceOperation { Property: { IsStatic: true, Name: nameof(Task.CompletedTask) } property } =>
+            IsFrameworkAwaitable(property.ContainingType, compilation),
+        IInvocationOperation { TargetMethod: { IsStatic: true, Name: nameof(Task.FromResult) } method } =>
+            IsFrameworkAwaitable(method.ContainingType, compilation),
+        _ => false
+    };
 
     private static bool HasCompatibleAwaitConfiguration(IInvocationOperation configure, Compilation compilation, CancellationToken cancellationToken,
         bool requireSynchronousContinuation = false)

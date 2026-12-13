@@ -6,6 +6,9 @@ public sealed partial class HttpRegistrationTests
 {
     [Theory(DisplayName = "A response status after suspension requires the helper to be awaited")]
     [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task);", true)]
+    [InlineData("_ = SetAfterOptionalWait(context, false);", false)]
+    [InlineData("_ = SetAfterOptionalWait(context, true);", true)]
+    [InlineData("_ = SetAfterOptionalWait(context, Environment.TickCount > 0);", true)]
     [InlineData("await Task.CompletedTask; _ = SetAfterAwait(context, new TaskCompletionSource().Task);", true)]
     [InlineData("_ = SetBeforeAwait(context, new TaskCompletionSource().Task);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
@@ -116,6 +119,12 @@ public sealed partial class HttpRegistrationTests
             private static async Task SetAfterAwait(HttpContext context, Task ready)
             {
                 await ready;
+                context.Response.StatusCode = 404;
+            }
+
+            private static async Task SetAfterOptionalWait(HttpContext context, bool wait)
+            {
+                if (wait) await Task.Delay(1);
                 context.Response.StatusCode = 404;
             }
 

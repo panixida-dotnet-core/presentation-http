@@ -7,6 +7,10 @@ public sealed partial class HttpRegistrationTests
 {
     [Theory(DisplayName = "An authorization helper must execute its policy on the registered route")]
     [InlineData("void", "_ = After(route, new TaskCompletionSource().Task);", true)]
+    [InlineData("void", "_ = AfterOptionalWait(route, false);", false)]
+    [InlineData("void", "_ = AfterOptionalWait(route, true);", true)]
+    [InlineData("void", "_ = AfterOptionalWait(route, Environment.TickCount > 0);", true)]
+    [InlineData("void", "AfterOptionalWait(route, true).Wait();", false)]
     [InlineData("void", "_ = Before(route, new TaskCompletionSource().Task);", false)]
     [InlineData("void", "_ = After(route, new TaskCompletionSource().Task); route.AllowAnonymous();", false)]
     [InlineData("async void", "await After(route, Task.CompletedTask);", false)]
@@ -97,6 +101,12 @@ public sealed partial class HttpRegistrationTests
             private static async Task After(RouteHandlerBuilder route, Task ready)
             {
                 await ready;
+                route.RequireAuthorization();
+            }
+
+            private static async Task AfterOptionalWait(RouteHandlerBuilder route, bool wait)
+            {
+                if (wait) await Task.Delay(1);
                 route.RequireAuthorization();
             }
 

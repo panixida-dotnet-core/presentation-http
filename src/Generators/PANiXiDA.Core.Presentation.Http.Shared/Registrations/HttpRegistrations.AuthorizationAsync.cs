@@ -16,36 +16,19 @@ internal sealed partial class HttpRegistrations
 
     private bool MappingCanSuspendBefore(MappingScope scope, SyntaxNode point, SyntaxNode? registration = null)
     {
-        return HttpSymbols.MethodImplementation(scope.Method).IsAsync && HttpOperations.ExecutableNodes(MappingDeclaration(scope)).Any(node =>
-            node.Span.End < point.Span.End && (registration is null || registration.Span.End < node.Span.End) && CanSuspendMapping(node, scope));
-    }
-
-    private bool CanSuspendMapping(SyntaxNode node, MappingScope scope)
-    {
-        if (!HttpOperations.IsSuspension(node))
+        if (!HttpSymbols.MethodImplementation(scope.Method).IsAsync)
         {
             return false;
         }
 
-        if (node is not AwaitExpressionSyntax wait)
-        {
-            return true;
-        }
-
-        var model = symbols.Compilation.GetSemanticModel(wait.SyntaxTree);
-        var operand = HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), symbols.Compilation, cancellationToken,
-            requireSynchronousContinuation: true);
-        return operand is null || !IsCompletedMappingTask(ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation);
+        var declaration = MappingDeclaration(scope);
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        return HttpOperations.ExecutableNodes(declaration).Any(node => node.Span.End < point.Span.End
+            && (registration is null || registration.Span.End < node.Span.End)
+            && HttpOperations.CanSuspend(node, model, operand => ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation,
+                cancellationToken)
+            && IsReachableMappingNode(node, declaration, model, scope));
     }
-
-    private bool IsCompletedMappingTask(IOperation operation) => operation switch
-    {
-        IPropertyReferenceOperation { Property: { IsStatic: true, Name: nameof(Task.CompletedTask) } property } =>
-            HttpOperations.IsFrameworkAwaitable(property.ContainingType, symbols.Compilation),
-        IInvocationOperation { TargetMethod: { IsStatic: true, Name: nameof(Task.FromResult) } method } =>
-            HttpOperations.IsFrameworkAwaitable(method.ContainingType, symbols.Compilation),
-        _ => false
-    };
 
     private bool ObservesMappingCompletion(MappingScope scope)
     {

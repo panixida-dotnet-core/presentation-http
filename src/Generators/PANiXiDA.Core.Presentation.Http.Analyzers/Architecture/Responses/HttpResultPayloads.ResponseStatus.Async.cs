@@ -21,8 +21,9 @@ internal sealed partial class HttpResultPayloads
         }
 
         var declaration = HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var suspends = HttpOperations.ExecutableNodes(declaration).Any(node => node.SpanStart <= expression.Span.End
-            && HttpOperations.IsSuspension(node));
+            && HttpOperations.IsSuspension(node) && IsResponseExpression(node, declaration, expression, model, scope, required: false));
         if (invocation.Completion is null)
         {
             return !required || !suspends;
@@ -33,7 +34,6 @@ internal sealed partial class HttpResultPayloads
             return suspends;
         }
 
-        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return (suspends || CanFaultBefore(expression, declaration, model, scope))
             && StatusAtCompletion(expression, declaration, scope, invocation);
     }
