@@ -113,6 +113,11 @@ internal sealed partial class HttpResultPayloads
 
     private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
+        if (invocation.Completion is not null && IsTaskWhenAll(invocation.Call))
+        {
+            return AggregateTasksWriteResponseStatus(invocation, inspected);
+        }
+
         return InspectResponseInvocation(invocation, inspected, target =>
         {
             if (invocation.Completion is not null && !target.Method.IsAsync)

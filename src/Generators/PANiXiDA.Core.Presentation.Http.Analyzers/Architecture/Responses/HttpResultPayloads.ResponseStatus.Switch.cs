@@ -33,6 +33,15 @@ internal sealed partial class HttpResultPayloads
         List<ResponseScope> inspected, bool nonOk) => !ResponseNodes(section).OfType<GotoStatementSyntax>().Any()
         && ResponseStatusIn(section, section, model, scope, inspected, nonOk);
 
+    private bool CanSkipSwitchResponseWrite(SyntaxNode expression, SyntaxNode target, SemanticModel model, ResponseScope scope)
+    {
+        var section = expression.FirstAncestorOrSelf<SwitchSectionSyntax>();
+        return section?.Parent is SwitchStatementSyntax selection
+            && (section == target || !section.Span.Contains(target.Span))
+            && ResponseNodes(section).OfType<BreakStatementSyntax>().Any(jump => jump.Span.End < expression.SpanStart
+                && BreakExits(jump, selection) && IsResponseExpression(jump, section, expression, model, scope, required: false));
+    }
+
     private SwitchSectionSyntax? SelectedResponseSection(SwitchStatementSyntax selection, SyntaxNode? returnSite, SemanticModel model, ResponseScope scope)
     {
         if (returnSite?.SyntaxTree == selection.SyntaxTree && selection.Sections.FirstOrDefault(section => section.Span.Contains(returnSite.Span)) is { } returned)

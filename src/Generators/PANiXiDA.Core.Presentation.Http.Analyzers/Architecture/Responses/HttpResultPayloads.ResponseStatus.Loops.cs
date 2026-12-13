@@ -22,10 +22,13 @@ internal sealed partial class HttpResultPayloads
 
     private static bool JumpsPastDoResponseWrite(SyntaxNode jump, DoStatementSyntax loop, SyntaxNode expression) => jump switch
     {
-        BreakStatementSyntax => jump.Ancestors().First(ancestor => IsLoop(ancestor) || ancestor is SwitchStatementSyntax) == loop,
+        BreakStatementSyntax => BreakExits(jump, loop),
         ContinueStatementSyntax => loop.Statement.Span.Contains(expression.Span) && jump.Ancestors().First(IsLoop) == loop,
         _ => false
     };
+
+    private static bool BreakExits(SyntaxNode jump, SyntaxNode target) =>
+        jump.Ancestors().First(ancestor => IsLoop(ancestor) || ancestor is SwitchStatementSyntax) == target;
 
     private static bool IsLoop(SyntaxNode node) => node is DoStatementSyntax or WhileStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax;
 }

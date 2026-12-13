@@ -19,6 +19,7 @@ internal sealed partial class HttpResultPayloads
 
         if (required && (target == declaration && scope.Invocation is not null && CanExitBefore(expression, declaration, model, scope)
             || CanSkipDoResponseWrite(expression, declaration, target, model, scope)
+            || CanSkipSwitchResponseWrite(expression, target, model, scope)
             || CanJumpPastResponseWrite(expression, declaration, target, model, scope)))
         {
             return false;

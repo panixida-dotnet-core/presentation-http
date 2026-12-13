@@ -89,8 +89,8 @@ internal sealed partial class HttpResultPayloads
             }
 
             return frame.Invocation is { } followed
-                ? scope.Invocation is { } invocation && HttpOperations.SameSyntax(followed, invocation.Call)
-                    && MatchesResultFrame(index - 1, invocation.Scope)
+                ? scope.Invocation is { } executed && HttpOperations.SameSyntax(followed, executed.Call)
+                    && MatchesResultFrame(index - 1, executed.Scope)
                 : scope.Invocation is null;
         }
 
@@ -119,6 +119,9 @@ internal sealed partial class HttpResultPayloads
 
         internal ResponseInvocation ForwardCompletion(IInvocationOperation forwarded, ResponseScope scope) => new(forwarded, scope,
             readsReturnValue: true, matchesAnyTarget: MatchesAnyTarget, completion: Completion, observedInvocation: ObservedInvocation);
+
+        internal ResponseInvocation AggregateTask(IInvocationOperation member) => new(member, Scope,
+            readsReturnValue: true, matchesAnyTarget: MatchesAnyTarget, completion: Completion, observedInvocation: observedInvocation);
 
         internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter)
         {

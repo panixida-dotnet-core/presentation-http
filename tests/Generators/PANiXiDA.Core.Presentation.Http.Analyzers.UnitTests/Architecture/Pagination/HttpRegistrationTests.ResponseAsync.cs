@@ -46,6 +46,19 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetUnlessFaulted(context, Environment.TickCount > 0);", false)]
     [InlineData("var pending = SetUnlessFaulted(context, Environment.TickCount > 0); context.Response.StatusCode = 200; await pending;", true)]
     [InlineData("_ = SetOrThrow(context, Environment.TickCount > 0);", true)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask));", false)]
+    [InlineData("await Task.WhenAll((ReadOnlySpan<Task>)[SetAfterAwait(context, Task.CompletedTask)]);", false)]
+    [InlineData("var joined = Task.WhenAll(new Task[] { SetAfterAwait(context, Task.CompletedTask), Task.CompletedTask }); await joined.ConfigureAwait(false);", false)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), ResetLater(context, Task.CompletedTask));", true)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), SetAfterAwait(context, Task.CompletedTask));", false)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), Task.Delay(1));", false)]
+    [InlineData("await Task.WhenAll(ResetThenReject(context, Task.CompletedTask), ResetThenReject(context, Task.CompletedTask));", false)]
+    [InlineData("context.Response.StatusCode = 404; await Task.WhenAll(ResetLater(context, Task.CompletedTask));", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var joined = Task.WhenAll(ResetLater(context, gate.Task)); context.Response.StatusCode = 404; gate.SetResult(); await joined;", true)]
+    [InlineData("await Task.WhenAll(new Task[] { });", true)]
+    [InlineData("await Task.WhenAll(GetTasks(context));", true)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), IndeterminateTask);", true)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.CompletedTask), OtherGate.CompletedTask);", true)]
     public async Task PaginationFromAsyncResponseSetter(string apply, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -88,6 +101,13 @@ public sealed partial class HttpRegistrationTests
 
             private static Task ForwardReset(HttpContext context, Task ready) => ResetLater(context, ready);
 
+            private static async Task ResetThenReject(HttpContext context, Task ready)
+            {
+                await ready;
+                context.Response.StatusCode = 200;
+                context.Response.StatusCode = 404;
+            }
+
             private static async Task SetUnlessFaulted(HttpContext context, bool skip)
             {
                 if (skip) throw new InvalidOperationException();
@@ -111,6 +131,10 @@ public sealed partial class HttpRegistrationTests
 
             private static TaskCompletionSource GetGate() => new();
 
+            private static Task[] GetTasks(HttpContext context) => [SetAfterAwait(context, Task.CompletedTask)];
+
+            private static extern Task IndeterminateTask { get; }
+
             private static Task ResetAsync(HttpContext context)
             {
                 context.Response.StatusCode = 200;
@@ -131,6 +155,7 @@ public sealed partial class HttpRegistrationTests
 
             private sealed class OtherGate
             {
+                public static Task CompletedTask => IndeterminateTask;
                 public Task Task => System.Threading.Tasks.Task.CompletedTask;
                 public void SetResult() { }
             }

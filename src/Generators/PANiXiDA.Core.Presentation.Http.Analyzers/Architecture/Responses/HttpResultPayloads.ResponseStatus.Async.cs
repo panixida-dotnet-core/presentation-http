@@ -38,11 +38,13 @@ internal sealed partial class HttpResultPayloads
         var caller = HttpSymbols.MethodImplementation(observed.Scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var model = symbols.Compilation.GetSemanticModel(caller.SyntaxTree);
         var wait = observed.Completion!.Syntax;
+        var aggregateMembers = AwaitedAggregateMembers(observed.Completion);
         var resets = ResponseExpressions(caller).Where(node => node.Span.End > observed.Call.Syntax.Span.End
                 && node.Span.End < wait.Span.End && !node.Span.Contains(wait.Span))
             .Where(node => IsResponseExpression(node, caller, wait, model, observed.Scope, required: false))
             .Select(node => model.GetOperation(node, cancellationToken))
-            .Where(operation => WritesResponseStatus(operation, observed.Scope, [], mayWriteOk: true))
+            .Where(operation => WritesResponseStatus(operation, observed.Scope, [], mayWriteOk: true)
+                && !aggregateMembers.Any(member => HttpOperations.SameSyntax(member, operation!)))
             .ToArray();
 
         return resets.Length == 0 || resets.All(operation => operation is ISimpleAssignmentOperation)
