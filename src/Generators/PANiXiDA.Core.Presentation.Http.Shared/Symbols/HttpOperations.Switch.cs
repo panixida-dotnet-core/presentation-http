@@ -6,15 +6,26 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 internal static partial class HttpOperations
 {
     internal static IEnumerable<ISwitchExpressionArmOperation> ReachableSwitchArms(ISwitchExpressionOperation selection,
-        Func<IOperation, IOperation> resolve)
+        Func<IOperation, IOperation> resolve) => ReachableSwitchExpressionParts(selection, resolve).OfType<ISwitchExpressionArmOperation>();
+
+    private static IEnumerable<IOperation> BoundSwitchExpressionChildren(ISwitchExpressionOperation selection,
+        Func<IOperation, IOperation> resolve) => ReachableSwitchExpressionParts(selection, resolve).Prepend(selection.Value);
+
+    private static IEnumerable<IOperation> ReachableSwitchExpressionParts(ISwitchExpressionOperation selection, Func<IOperation, IOperation> resolve)
     {
         var selected = resolve(selection.Value).ConstantValue;
         foreach (var arm in selection.Arms)
         {
-            var guard = arm.Guard is null ? true : resolve(arm.Guard).ConstantValue.Value as bool?;
             var match = SwitchPatternMatches(arm.Pattern, selected);
-            if (guard == false || match == false)
+            if (match == false)
             {
+                continue;
+            }
+
+            var guard = arm.Guard is null ? true : resolve(arm.Guard).ConstantValue.Value as bool?;
+            if (guard == false)
+            {
+                yield return arm.Guard!;
                 continue;
             }
 

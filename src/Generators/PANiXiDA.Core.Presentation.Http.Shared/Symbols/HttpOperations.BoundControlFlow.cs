@@ -37,6 +37,7 @@ internal static partial class HttpOperations
         IWhileLoopOperation { ConditionIsTop: true, Condition: { } condition } when BoundBoolean(condition, resolve) is false => [condition],
         IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
         ISwitchOperation selection when resolve is not null => BoundSwitchChildren(selection, resolve),
+        ISwitchExpressionOperation selection when resolve is not null => BoundSwitchExpressionChildren(selection, resolve),
         IBlockOperation block when resolve is not null => BoundStatements(block.Operations, resolve),
         _ => operation.ChildOperations
     };
