@@ -30,6 +30,33 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Nested mapping helpers distinguish the callbacks supplied at each invocation")]
+    [InlineData("Invoke", "", true)]
+    [InlineData("Invoke", ".AllowAnonymous()", false)]
+    [InlineData("Forward", "", true)]
+    [InlineData("Forward", ".AllowAnonymous()", false)]
+    [InlineData("invokeDelegate", "", true)]
+    [InlineData("invokeDelegate", ".AllowAnonymous()", false)]
+    public async Task AuthorizationInNestedForwarders(string helper, string authorization, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action<Action> invokeDelegate = action => action();
+                {{helper}}(() => {{helper}}(() => builder.MapGet(builder.Route, TypedResults.NoContent){{authorization}}));
+            }
+
+            private static void Invoke(Action action) => action();
+            private static void Forward(Action action) => Invoke(action);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Fact(DisplayName = "Caller metadata applies to routes returned by forwarded delegate parameters")]
     public async Task MetadataOnForwardedDelegateResult()
     {

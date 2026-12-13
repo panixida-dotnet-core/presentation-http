@@ -60,6 +60,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => () => { } }; target();", true)]
     [InlineData("TypedResults.Empty", "Action? missing = null; (missing ?? setStatus)();", false)]
     [InlineData("Results.Empty", "Invoke(setStatus);", false)]
+    [InlineData("Results.Empty", "Invoke(() => Invoke(setStatus));", false)]
+    [InlineData("Results.Empty", "Relay(() => Relay(setStatus));", false)]
+    [InlineData("Results.Empty", "Relay(() => Relay(() => { }));", true)]
     [InlineData("TypedResults.Empty", "Forward(callback: setStatus, ignored: 0);", false)]
     [InlineData("Results.Empty", "InvokeWithCallback(Invoke, setStatus);", false)]
     [InlineData("Results.Empty", "Action<Action, Action> invoke = InvokeSecond; invoke(() => { }, setStatus);", false)]
@@ -101,6 +104,7 @@ public sealed partial class HttpRegistrationTests
                 Action setStatus = () => context.Response.StatusCode = StatusCodes.Status404NotFound;
 
                 static void Invoke(Action callback) => callback();
+                static void Relay(Action callback) => Invoke(callback);
                 static void Forward(int ignored, Action callback) => Invoke(() => callback());
                 static void InvokeWithCallback(Action<Action> invoker, Action callback) => invoker(callback);
                 static void InvokeSecond(Action first, Action second) => second();
@@ -121,7 +125,10 @@ public sealed partial class HttpRegistrationTests
 
                 void NoStatus(bool again)
                 {
-                    if (again) NoStatus(false);
+                    if (!again) return;
+                    var next = again;
+                    next = false;
+                    NoStatus(next);
                 }
 
                 {{response}}

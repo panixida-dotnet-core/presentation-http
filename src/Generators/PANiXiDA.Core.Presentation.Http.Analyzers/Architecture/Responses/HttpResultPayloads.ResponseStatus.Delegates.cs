@@ -8,7 +8,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private bool InspectResponseInvocation(ResponseInvocation invocation, HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+    private bool InspectResponseInvocation(ResponseInvocation invocation, List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         var call = invocation.Call;
         return call.TargetMethod.MethodKind == MethodKind.DelegateInvoke
@@ -17,7 +17,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool InspectResponseDelegate(IOperation? operation, ResponseScope scope, ResponseInvocation invocation,
-        HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         return HttpOperations.ResolveLocalValue(operation, cancellationToken) switch
         {
@@ -36,7 +36,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,
-        HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         if (choice.Condition.ConstantValue is { HasValue: true, Value: bool selected })
         {
@@ -48,7 +48,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool InspectResponseParameter(IParameterReferenceOperation parameter, ResponseScope scope, ResponseInvocation invocation,
-        HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         if (!HttpOperations.IsUnmodified(parameter, cancellationToken))
         {
@@ -66,7 +66,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool InspectResponseBinding(HttpHandlerValue binding, IOperation reference, ResponseScope scope, ResponseInvocation invocation,
-        HashSet<IMethodSymbol> inspected, Func<ResponseScope, bool> inspect)
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         if (binding.FactoryReturns is { } factory)
         {
@@ -77,7 +77,7 @@ internal sealed partial class HttpResultPayloads
             && InspectResponseDelegate(binding.Operation, scope.WithResolver(binding.Resolve), invocation, inspected, inspect);
     }
 
-    private bool InspectResponseFactory(ResponseInvocation factory, ResponseInvocation invocation, HashSet<IMethodSymbol> inspected,
+    private bool InspectResponseFactory(ResponseInvocation factory, ResponseInvocation invocation, List<ResponseScope> inspected,
         Func<ResponseScope, bool> inspect)
     {
         return InspectResponseInvocation(factory, inspected, scope => InspectResponseMethod(scope, inspected, declaration =>

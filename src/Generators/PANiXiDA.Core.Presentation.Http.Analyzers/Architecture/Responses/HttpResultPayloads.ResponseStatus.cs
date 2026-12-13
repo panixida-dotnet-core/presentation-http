@@ -10,14 +10,14 @@ internal sealed partial class HttpResultPayloads
 {
     private bool AccessesResponse(IReadOnlyList<IMethodSymbol> execution)
     {
-        var inspected = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        var inspected = new List<ResponseScope>();
         return execution.Any(method => AccessesResponse(new ResponseScope(method, resolver: resolveHandlerValue), inspected));
     }
 
-    private bool AccessesResponse(ResponseScope scope, HashSet<IMethodSymbol> inspected) =>
+    private bool AccessesResponse(ResponseScope scope, List<ResponseScope> inspected) =>
         InspectResponseMethod(scope, inspected, declaration => AccessesResponse(declaration, scope, inspected));
 
-    private bool AccessesResponse(SyntaxNode declaration, ResponseScope scope, HashSet<IMethodSymbol> inspected)
+    private bool AccessesResponse(SyntaxNode declaration, ResponseScope scope, List<ResponseScope> inspected)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
@@ -28,15 +28,16 @@ internal sealed partial class HttpResultPayloads
                     target => AccessesResponse(target, inspected)));
     }
 
-    private bool InspectResponseMethod(ResponseScope scope, HashSet<IMethodSymbol> inspected, Func<SyntaxNode, bool> inspect)
+    private bool InspectResponseMethod(ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> inspect)
     {
         var method = scope.Method;
-        var definition = HttpSymbols.MethodDefinition(method);
-        if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation) || !inspected.Add(definition))
+        if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation)
+            || scope.Invocation is { } invocation && inspected.Any(active => SameResponseInvocation(active, method, invocation)))
         {
             return false;
         }
 
+        inspected.Add(scope);
         try
         {
             return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Any(reference =>
@@ -44,7 +45,7 @@ internal sealed partial class HttpResultPayloads
         }
         finally
         {
-            inspected.Remove(definition);
+            inspected.RemoveAt(inspected.Count - 1);
         }
     }
 }
