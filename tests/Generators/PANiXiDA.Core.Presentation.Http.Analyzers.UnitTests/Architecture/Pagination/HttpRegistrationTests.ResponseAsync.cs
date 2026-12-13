@@ -32,6 +32,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var gate = new TaskCompletionSource(); var pending = SetAfterAwait(context, gate.Task); await ResetAsync(context); gate.SetResult(); await pending; context.Response.StatusCode = 200;", true)]
     [InlineData("var gate = new TaskCompletionSource(); var pending = ResetLater(context, gate.Task); context.Response.StatusCode = 404; gate.SetResult(); await pending;", true)]
     [InlineData("var pending = SetSynchronously(context); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("await Forward(context, Task.CompletedTask);", false)]
+    [InlineData("var pending = ForwardLocal(context, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
+    [InlineData("await ForwardOther(context, new TaskCompletionSource().Task);", true)]
+    [InlineData("await ForwardAfterReset(context, Task.CompletedTask);", true)]
+    [InlineData("var pending = Forward(context, Task.CompletedTask); context.Response.StatusCode = 200; await pending;", true)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = Forward(context, gate.Task); context.Response.StatusCode = 200; gate.SetResult(); await pending;", false)]
+    [InlineData("Func<Task> first = () => SetAfterAwait(context, new TaskCompletionSource().Task); Func<Task> last = () => Task.CompletedTask; await (first + last)();", true)]
+    [InlineData("Func<Task> first = () => Task.CompletedTask; Func<Task> last = () => SetAfterAwait(context, Task.CompletedTask); await (first + last)();", false)]
+    [InlineData("var gate = new TaskCompletionSource(); var pending = ForwardReset(context, gate.Task); context.Response.StatusCode = 404; gate.SetResult(); await pending;", true)]
     public async Task PaginationFromAsyncResponseSetter(string apply, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -56,6 +65,29 @@ public sealed partial class HttpRegistrationTests
             {
                 context.Response.StatusCode = 404;
                 await ready;
+            }
+
+            private static Task Forward(HttpContext context, Task ready) => SetAfterAwait(context, ready);
+
+            private static Task ForwardLocal(HttpContext context, Task ready)
+            {
+                var pending = Forward(context, ready);
+                return pending;
+            }
+
+            private static Task ForwardOther(HttpContext context, Task ready)
+            {
+                _ = SetAfterAwait(context, ready);
+                return Task.CompletedTask;
+            }
+
+            private static Task ForwardReset(HttpContext context, Task ready) => ResetLater(context, ready);
+
+            private static Task ForwardAfterReset(HttpContext context, Task ready)
+            {
+                var pending = SetAfterAwait(context, ready);
+                context.Response.StatusCode = 200;
+                return pending;
             }
 
             private static TaskCompletionSource GetGate() => new();

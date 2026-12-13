@@ -10,6 +10,7 @@ internal sealed partial class HttpResultPayloads
 {
     private const string StatusCodeProperty = "StatusCode";
     private const string RedirectMethod = "Redirect";
+    private const string ClearMethod = "Clear";
 
     private bool AccessesResponse(ResultPath path)
     {
@@ -96,7 +97,13 @@ internal sealed partial class HttpResultPayloads
         if (operation is IAwaitOperation awaited)
         {
             return HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) is IInvocationOperation completed
-                && InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, matchesAnyTarget: mayWriteOk, completion: awaited), inspected);
+                && InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, readsReturnValue: true,
+                    matchesAnyTarget: mayWriteOk, completion: awaited), inspected);
+        }
+
+        if (operation is IInvocationOperation clear && clear.TargetMethod.Name == ClearMethod && HttpOperations.IsDeclaredBy(clear, responseExtensions))
+        {
+            return mayWriteOk && TargetsHandlerResponse(HttpOperations.Receiver(clear)!, scope) is not false;
         }
 
         return operation is IInvocationOperation call && (IsFrameworkRedirect(call)
@@ -106,8 +113,15 @@ internal sealed partial class HttpResultPayloads
 
     private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        return InspectResponseInvocation(invocation, inspected, target => (invocation.Completion is null || target.Method.IsAsync)
-            && (invocation.MatchesAnyTarget ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected)));
+        return InspectResponseInvocation(invocation, inspected, target =>
+        {
+            if (invocation.Completion is not null && !target.Method.IsAsync)
+            {
+                return ForwardedCompletionWritesStatus(target, invocation, inspected);
+            }
+
+            return invocation.MatchesAnyTarget ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected);
+        });
     }
 
     private bool IsFrameworkRedirect(IInvocationOperation call) => call.TargetMethod.Name == RedirectMethod

@@ -78,15 +78,20 @@ internal sealed partial class HttpResultPayloads
     }
 
     private sealed class ResponseInvocation(IInvocationOperation call, ResponseScope scope, bool readsReturnValue = false,
-        bool matchesAnyTarget = false, IAwaitOperation? completion = null)
+        bool matchesAnyTarget = false, IAwaitOperation? completion = null, ResponseInvocation? observedInvocation = null)
     {
         internal IInvocationOperation Call { get; } = call;
         internal ResponseScope Scope { get; } = scope;
         internal bool ReadsReturnValue { get; } = readsReturnValue;
         internal bool MatchesAnyTarget { get; } = matchesAnyTarget;
         internal IAwaitOperation? Completion { get; } = completion;
+        internal ResponseInvocation ObservedInvocation => observedInvocation ?? this;
 
-        internal ResponseInvocation WithAnyTarget() => new(Call, Scope, ReadsReturnValue, matchesAnyTarget: true, completion: Completion);
+        internal ResponseInvocation WithAnyTarget() => new(Call, Scope, ReadsReturnValue, matchesAnyTarget: true,
+            completion: Completion, observedInvocation: observedInvocation);
+
+        internal ResponseInvocation ForwardCompletion(IInvocationOperation forwarded, ResponseScope scope) => new(forwarded, scope,
+            readsReturnValue: true, matchesAnyTarget: MatchesAnyTarget, completion: Completion, observedInvocation: ObservedInvocation);
 
         internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter)
         {

@@ -27,17 +27,41 @@ internal sealed partial class HttpResultPayloads
 
     private bool StatusAtCompletion(SyntaxNode expression, SyntaxNode declaration, ResponseScope scope, ResponseInvocation invocation)
     {
-        var caller = HttpSymbols.MethodImplementation(invocation.Scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+        var observed = invocation.ObservedInvocation;
+        var caller = HttpSymbols.MethodImplementation(observed.Scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var model = symbols.Compilation.GetSemanticModel(caller.SyntaxTree);
-        var wait = invocation.Completion!.Syntax;
-        var resets = ResponseExpressions(caller).Where(node => node.Span.End > invocation.Call.Syntax.Span.End
+        var wait = observed.Completion!.Syntax;
+        var resets = ResponseExpressions(caller).Where(node => node.Span.End > observed.Call.Syntax.Span.End
                 && node.Span.End < wait.Span.End && !node.Span.Contains(wait.Span))
-            .Where(node => IsResponseExpression(node, caller, wait, model, invocation.Scope, required: false))
+            .Where(node => IsResponseExpression(node, caller, wait, model, observed.Scope, required: false))
             .Select(node => model.GetOperation(node, cancellationToken))
-            .Where(operation => WritesResponseStatus(operation, invocation.Scope, [], mayWriteOk: true))
+            .Where(operation => WritesResponseStatus(operation, observed.Scope, [], mayWriteOk: true))
             .ToArray();
 
         return resets.Length == 0 || resets.All(operation => operation is ISimpleAssignmentOperation)
             && AwaitsReleaseAfter(expression, declaration, scope, model, caller, resets.Select(operation => operation!.Syntax));
+    }
+
+    private bool ForwardedCompletionWritesStatus(ResponseScope scope, ResponseInvocation invocation, List<ResponseScope> inspected)
+    {
+        return InspectResponseMethod(scope, inspected, declaration =>
+        {
+            var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration));
+            if (HttpOperations.ResolveLocalValue(returned, cancellationToken) is not IInvocationOperation forwarded)
+            {
+                return false;
+            }
+
+            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+            return (invocation.MatchesAnyTarget || !MayResetAfterForwardedInvocation(declaration, forwarded, model, scope, inspected))
+                && InvocationWritesResponseStatus(invocation.ForwardCompletion(forwarded, scope), inspected);
+        });
+    }
+
+    private bool MayResetAfterForwardedInvocation(SyntaxNode declaration, IInvocationOperation forwarded, SemanticModel model,
+        ResponseScope scope, List<ResponseScope> inspected)
+    {
+        return ResponseExpressions(declaration).Any(expression => expression.Span.End > forwarded.Syntax.Span.End
+            && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
     }
 }

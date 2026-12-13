@@ -112,18 +112,21 @@ internal sealed partial class HttpResultPayloads
         Func<ResponseScope, bool> inspect)
     {
         return InspectResponseInvocation(factory, inspected, scope => InspectResponseMethod(scope, inspected, declaration =>
+            MatchResponseTargets(ReturnedResponseValues(declaration), invocation,
+                value => InspectResponseDelegate(value, scope, invocation, inspected, inspect))));
+    }
+
+    private IEnumerable<IOperation> ReturnedResponseValues(SyntaxNode declaration)
+    {
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        var body = model.GetOperation(declaration, cancellationToken) switch
         {
-            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            var body = model.GetOperation(declaration, cancellationToken) switch
-            {
-                IAnonymousFunctionOperation callback => callback.Body,
-                ILocalFunctionOperation local => local.Body,
-                var operation => operation
-            };
-            var values = HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>()
-                .Where(value => HttpOperations.Unwrap(value) is not IThrowOperation);
-            return MatchResponseTargets(values, invocation, value => InspectResponseDelegate(value, scope, invocation, inspected, inspect));
-        }));
+            IAnonymousFunctionOperation callback => callback.Body,
+            ILocalFunctionOperation local => local.Body,
+            var operation => operation
+        };
+        return HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>()
+            .Where(value => HttpOperations.Unwrap(value) is not IThrowOperation);
     }
 
     private static bool MatchResponseTargets<T>(IEnumerable<T> targets, ResponseInvocation invocation, Func<T, bool> inspect) =>
