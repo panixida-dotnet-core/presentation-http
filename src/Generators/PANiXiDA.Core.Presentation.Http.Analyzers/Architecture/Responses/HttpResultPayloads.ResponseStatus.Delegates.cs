@@ -32,14 +32,15 @@ internal sealed partial class HttpResultPayloads
             IMethodReferenceOperation callback => inspect(new ResponseScope(callback.Method, scope, invocation)),
             IParameterReferenceOperation parameter => InspectResponseParameter(parameter, scope, invocation, inspected, inspect),
             IConditionalOperation choice => InspectResponseChoice(choice, scope, invocation, inspected, inspect),
-            ISwitchExpressionOperation selection => selection.Arms.All(arm =>
+            ISwitchExpressionOperation selection => MatchResponseTargets(selection.Arms, invocation, arm =>
                 InspectResponseDelegate(arm.Value, scope, invocation, inspected, inspect)),
-            ICoalesceOperation coalesce => HttpOperations.CoalesceOperands(coalesce,
-                ResponseArgumentOrigin(coalesce.Value, scope))
-                .All(operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect)),
+            ICoalesceOperation coalesce => MatchResponseTargets(HttpOperations.CoalesceOperands(coalesce,
+                ResponseArgumentOrigin(coalesce.Value, scope)), invocation,
+                operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect)),
             IConversionOperation { OperatorMethod: null, Conversion.IsReference: true } conversion =>
                 InspectResponseDelegate(conversion.Operand, scope, invocation, inspected, inspect),
-            IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope, readsReturnValue: true),
+            IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope, readsReturnValue: true,
+                matchesAnyTarget: invocation.MatchesAnyTarget, returnSite: invocation.ReturnSite),
                 invocation, inspected, inspect),
             _ => false
         };
@@ -54,7 +55,15 @@ internal sealed partial class HttpResultPayloads
             return last >= 0 && InspectResponseDelegate(operands[last].Operation, operands[last].Scope, invocation, inspected, inspect);
         }
 
-        return operands.Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect));
+        if (!reachableOnly || invocation.MatchesAnyTarget)
+        {
+            return operands.Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect));
+        }
+
+        var possible = invocation.WithAnyTarget();
+        return operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
+            || nonOk && !InspectResponseDelegate(operand.Operation, operand.Scope, possible, inspected,
+                target => MayRestoreOk(target, inspected, possible.ReturnSite)));
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,
@@ -65,8 +74,8 @@ internal sealed partial class HttpResultPayloads
             return InspectResponseDelegate(selected ? choice.WhenTrue : choice.WhenFalse, scope, invocation, inspected, inspect);
         }
 
-        return InspectResponseDelegate(choice.WhenTrue, scope, invocation, inspected, inspect)
-            && InspectResponseDelegate(choice.WhenFalse, scope, invocation, inspected, inspect);
+        return MatchResponseTargets(new[] { choice.WhenTrue, choice.WhenFalse }, invocation,
+            operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect));
     }
 
     private bool InspectResponseParameter(IParameterReferenceOperation parameter, ResponseScope scope, ResponseInvocation invocation,
@@ -92,7 +101,7 @@ internal sealed partial class HttpResultPayloads
     {
         if (binding.FactoryReturns is { } factory)
         {
-            return factory().All(value => InspectResponseBinding(value, reference, scope, invocation, inspected, inspect));
+            return MatchResponseTargets(factory(), invocation, value => InspectResponseBinding(value, reference, scope, invocation, inspected, inspect));
         }
 
         return !HttpOperations.SameSyntax(binding.Operation, reference)
@@ -111,9 +120,12 @@ internal sealed partial class HttpResultPayloads
                 ILocalFunctionOperation local => local.Body,
                 var operation => operation
             };
-            return HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>()
-                .Where(value => HttpOperations.Unwrap(value) is not IThrowOperation)
-                .All(value => InspectResponseDelegate(value, scope, invocation, inspected, inspect));
+            var values = HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>()
+                .Where(value => HttpOperations.Unwrap(value) is not IThrowOperation);
+            return MatchResponseTargets(values, invocation, value => InspectResponseDelegate(value, scope, invocation, inspected, inspect));
         }));
     }
+
+    private static bool MatchResponseTargets<T>(IEnumerable<T> targets, ResponseInvocation invocation, Func<T, bool> inspect) =>
+        invocation.MatchesAnyTarget ? targets.Any(inspect) : targets.All(inspect);
 }

@@ -14,6 +14,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Enabled ? " + AllowedFirstRoute + " : " + SecondRoute, 1)]
     [InlineData("true ? " + AllowedFirstRoute + " : " + SecondRoute, 0)]
     [InlineData("false ? " + FirstRoute + " : " + SecondRoute, 1)]
+    [InlineData("Enabled ? (Enabled ? " + FirstRoute + " : " + SecondRoute + ") : " + AllowedFirstRoute, 2)]
     [InlineData("Enabled switch { true => " + AllowedFirstRoute + ", _ => " + SecondRoute + " }", 1)]
     public async Task SelectedMappingDelegate(string selection, int expected)
     {

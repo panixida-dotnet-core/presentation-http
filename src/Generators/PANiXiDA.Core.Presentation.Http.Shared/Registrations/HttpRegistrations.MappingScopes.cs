@@ -108,13 +108,18 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<MappingScope> ConditionalDelegateScopes(ScopedOperation origin, IConditionalOperation conditional, MappingScope scope,
         IInvocationOperation invocation, bool alternative)
     {
+        var operands = ConditionalValues(origin, conditional);
+        return operands.SelectMany(operand => DelegateScopes(operand, scope, invocation, alternative || operands.Length > 1));
+    }
+
+    private ScopedOperation[] ConditionalValues(ScopedOperation origin, IConditionalOperation conditional)
+    {
         if (ScopedOrigin(origin.With(conditional.Condition)).Operation.ConstantValue is { HasValue: true, Value: bool selected })
         {
-            return DelegateScopes(origin.With(selected ? conditional.WhenTrue : conditional.WhenFalse!), scope, invocation, alternative);
+            return [origin.With(selected ? conditional.WhenTrue : conditional.WhenFalse!)];
         }
 
-        return DelegateScopes(origin.With(conditional.WhenTrue), scope, invocation, alternative: true)
-            .Concat(DelegateScopes(origin.With(conditional.WhenFalse!), scope, invocation, alternative: true));
+        return [origin.With(conditional.WhenTrue), origin.With(conditional.WhenFalse!)];
     }
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,

@@ -53,6 +53,18 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = SetStatus; target();", false)]
     [InlineData("Results.Empty", "Action? missing = null; missing?.Invoke();", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context);", false)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); ApplyCode(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 200); ApplyCode(context, 404);", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); if (Environment.TickCount > 0) ApplyCode(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); if (false) ApplyCode(context, 200);", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); Action reset = () => ApplyCode(context, 200); (setStatus + reset)();", true)]
+    [InlineData("TypedResults.Empty", "Action reset = () => ApplyCode(context, 200); (reset + setStatus)();", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); InvokeEither(usePage, () => ApplyCode(context, 200), () => { });", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); context.Response.StatusCode = 200;", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = 200; ApplyStatus(context);", false)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context); Action? reset = Environment.TickCount > 0 ? () => ApplyCode(context, 200) : null; reset?.Invoke();", true)]
+    [InlineData("EmptyBeforeReset(context)", "ApplyStatus(context);", false)]
+    [InlineData("EmptyAfterReset(context)", "ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (usePage) ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
@@ -193,6 +205,21 @@ public sealed partial class HttpRegistrationTests
 
             private static void ApplyStatus(HttpContext context) =>
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+            private static void ApplyCode(HttpContext context, int status) => context.Response.StatusCode = status;
+
+            private static IResult EmptyBeforeReset(HttpContext context)
+            {
+                if (Environment.TickCount > 0) return Results.Empty;
+                ApplyCode(context, 200);
+                return TypedResults.NotFound();
+            }
+
+            private static IResult EmptyAfterReset(HttpContext context)
+            {
+                ApplyCode(context, 200);
+                return Results.Empty;
+            }
 
             private static void ApplyStatusWhen(HttpContext context, bool selected)
             {

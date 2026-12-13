@@ -91,20 +91,16 @@ internal sealed partial class HttpRegistrations
     private bool SelectsRegistration(ScopedOperation receiver, ScopedOperation mapping) => receiver.Identifies(mapping)
         || (receiver.Operation switch
         {
-            IConditionalOperation selection => BranchSelects(receiver.With(selection.WhenTrue), mapping)
-                || BranchSelects(receiver.With(selection.WhenFalse!), mapping),
+            IConditionalOperation selection => SelectedRegistrationMatches(ConditionalValues(receiver, selection), mapping),
             ISwitchExpressionOperation selection => selection.Arms.Any(arm => BranchSelects(receiver.With(arm.Value), mapping)),
-            ICoalesceOperation coalesce => CoalescedRegistrationMatches(receiver, coalesce, mapping),
+            ICoalesceOperation coalesce => SelectedRegistrationMatches(CoalescedValues(receiver, coalesce), mapping),
             IInvocationOperation invocation => SelectsHelperResult(receiver, invocation, mapping),
             _ => false
         });
 
-    private bool CoalescedRegistrationMatches(ScopedOperation receiver, ICoalesceOperation coalesce, ScopedOperation mapping)
-    {
-        var operands = CoalescedValues(receiver, coalesce);
-        return operands.Length == 1 ? SelectsRegistration(ScopedOrigin(operands[0]), mapping)
+    private bool SelectedRegistrationMatches(ScopedOperation[] operands, ScopedOperation mapping) => operands.Length == 1
+            ? SelectsRegistration(ScopedOrigin(operands[0]), mapping)
             : operands.Any(operand => BranchSelects(operand, mapping));
-    }
 
     private bool SelectsHelperResult(ScopedOperation receiver, IInvocationOperation invocation, ScopedOperation mapping) =>
         receiver.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers)
@@ -127,8 +123,7 @@ internal sealed partial class HttpRegistrations
         var origin = ScopedOrigin(receiver);
         return origin.Operation switch
         {
-            IConditionalOperation selection => AuthorizationPaths(origin.With(selection.WhenTrue), [.. targets, origin])
-                .Concat(AuthorizationPaths(origin.With(selection.WhenFalse!), [.. targets, origin])),
+            IConditionalOperation selection => ConditionalValues(origin, selection).SelectMany(operand => AuthorizationPaths(operand, [.. targets, origin])),
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => AuthorizationPaths(origin.With(arm.Value), [.. targets, origin])),
             ICoalesceOperation coalesce => CoalescedValues(origin, coalesce).SelectMany(operand => AuthorizationPaths(operand, [.. targets, origin])),
             IInvocationOperation group when IsMapGroup(group) => AuthorizationPaths(origin.With(HttpOperations.Receiver(group)!), [.. targets, origin]),

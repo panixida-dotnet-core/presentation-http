@@ -5,6 +5,28 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "A selected builder inherits policies from its actual group")]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    [InlineData("Environment.TickCount > 0", true)]
+    public async Task AuthorizationForBoundBuilderChoice(string choose, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();");
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            private static EndpointMapBuilder? other;
+
+            public void Map(EndpointMapBuilder builder) =>
+                Select(second: other!, choose: {{choose}}, first: builder).MapGet(builder.Route, TypedResults.NoContent);
+
+            private static EndpointMapBuilder Select(bool choose, EndpointMapBuilder first, EndpointMapBuilder second) => choose ? first : second;
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
     [Theory(DisplayName = "Every reachable builder return preserves the authorization of the actual endpoint builder")]
     [InlineData("Select(builder)", "", IntentGroupMapping, true)]
     [InlineData("Select(builder)", "builder.Group.RequireAuthorization();", IntentGroupMapping, false)]

@@ -14,7 +14,11 @@ internal sealed partial class HttpResultPayloads
     private bool AccessesResponse(ResultPath path)
     {
         var inspected = new List<ResponseScope>();
-        return path.Execution.Any(method => AccessesResponse(new ResponseScope(method, resolver: resolveHandlerValue), inspected, path.ReturnSite));
+        var scopes = path.Execution.Select(method => new ResponseScope(method, resolver: resolveHandlerValue));
+        return reachableOnly
+            ? scopes.Aggregate(false, (nonOk, scope) => AccessesResponse(scope, inspected, path.ReturnSite)
+                || nonOk && !MayRestoreOk(scope, inspected, path.ReturnSite))
+            : scopes.Any(scope => AccessesResponse(scope, inspected, path.ReturnSite));
     }
 
     private bool AccessesResponse(ResponseScope scope, List<ResponseScope> inspected, SyntaxNode? returnSite = null) =>
@@ -23,27 +27,58 @@ internal sealed partial class HttpResultPayloads
     private bool AccessesResponse(SyntaxNode declaration, ResponseScope scope, List<ResponseScope> inspected, SyntaxNode? returnSite)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-            .OfType<ExpressionSyntax>()
-            .Where(expression => !reachableOnly || IsRequiredResponseExpression(expression, declaration, returnSite, model, scope))
+        if (reachableOnly)
+        {
+            return ResponseExpressions(declaration).OrderBy(expression => expression.Span.End).ThenByDescending(expression => expression.SpanStart)
+                .Aggregate(false, (nonOk, expression) => ResponseStatusAfter(expression, declaration, returnSite, model, scope, inspected, nonOk));
+        }
+
+        return ResponseExpressions(declaration)
             .Select(expression => model.GetOperation(expression, cancellationToken))
-            .Any(operation => ReadsOrSetsResponse(operation, scope)
+            .Any(operation => HttpSymbols.Same(operation?.Type, httpResponse)
                 || operation is IInvocationOperation call && InspectResponseInvocation(new ResponseInvocation(call, scope), inspected,
                     target => AccessesResponse(target, inspected)));
     }
 
-    private bool ReadsOrSetsResponse(IOperation? operation, ResponseScope scope)
+    private bool ResponseStatusAfter(ExpressionSyntax expression, SyntaxNode declaration, SyntaxNode? returnSite,
+        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
     {
-        if (!reachableOnly)
+        var operation = model.GetOperation(expression, cancellationToken);
+        if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
+            && WritesResponseStatus(operation, scope, inspected, returnSite, mayWriteOk: false))
         {
-            return HttpSymbols.Same(operation?.Type, httpResponse);
+            return true;
         }
 
-        return operation is ISimpleAssignmentOperation { Target: IPropertyReferenceOperation { Property.Name: StatusCodeProperty } property } status
-            && HttpSymbols.Same(property.Property.ContainingType, httpResponse)
-            && ResponseArgumentOrigin(status.Value, scope).ConstantValue is { HasValue: true, Value: int code }
-            && code != HttpConventions.OkStatusCode;
+        return nonOk && !(IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
+            && WritesResponseStatus(operation, scope, inspected, returnSite, mayWriteOk: true));
     }
+
+    private bool MayRestoreOk(ResponseScope scope, List<ResponseScope> inspected, SyntaxNode? returnSite) =>
+        InspectResponseMethod(scope, inspected, declaration =>
+        {
+            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+            return ResponseExpressions(declaration).Any(expression => IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
+                && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, returnSite, mayWriteOk: true));
+        });
+
+    private bool WritesResponseStatus(IOperation? operation, ResponseScope scope, List<ResponseScope> inspected, SyntaxNode? returnSite, bool mayWriteOk)
+    {
+        if (operation is ISimpleAssignmentOperation { Target: IPropertyReferenceOperation { Property.Name: StatusCodeProperty } property } status
+            && HttpSymbols.Same(property.Property.ContainingType, httpResponse))
+        {
+            return ResponseArgumentOrigin(status.Value, scope).ConstantValue is { HasValue: true, Value: int code }
+                ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk;
+        }
+
+        return operation is IInvocationOperation call
+            && InspectResponseInvocation(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk, returnSite: returnSite), inspected,
+                target => mayWriteOk ? MayRestoreOk(target, inspected, returnSite) : AccessesResponse(target, inspected, returnSite));
+    }
+
+    private static IEnumerable<ExpressionSyntax> ResponseExpressions(SyntaxNode declaration) => declaration
+        .DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+        .OfType<ExpressionSyntax>();
 
     private bool InspectResponseMethod(ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> inspect)
     {
