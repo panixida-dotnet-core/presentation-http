@@ -36,12 +36,13 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var projectDirectory = options.GlobalOptions.TryGetValue(HttpConventions.ProjectDirectoryOption, out var directory) ? directory : null;
             var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
             var sources = new HttpSliceSources(conventions, options, start.CancellationToken);
-            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources), SymbolKind.NamedType);
+            var registrations = new HttpRegistrations(symbols, start.CancellationToken);
+            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources, registrations), SymbolKind.NamedType);
         });
     }
 
     private static void RegisterEndpoint(SymbolStartAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions,
-        HttpSliceSources sources)
+        HttpSliceSources sources, HttpRegistrations registrations)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         if (!HttpSymbols.IsConcrete(type) || !HttpSymbols.Implements(type, symbols.Endpoint))
@@ -51,7 +52,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
 
         var components = new SliceComponents();
         var authoredDeclarations = new HashSet<Location>();
-        var registrations = new HttpRegistrations(symbols, context.CancellationToken);
         context.RegisterSyntaxNodeAction(node =>
         {
             var declaration = (TypeDeclarationSyntax)node.Node;

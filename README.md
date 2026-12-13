@@ -63,6 +63,8 @@ matching folders and namespaces. Generated declarations follow the namespace con
 For a created response, pass the destination's endpoint name
 as a named argument, for example `TypedResults.CreatedAtRoute(routeName: new GetOrderEndpoint().Name)`.
 The analyzer requires statically known `Route` and `Name` on endpoint and group classes, and `Summary` on endpoint classes.
+Declare `RequireAuthorization` or `AllowAnonymous` on each endpoint registration or
+on its enclosing route group.
 
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and

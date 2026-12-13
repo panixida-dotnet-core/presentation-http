@@ -31,15 +31,19 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(reassign ? [] : ["PHTTP016"]);
     }
 
-    [Fact(DisplayName = "Different builder parameters do not share their group authorization")]
-    public async Task DistinctBuilderParameters()
+    [Theory(DisplayName = "Helper parameters share group authorization only when bound to the same builder")]
+    [InlineData("builder", false)]
+    [InlineData("other!", true)]
+    public async Task DistinctBuilderParameters(string argument, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints);");
-        workspace.AddEndpoint("ListEndpoint", """
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            private static EndpointMapBuilder? other;
+
             public void Map(EndpointMapBuilder builder)
             {
-                Bind(builder, builder);
+                Bind(builder, {{argument}});
                 static void Bind(EndpointMapBuilder read, EndpointMapBuilder write)
                 {
                     write.Group.AllowAnonymous();
@@ -48,7 +52,9 @@ public sealed partial class HttpRegistrationTests
             }
             """);
 
-        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
     }
 
     [Theory(DisplayName = "An unrelated group property does not declare authorization on the endpoint builder")]

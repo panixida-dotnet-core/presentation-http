@@ -1,0 +1,203 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Theory(DisplayName = "A helper declaring authorization must receive and consistently authorize the actual route")]
+    [InlineData("route", "=> route.AllowAnonymous();", false)]
+    [InlineData("route", "{ route.AllowAnonymous(); }", false)]
+    [InlineData("route", "{ var authorized = route.AllowAnonymous(); }", false)]
+    [InlineData("route", "{ _ = Environment.TickCount; route.AllowAnonymous(); }", false)]
+    [InlineData("route", "{ if (Environment.TickCount > 0) return; route.AllowAnonymous(); }", true)]
+    [InlineData("route", "{ if (Environment.TickCount > 0) route.AllowAnonymous(); }", true)]
+    [InlineData("route", "{ if (Environment.TickCount > 0) { route.AllowAnonymous(); } }", true)]
+    [InlineData("route", "{ for (; false; route.AllowAnonymous()) { } }", true)]
+    [InlineData("route", "=> _ = Environment.TickCount > 0 ? route.AllowAnonymous() : route;", true)]
+    [InlineData("other", "=> route.AllowAnonymous();", true)]
+    [InlineData("route", "{ route = Changed; route.AllowAnonymous(); }", true)]
+    public async Task AuthorizationHelper(string argument, string policy, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            private static RouteHandlerBuilder Changed => throw new NotImplementedException();
+
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                var other = builder.MapPost("/another", TypedResults.NoContent).RequireAuthorization();
+                Authorize({{argument}});
+            }
+
+            private static void Authorize(RouteHandlerBuilder route) {{policy}}
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Theory(DisplayName = "Fluent authorization stays with the route actually returned by a mapping helper")]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);", 0)]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { return builder.MapGet(builder.Route, TypedResults.NoContent); }", 0)]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { builder.MapGet(builder.Route, TypedResults.NoContent); return builder.MapPost(\"/other\", TypedResults.NoContent); }", 1)]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { if (Environment.TickCount > 0) return builder.MapGet(builder.Route, TypedResults.NoContent); return builder.MapPost(\"/other\", TypedResults.NoContent); }", 2)]
+    [InlineData("private static RouteHandlerBuilder Register(EndpointMapBuilder builder) { static int Measure() { return 1; } _ = Measure(); return builder.MapGet(builder.Route, TypedResults.NoContent); }", 0)]
+    public async Task ReturnedRegistration(string helper, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder).AllowAnonymous();
+
+            {{helper}}
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization);
+        diagnostics.Length.ShouldBe(missing);
+    }
+
+    [Theory(DisplayName = "Captured endpoint builders keep their group across local calls")]
+    [InlineData(IntentGroupMapping, true)]
+    [InlineData("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();", false)]
+    public async Task CapturedBuilder(string group, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(group);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Register();
+
+                void Register() => ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Fact(DisplayName = "Authorization can follow the route returned by a local function")]
+    public async Task LocalRegistrationAndAuthorization()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = Register();
+                _ = Authorize(route: route, label: "widgets");
+
+                RouteHandlerBuilder Register() => builder.MapGet(builder.Route, TypedResults.NoContent);
+                static RouteHandlerBuilder Authorize(string label, RouteHandlerBuilder route)
+                {
+                    return route.AllowAnonymous();
+                }
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "The endpoint group does not authorize a route on an opaque builder")]
+    public async Task GroupIntentRequiresKnownBuilder()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization();");
+        workspace.AddEndpoint("ListEndpoint", """
+            private static EndpointMapBuilder other = null!;
+
+            public void Map(EndpointMapBuilder builder)
+            {
+                AuthorizeOther(builder).Group.AllowAnonymous();
+                UnknownGroup(builder).AllowAnonymous();
+                ReadOther().MapGet("/other", TypedResults.NoContent);
+            }
+
+            private static EndpointMapBuilder AuthorizeOther(EndpointMapBuilder unused) => other;
+            private static EndpointMapBuilder ReadOther() => other;
+            private static extern RouteGroupBuilder UnknownGroup(EndpointMapBuilder builder);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
+
+    [Fact(DisplayName = "Recursive mapping helpers terminate and do not duplicate diagnostics")]
+    public async Task RecursiveMappingHelper()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Register(builder);
+                Register(builder);
+            }
+
+            private static void Register(EndpointMapBuilder builder)
+            {
+                if (Environment.TickCount > 0) Forward(builder);
+                builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+
+            private static void Forward(EndpointMapBuilder builder) => Register(builder);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
+
+    [Fact(DisplayName = "A group keeps its explicit policy when a later route is conditional")]
+    public async Task GroupHelperWithConditionalRoute()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = Create(builder);
+                Protect(group);
+                if (Environment.TickCount > 0) return;
+                group.MapGet(builder.Route, TypedResults.NoContent);
+            }
+
+            private static RouteGroupBuilder Create(EndpointMapBuilder builder) => builder.MapGroup("/widgets");
+            private static void Protect(RouteGroupBuilder group) => group.RequireAuthorization();
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A helper in a referenced compilation cannot prove authorization for a local route")]
+    public async Task ReferencedAuthorizationHelper()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Policy.Protect(route);
+            }
+            """);
+        var compilation = (await workspace.Project.GetCompilationAsync(HttpWorkspace.Token))!;
+        var external = CSharpCompilation.Create("ReferencedPolicies", [CSharpSyntaxTree.ParseText("""
+            using Microsoft.AspNetCore.Builder;
+            public static class Policy
+            {
+                public static void Protect(RouteHandlerBuilder route) => route.RequireAuthorization();
+            }
+            """, cancellationToken: HttpWorkspace.Token)], compilation.References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(compilation.AddReferences(external.ToMetadataReference()), workspace.Project.AnalyzerOptions);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
+}

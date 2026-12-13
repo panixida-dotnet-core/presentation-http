@@ -6,13 +6,15 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static class HttpOperations
 {
-    internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
+    internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,
+        bool includeNestedFunctions = true)
     {
         foreach (var reference in HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences)
         {
             var declaration = reference.GetSyntax(cancellationToken);
             var model = compilation.GetSemanticModel(declaration.SyntaxTree);
-            var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax))
+            var invocations = declaration.DescendantNodes(node => node is not (AttributeListSyntax or BaseParameterListSyntax)
+                && (includeNestedFunctions || node == declaration || node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)))
                 .OfType<InvocationExpressionSyntax>();
             foreach (var syntax in invocations)
             {
