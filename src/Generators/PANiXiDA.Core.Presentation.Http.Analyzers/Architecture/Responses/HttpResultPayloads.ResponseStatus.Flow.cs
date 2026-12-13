@@ -50,7 +50,7 @@ internal sealed partial class HttpResultPayloads
             && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
         TryStatementSyntax attempt when node == attempt.Block => !required || attempt.Catches.All(clause => CaughtPathExits(clause, target, model)),
-        CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or ForEachStatementSyntax or ForStatementSyntax => !required,
+        CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or CommonForEachStatementSyntax or ForStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
             or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => !required,
         _ => true

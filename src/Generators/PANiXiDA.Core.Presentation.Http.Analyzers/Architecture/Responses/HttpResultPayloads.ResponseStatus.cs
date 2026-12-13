@@ -2,7 +2,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
-using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
@@ -86,8 +85,7 @@ internal sealed partial class HttpResultPayloads
         {
             var target = TargetsHandlerResponse(property.Instance!, scope);
             return (mayWriteOk ? target is not false : target is true)
-                && (ResponseArgumentOrigin(status.Value, scope).ConstantValue is { HasValue: true, Value: int code }
-                    ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk);
+                && MayAssignOkStatus(status.Value, scope) == mayWriteOk;
         }
 
         if (operation is IAwaitOperation awaited)
