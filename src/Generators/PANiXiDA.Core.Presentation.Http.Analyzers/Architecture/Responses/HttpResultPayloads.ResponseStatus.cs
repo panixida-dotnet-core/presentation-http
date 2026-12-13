@@ -10,6 +10,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 internal sealed partial class HttpResultPayloads
 {
     private const string StatusCodeProperty = "StatusCode";
+    private const string RedirectMethod = "Redirect";
 
     private bool AccessesResponse(ResultPath path)
     {
@@ -29,9 +30,7 @@ internal sealed partial class HttpResultPayloads
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         if (reachableOnly)
         {
-            var returnSite = scope.ReturnSite;
-            return ResponseExpressions(declaration).OrderBy(expression => expression.Span.End).ThenByDescending(expression => expression.SpanStart)
-                .Aggregate(false, (nonOk, expression) => ResponseStatusAfter(expression, declaration, returnSite, model, scope, inspected, nonOk));
+            return ResponseStatusIn(declaration, declaration, model, scope, inspected, nonOk: false);
         }
 
         return ResponseExpressions(declaration)
@@ -41,9 +40,14 @@ internal sealed partial class HttpResultPayloads
                     target => AccessesResponse(target, inspected)));
     }
 
-    private bool ResponseStatusAfter(ExpressionSyntax expression, SyntaxNode declaration, SyntaxNode? returnSite,
+    private bool ResponseStatusAfter(SyntaxNode expression, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
     {
+        if (expression is IfStatementSyntax conditional)
+        {
+            return ResponseStatusAfterConditional(conditional, declaration, returnSite, model, scope, inspected, nonOk);
+        }
+
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
             && WritesResponseStatus(operation, scope, inspected, mayWriteOk: false))
@@ -59,10 +63,13 @@ internal sealed partial class HttpResultPayloads
         InspectResponseMethod(scope, inspected, declaration =>
         {
             var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            var returnSite = scope.ReturnSite;
-            return ResponseExpressions(declaration).Any(expression => IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
-                && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
+            return MayRestoreOkIn(declaration, declaration, scope.ReturnSite, model, scope, inspected);
         });
+
+    private bool MayRestoreOkIn(SyntaxNode region, SyntaxNode declaration, SyntaxNode? returnSite,
+        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected) => ResponseExpressions(region)
+        .Any(expression => IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
+            && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
 
     private bool WritesResponseStatus(IOperation? operation, ResponseScope scope, List<ResponseScope> inspected, bool mayWriteOk)
     {
@@ -73,10 +80,19 @@ internal sealed partial class HttpResultPayloads
                 ? (code == HttpConventions.OkStatusCode) == mayWriteOk : mayWriteOk;
         }
 
-        return operation is IInvocationOperation call
-            && InspectResponseInvocation(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk), inspected,
+        if (operation is not IInvocationOperation call)
+        {
+            return false;
+        }
+
+        return IsFrameworkRedirect(call) ? !mayWriteOk
+            : InspectResponseInvocation(new ResponseInvocation(call, scope, matchesAnyTarget: mayWriteOk), inspected,
                 target => mayWriteOk ? MayRestoreOk(target, inspected) : AccessesResponse(target, inspected));
     }
+
+    private bool IsFrameworkRedirect(IInvocationOperation call) => call.TargetMethod.Name == RedirectMethod
+        && (HttpSymbols.Same(call.TargetMethod.ContainingType, httpResponse)
+            || HttpOperations.IsDeclaredBy(call, responseExtensions));
 
     private static IEnumerable<ExpressionSyntax> ResponseExpressions(SyntaxNode declaration) => ResponseNodes(declaration).OfType<ExpressionSyntax>();
 

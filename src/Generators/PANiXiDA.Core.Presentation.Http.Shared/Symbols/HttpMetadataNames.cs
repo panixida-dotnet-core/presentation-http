@@ -59,6 +59,7 @@ internal static class HttpMetadataNames
     internal const string RateLimiterEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RateLimiterEndpointConventionBuilderExtensions";
     internal const string RequestTimeoutsIEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RequestTimeoutsIEndpointConventionBuilderExtensions";
     internal const string ResultHttpMapper = PresentationHttpNamespace + NamespaceSeparator + "Helpers.ResultHttpMapper";
+    internal const string ResponseExtensions = AspNetHttpNamespace + NamespaceSeparator + "ResponseExtensions";
     internal const string Results = AspNetHttpNamespace + NamespaceSeparator + "Results";
     internal const string RouteShortCircuitEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RouteShortCircuitEndpointConventionBuilderExtensions";
     internal const string RoutingEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RoutingEndpointConventionBuilderExtensions";

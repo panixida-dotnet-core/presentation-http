@@ -21,7 +21,7 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        for (SyntaxNode node = expression; node.Parent != declaration; node = node.Parent!)
+        for (var node = expression; node != declaration; node = node.Parent!)
         {
             if (!node.Span.Contains(target.Span) && !IsResponseRegion(node, node.Parent!, target, model, scope, required))
             {
@@ -56,8 +56,10 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsSelectedResponseBranch(ExpressionSyntax condition, bool whenTrue, SemanticModel model, ResponseScope scope, bool required)
     {
-        var operation = model.GetOperation(condition, cancellationToken);
-        return operation is not null && ResponseArgumentOrigin(operation, scope).ConstantValue is { HasValue: true, Value: bool selected }
-            ? selected == whenTrue : !required;
+        return ResponseCondition(condition, model, scope) is { } selected ? selected == whenTrue : !required;
     }
+
+    private bool? ResponseCondition(ExpressionSyntax condition, SemanticModel model, ResponseScope scope) =>
+        model.GetOperation(condition, cancellationToken) is { } operation
+            && ResponseArgumentOrigin(operation, scope).ConstantValue is { HasValue: true, Value: bool selected } ? selected : null;
 }

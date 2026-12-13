@@ -64,6 +64,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.NotFound()", "ApplyCode(context, 200); try { return Results.Empty; } finally { ApplyCode(context, 404); }", false)]
     [InlineData("TypedResults.NotFound()", "ApplyCode(context, 404); try { throw new Exception(); } catch { return Results.Empty; } finally { ApplyCode(context, 200); }", true)]
     [InlineData("TypedResults.Empty", "try { Ignore(setStatus); } catch { ApplyCode(context, 404); }", true)]
+    [InlineData("TypedResults.Empty", "try { Ignore(setStatus); } catch { if (Environment.TickCount > 0) ApplyCode(context, 404); }", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); try { Ignore(setStatus); } catch { if (Environment.TickCount > 0) ApplyCode(context, 200); }", true)]
     [InlineData("TypedResults.NotFound()", "try { throw new Exception(); } catch { ApplyCode(context, 404); return Results.Empty; }", false)]
     [InlineData("TypedResults.Empty", "ApplyOnExit(context);", false)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context); if (Environment.TickCount > 0) ApplyCode(context, 200);", true)]
@@ -79,11 +81,19 @@ public sealed partial class HttpRegistrationTests
     [InlineData("result", "var result = EmptyAfterApplyCode(context); ApplyCode(context, 200);", true)]
     [InlineData("result", "var result = EmptyAfterReset(context); ApplyStatus(context);", false)]
     [InlineData("result", "var result = EmptyBeforeReset(context); ApplyStatus(context);", false)]
+    [InlineData("EmptyInElse(context)", "ApplyStatus(context);", false)]
     [InlineData("Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: _ => Results.Empty)", "ApplyStatus(context);", false)]
     [InlineData("Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: _ => { ApplyCode(context, 200); return Results.Empty; })", "ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (usePage) ApplyStatus(context);", true)]
     [InlineData("TypedResults.Empty", "if (true) ApplyStatus(context);", false)]
     [InlineData("TypedResults.Empty", "if (false) ApplyStatus(context);", true)]
+    [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 400);", false)]
+    [InlineData("TypedResults.Empty", "if (Environment.TickCount > 0) ApplyCode(context, 404); else ApplyCode(context, 200);", true)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); if (Environment.TickCount > 0) { ApplyCode(context, 200); ApplyCode(context, 400); }", false)]
+    [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\", permanent: false);", false)]
+    [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\", permanent: false, preserveMethod: true);", false)]
+    [InlineData("TypedResults.Empty", "Redirect(context, \"/login\");", true)]
+    [InlineData("TypedResults.Empty", "context.Response.Redirect(\"/login\"); ApplyCode(context, 200);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, usePage);", true)]
     [InlineData("TypedResults.Empty", "ApplyStatusWhen(context, true);", false)]
     [InlineData("TypedResults.Empty", "_ = usePage ? (context.Response.StatusCode = 404) : 0;", true)]
@@ -224,6 +234,8 @@ public sealed partial class HttpRegistrationTests
 
             private static void ApplyCode(HttpContext context, int status) => context.Response.StatusCode = status;
 
+            private static void Redirect(HttpContext context, string target) { }
+
             private static void ApplyUnlessSkipped(HttpContext context, bool skip)
             {
                 if (skip) return;
@@ -265,6 +277,16 @@ public sealed partial class HttpRegistrationTests
             {
                 ApplyCode(context, 404);
                 return Results.Empty;
+            }
+
+            private static IResult EmptyInElse(HttpContext context)
+            {
+                if (Environment.TickCount > 0)
+                {
+                    ApplyCode(context, 200);
+                    return TypedResults.NotFound();
+                }
+                else return Results.Empty;
             }
 
             private static void ApplyStatusWhen(HttpContext context, bool selected)
