@@ -54,6 +54,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = BeforeUnlessFaultedExpression(route, false);", false)]
     [InlineData("void", "_ = RecoverBeforePolicy(route, true);", false)]
     [InlineData("void", "_ = FilterBeforePolicy(route, true);", true)]
+    [InlineData("void", "_ = TypedCatchBeforePolicy(route, true);", true)]
     [InlineData("void", "_ = FaultInCondition(route, true);", true)]
     public async Task AsyncAuthorizationHelper(string signature, string useHelper, bool missing)
     {
@@ -104,6 +105,14 @@ public sealed partial class HttpRegistrationTests
             {
                 try { if (fail) throw new InvalidOperationException(); }
                 catch when (Environment.TickCount > 0) { }
+                route.RequireAuthorization();
+                await Task.CompletedTask;
+            }
+
+            private static async Task TypedCatchBeforePolicy(RouteHandlerBuilder route, bool fail)
+            {
+                try { if (fail) throw new InvalidOperationException(); }
+                catch (ArgumentException) { }
                 route.RequireAuthorization();
                 await Task.CompletedTask;
             }

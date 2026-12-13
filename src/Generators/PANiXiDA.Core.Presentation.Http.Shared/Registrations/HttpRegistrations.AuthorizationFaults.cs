@@ -21,22 +21,16 @@ internal sealed partial class HttpRegistrations
         return HttpOperations.ExecutableNodes(declaration).Any(node => node is (ThrowStatementSyntax or ThrowExpressionSyntax)
             && node.Span.End < policy.Syntax.Span.End && (registration is null || registration.Span.End < node.Span.End)
             && !CaughtBeforeMappingPolicy(node, policy.Syntax, declaration)
-            && IsReachableMappingFault(model.GetOperation(node, cancellationToken), scope));
+            && IsReachableMappingFault(node, declaration, model, scope));
     }
 
-    private bool IsReachableMappingFault(IOperation? operation, MappingScope scope)
+    private bool IsReachableMappingFault(SyntaxNode thrown, SyntaxNode declaration, SemanticModel model, MappingScope scope)
     {
-        for (var current = operation; current?.Parent is { } parent; current = parent)
-        {
-            if (parent is IConditionalOperation conditional && current != conditional.Condition
-                && ScopedOrigin(new ScopedOperation(scope, conditional.Condition), expandFactories: false).Operation.ConstantValue.Value is bool selected
-                && (current == conditional.WhenTrue) != selected)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return thrown.Ancestors().TakeWhile(ancestor => ancestor != declaration)
+            .Select(ancestor => model.GetOperation(ancestor, cancellationToken)).OfType<IConditionalOperation>()
+            .All(conditional => conditional.Condition.Syntax.Span.Contains(thrown.Span)
+                || ScopedOrigin(new ScopedOperation(scope, conditional.Condition), expandFactories: false).Operation.ConstantValue.Value is not bool selected
+                || conditional.WhenTrue.Syntax.Span.Contains(thrown.Span) == selected);
     }
 
     private static bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode policy, SyntaxNode declaration) => thrown.Ancestors()

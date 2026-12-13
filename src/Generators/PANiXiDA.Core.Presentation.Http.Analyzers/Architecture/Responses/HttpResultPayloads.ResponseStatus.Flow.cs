@@ -18,7 +18,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         if (required && (target == declaration && scope.Invocation is not null && CanExitBefore(expression, declaration, model, scope)
-            || CanSkipDoResponseWrite(expression, declaration, target, model, scope)
+            || CanSkipLoopResponseWrite(expression, declaration, target, model, scope)
             || CanSkipSwitchResponseWrite(expression, target, model, scope)
             || CanJumpPastResponseWrite(expression, declaration, target, model, scope)))
         {
@@ -76,7 +76,9 @@ internal sealed partial class HttpResultPayloads
         ConditionalExpressionSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
             && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
-        CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or WhileStatementSyntax or CommonForEachStatementSyntax or ForStatementSyntax => !required,
+        WhileStatementSyntax loop => !required || node == loop.Condition || ResponseCondition(loop.Condition, model, scope) is true,
+        ForStatementSyntax loop => !required || RunsOnFirstForIteration(loop, node, model, scope),
+        CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or CommonForEachStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
             or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => !required,
         _ => true

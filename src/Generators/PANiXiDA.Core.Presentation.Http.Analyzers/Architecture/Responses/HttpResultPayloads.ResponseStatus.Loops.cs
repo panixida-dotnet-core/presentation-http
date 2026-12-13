@@ -7,23 +7,35 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private bool CanSkipDoResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
+    private bool RunsOnFirstForIteration(ForStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope) =>
+        node == loop.Declaration || node == loop.Condition || loop.Initializers.Any(initializer => initializer == node)
+        || node == loop.Statement && (loop.Condition is null || ResponseCondition(loop.Condition, model, scope) is true);
+
+    private bool CanSkipLoopResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {
-        return expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).OfType<DoStatementSyntax>()
-            .Any(loop => !loop.Span.Contains(target.Span) && CanJumpPastResponseWrite(loop, expression, model, scope));
+        return expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).Any(loop =>
+            !loop.Span.Contains(target.Span) && LoopExitCanSkip(loop, expression) && CanJumpPastResponseWrite(loop, expression, model, scope));
     }
 
-    private bool CanJumpPastResponseWrite(DoStatementSyntax loop, SyntaxNode expression, SemanticModel model, ResponseScope scope)
+    private static bool LoopExitCanSkip(SyntaxNode loop, SyntaxNode expression) => loop switch
+    {
+        DoStatementSyntax => true,
+        WhileStatementSyntax repeat => repeat.Statement.Span.Contains(expression.Span),
+        ForStatementSyntax repeat => repeat.Statement.Span.Contains(expression.Span),
+        _ => false
+    };
+
+    private bool CanJumpPastResponseWrite(SyntaxNode loop, SyntaxNode expression, SemanticModel model, ResponseScope scope)
     {
         return HttpOperations.ExecutableNodes(loop).Where(node => node.Span.End < expression.SpanStart)
-            .Any(node => JumpsPastDoResponseWrite(node, loop, expression)
+            .Any(node => JumpsPastLoopResponseWrite(node, loop, expression)
                 && IsResponseExpression(node, loop, expression, model, scope, required: false));
     }
 
-    private static bool JumpsPastDoResponseWrite(SyntaxNode jump, DoStatementSyntax loop, SyntaxNode expression) => jump switch
+    private static bool JumpsPastLoopResponseWrite(SyntaxNode jump, SyntaxNode loop, SyntaxNode expression) => jump switch
     {
         BreakStatementSyntax => BreakExits(jump, loop),
-        ContinueStatementSyntax => loop.Statement.Span.Contains(expression.Span) && jump.Ancestors().First(IsLoop) == loop,
+        ContinueStatementSyntax => loop is DoStatementSyntax repeat && repeat.Statement.Span.Contains(expression.Span) && jump.Ancestors().First(IsLoop) == loop,
         _ => false
     };
 
