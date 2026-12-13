@@ -37,6 +37,7 @@ internal sealed partial class HttpResultPayloads
             ICoalesceOperation coalesce => MatchResponseTargets(HttpOperations.CoalesceOperands(coalesce,
                 ResponseArgumentOrigin(coalesce.Value, scope)), invocation,
                 operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect)),
+            ISimpleAssignmentOperation assignment => InspectResponseDelegate(assignment.Value, scope, invocation, inspected, inspect),
             IConversionOperation { OperatorMethod: null, Conversion.IsReference: true } conversion =>
                 InspectResponseDelegate(conversion.Operand, scope, invocation, inspected, inspect),
             IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope, readsReturnValue: true,
@@ -69,8 +70,8 @@ internal sealed partial class HttpResultPayloads
     private bool InspectAwaitedResponseDelegates((IOperation Operation, ResponseScope Scope)[] operands, int last,
         ResponseInvocation invocation, List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
-        var final = operands[last];
-        var finalEffect = InspectResponseDelegate(final.Operation, final.Scope, invocation, inspected, inspect);
+        var (operation, scope) = operands[last];
+        var finalEffect = InspectResponseDelegate(operation, scope, invocation, inspected, inspect);
         if (invocation.Completion is null || finalEffect == invocation.MatchesAnyTarget)
         {
             return finalEffect;
