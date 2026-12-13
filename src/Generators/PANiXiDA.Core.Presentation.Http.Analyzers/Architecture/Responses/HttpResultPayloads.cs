@@ -85,13 +85,16 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, ResultPath visited)
     {
-        if (reachableOnly && conditional.Condition.ConstantValue is { HasValue: true, Value: bool condition })
+        if (reachableOnly && PayloadCondition(conditional).ConstantValue is { HasValue: true, Value: bool condition })
         {
             return ReadPayloads(condition ? conditional.WhenTrue : conditional.WhenFalse, visited);
         }
 
         return ReadPayloads(conditional.WhenTrue, visited).Concat(ReadPayloads(conditional.WhenFalse, visited));
     }
+
+    private IOperation PayloadCondition(IConditionalOperation conditional) =>
+        resolveHandlerValue?.Invoke(conditional.Condition).Operation ?? conditional.Condition;
 
     private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, ResultPath visited)
     {

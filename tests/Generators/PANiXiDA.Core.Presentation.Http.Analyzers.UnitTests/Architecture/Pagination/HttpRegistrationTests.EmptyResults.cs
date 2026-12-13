@@ -86,6 +86,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action noStatus = () => { }; (noStatus + setStatus)();", false)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; (setStatus + noStatus)();", false)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; (noStatus + noStatus)();", true)]
+    [InlineData("Results.Empty", "InvokeEither(true, setStatus, () => { });", false)]
+    [InlineData("Results.Empty", "InvokeEither(second: () => { }, select: false, first: setStatus);", true)]
+    [InlineData("Results.Empty", "InvokeEither(false, () => { }, setStatus);", false)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; ((Action)Delegate.Combine(noStatus, setStatus)!)();", false)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; ((Action)Delegate.Combine(new Delegate?[] { noStatus, setStatus })!)();", false)]
     [InlineData("Results.Empty", "((Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. new Delegate?[] { setStatus }])!)();", false)]
@@ -146,6 +149,7 @@ public sealed partial class HttpRegistrationTests
                 static void Forward(int ignored, Action callback) => Invoke(() => callback());
                 static void InvokeWithCallback(Action<Action> invoker, Action callback) => invoker(callback);
                 static void InvokeSecond(Action first, Action second) => second();
+                static void InvokeEither(bool select, Action first, Action second) => (select ? first : second)();
                 static void Ignore(Action callback) { }
                 static void InvokeReplacement(Action callback)
                 {

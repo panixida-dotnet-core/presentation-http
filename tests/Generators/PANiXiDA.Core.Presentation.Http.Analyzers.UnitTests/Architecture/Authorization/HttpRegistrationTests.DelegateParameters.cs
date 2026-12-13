@@ -338,6 +338,30 @@ public sealed partial class HttpRegistrationTests
             diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).Contains("/first", StringComparison.Ordinal));
     }
 
+    [Theory(DisplayName = "A bound mapping condition limits authorization to the selected callback")]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    [InlineData("Environment.TickCount > 0", true)]
+    public async Task AuthorizationForBoundDelegateChoice(string condition, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Select(
+                second: () => builder.MapGet("/second", TypedResults.NoContent),
+                select: {{condition}},
+                first: () => builder.MapGet("/first", TypedResults.NoContent).AllowAnonymous());
+
+            private static void Select(bool select, Action first, Action second) => (select ? first : second)();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token)
+            .ToString(diagnostic.Location.SourceSpan).Contains("/second", StringComparison.Ordinal));
+    }
+
     [Fact(DisplayName = "Caller metadata applies to routes returned by forwarded delegate parameters")]
     public async Task MetadataOnForwardedDelegateResult()
     {

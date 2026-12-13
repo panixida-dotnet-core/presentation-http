@@ -108,7 +108,7 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<MappingScope> ConditionalDelegateScopes(ScopedOperation origin, IConditionalOperation conditional, MappingScope scope,
         IInvocationOperation invocation, bool alternative)
     {
-        if (conditional.Condition.ConstantValue is { HasValue: true, Value: bool selected })
+        if (ScopedOrigin(origin.With(conditional.Condition)).Operation.ConstantValue is { HasValue: true, Value: bool selected })
         {
             return DelegateScopes(origin.With(selected ? conditional.WhenTrue : conditional.WhenFalse!), scope, invocation, alternative);
         }

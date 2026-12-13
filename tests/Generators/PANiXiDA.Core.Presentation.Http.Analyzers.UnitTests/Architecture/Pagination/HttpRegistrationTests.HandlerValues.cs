@@ -59,6 +59,40 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
     }
 
+    [Theory(DisplayName = "Pagination resolves bound choices of mapped handlers, return values and success callbacks")]
+    [InlineData("true", 0)]
+    [InlineData("false", 3)]
+    [InlineData("Environment.TickCount > 0", 3)]
+    public async Task PaginationFromBoundChoices(string condition, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet("/handler", ChooseHandler({{condition}})).Produces<PaginationResult<string>>();
+                builder.MapGet("/result", ChooseResult({{condition}})).Produces<PaginationResult<string>>();
+                builder.MapGet("/callback", ChooseCallback({{condition}})).Produces<PaginationResult<string>>();
+            }
+
+            private static Func<PaginationParameters, IResult> ChooseHandler(bool select) => select ? Good : Wrong;
+            private static Func<PaginationParameters, IResult> ChooseResult(bool select) => paging => select ? Good(paging) : Wrong(paging);
+            private static Func<PaginationParameters, IResult> ChooseCallback(bool select) => paging =>
+                Result.Success(Page()).ToHttpResult(onSuccess: select ? Match : Mismatch);
+
+            private static IResult Good(PaginationParameters paging) => TypedResults.Ok(Page());
+            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static IResult Match(PaginationResult<string> page) => TypedResults.Ok(page);
+            private static IResult Mismatch(PaginationResult<string> page) => TypedResults.Ok(1);
+            private static PaginationResult<string> Page() => throw new NotImplementedException();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(missing);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
+    }
+
     [Theory(DisplayName = "A runtime delegate reports mismatches proven by its signature and metadata")]
     [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()", false)]
     [InlineData("PaginationParameters", "IResult", "", true)]
