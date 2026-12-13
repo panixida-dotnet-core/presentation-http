@@ -128,6 +128,8 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "Multiple factory returns retain the arguments of their actual call")]
     [InlineData("Wrap(Handle)", PageOk, false)]
     [InlineData("Wrap(Handle)", OtherOk, true)]
+    [InlineData("Create()", PageOk, false)]
+    [InlineData("Create()", OtherOk, true)]
     [InlineData("Outer(Wrap(Handle))", PageOk, false)]
     [InlineData("Outer(Wrap(Handle))", OtherOk, true)]
     [InlineData("create()", PageOk, false)]
@@ -148,6 +150,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static bool Enabled => Environment.TickCount > 0;
+
+            private static Func<PaginationParameters, IResult> Create() => Wrap(Handle);
 
             private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next)
             {

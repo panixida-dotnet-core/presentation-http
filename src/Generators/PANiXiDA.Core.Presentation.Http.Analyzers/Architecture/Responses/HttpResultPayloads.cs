@@ -28,21 +28,21 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     internal IEnumerable<Payload> ForHandler(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol>? scope = null)
     {
-        return ReturnedValues(method, handler, scope ?? []);
+        return ReturnedValues(method, handler, new ResultPath(scope ?? [], []));
     }
 
-    private ITypeSymbol BindType(ITypeSymbol type, IReadOnlyList<IMethodSymbol> path) => HttpTypeArguments.Bind(type, symbols.Compilation, path);
+    private ITypeSymbol BindType(ITypeSymbol type, ResultPath path) => HttpTypeArguments.Bind(type, symbols.Compilation, path.Bindings);
 
-    private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, IReadOnlyList<IMethodSymbol> visited,
+    private IEnumerable<Payload> ReturnedValues(IMethodSymbol method, IOperation? handler, ResultPath visited,
         bool scopedCallback = false)
     {
         var definition = HttpSymbols.MethodDefinition(method);
-        if (!scopedCallback && visited.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
+        if (!scopedCallback && visited.Execution.Any(previous => HttpSymbols.Same(HttpSymbols.MethodDefinition(previous), definition)))
         {
             return [];
         }
 
-        IMethodSymbol[] path = [.. visited, method];
+        var path = visited.Enter(method);
         if (handler is IAnonymousFunctionOperation lambda)
         {
             return Returns(lambda.Body, path);
@@ -56,12 +56,12 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         return HttpOperations.MethodBodies(method, symbols.Compilation, cancellationToken).SelectMany(body => Returns(body, path));
     }
 
-    private IEnumerable<Payload> Returns(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> Returns(IOperation? operation, ResultPath visited)
     {
         return HttpOperations.ReturnValues(operation, reachableOnly ? symbols.Compilation : null).SelectMany(value => ReadPayloads(value, visited));
     }
 
-    private IEnumerable<Payload> ReadPayloads(IOperation? operation, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> ReadPayloads(IOperation? operation, ResultPath visited)
     {
         return HttpOperations.Unwrap(operation) switch
         {
@@ -83,7 +83,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         };
     }
 
-    private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, ResultPath visited)
     {
         if (reachableOnly && conditional.Condition.ConstantValue is { HasValue: true, Value: bool condition })
         {
@@ -93,7 +93,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         return ReadPayloads(conditional.WhenTrue, visited).Concat(ReadPayloads(conditional.WhenFalse, visited));
     }
 
-    private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, ResultPath visited)
     {
         if (creation.Arguments.FirstOrDefault(argument => argument.Parameter!.Name is ResultArgument or TaskArgument) is { } wrapped)
         {
@@ -101,6 +101,16 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         }
 
         return creation.Arguments.IsEmpty ? [] : TypedResultPayloads(creation, visited);
+    }
+
+    private readonly struct ResultPath(IReadOnlyList<IMethodSymbol> bindings, IReadOnlyList<IMethodSymbol> execution)
+    {
+        internal IReadOnlyList<IMethodSymbol> Bindings { get; } = bindings;
+        internal IReadOnlyList<IMethodSymbol> Execution { get; } = execution;
+
+        internal ResultPath Enter(IMethodSymbol method) => new([.. Bindings, method], [.. Execution, method]);
+
+        internal ResultPath WithBindings(IReadOnlyList<IMethodSymbol> scope) => new([.. Bindings, .. scope], Execution);
     }
 
     internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)

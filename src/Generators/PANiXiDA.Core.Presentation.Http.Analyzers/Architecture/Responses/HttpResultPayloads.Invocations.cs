@@ -8,7 +8,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private IEnumerable<Payload> InvocationPayloads(IInvocationOperation call, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> InvocationPayloads(IInvocationOperation call, ResultPath visited)
     {
         var method = call.TargetMethod;
         if (method.Name == nameof(Task.FromResult)
@@ -38,13 +38,13 @@ internal sealed partial class HttpResultPayloads
         return IsResultHelper(method) ? ReturnedValues(method, null, visited) : TypedResultPayloads(call, visited);
     }
 
-    private IEnumerable<Payload> SuccessPayloads(IOperation operation, IReadOnlyList<IMethodSymbol> visited) =>
+    private IEnumerable<Payload> SuccessPayloads(IOperation operation, ResultPath visited) =>
         CallbackPayloads(BindCallback(operation), visited);
 
     private HttpHandlerValue BindCallback(IOperation operation) =>
         resolveHandlerValue?.Invoke(operation) ?? new HttpHandlerValue(HttpOperations.ResolveLocalValue(operation, cancellationToken), []);
 
-    private IEnumerable<Payload> CallbackPayloads(HttpHandlerValue callback, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> CallbackPayloads(HttpHandlerValue callback, ResultPath visited)
     {
         if (callback.FactoryReturns is { } factory)
         {
@@ -63,10 +63,10 @@ internal sealed partial class HttpResultPayloads
         }
 
         var reader = new HttpResultPayloads(symbols, cancellationToken, reachableOnly, resolver, [.. active, callback]);
-        return reader.ReadCallback(callback.Operation, [.. visited, .. callback.Scope], scoped: true);
+        return reader.ReadCallback(callback.Operation, visited.WithBindings(callback.Scope), scoped: true);
     }
 
-    private IEnumerable<Payload> ReadCallback(IOperation? operation, IReadOnlyList<IMethodSymbol> visited, bool scoped = false)
+    private IEnumerable<Payload> ReadCallback(IOperation? operation, ResultPath visited, bool scoped = false)
     {
         return operation switch
         {
@@ -81,7 +81,7 @@ internal sealed partial class HttpResultPayloads
         };
     }
 
-    private IEnumerable<Payload> ConditionalCallbackPayloads(IConditionalOperation choice, IReadOnlyList<IMethodSymbol> visited)
+    private IEnumerable<Payload> ConditionalCallbackPayloads(IConditionalOperation choice, ResultPath visited)
     {
         if (choice.Condition.ConstantValue is { HasValue: true, Value: bool selected })
         {

@@ -92,7 +92,7 @@ internal sealed partial class HttpRegistrations
     private bool CanInspectHelper(IMethodSymbol method) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
         && !method.IsVirtual && !method.IsOverride && !method.IsAbstract
-        && (method.MethodKind == MethodKind.LocalFunction || method.Parameters.Any(parameter =>
+        && (method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
             parameter.Type.TypeKind == TypeKind.Delegate || IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
     private static bool IsBuilderType(ITypeSymbol type, INamedTypeSymbol? contract) =>
@@ -116,7 +116,8 @@ internal sealed partial class HttpRegistrations
                 value = value.With(conversion.Operand);
             }
             else if (operand is IInvocationOperation invocation && value.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers)
-                && helpers.Length == 1 && helpers[0] is { Alternative: false } helper && ReturnedValue(helper) is { } returned)
+                && helpers.Length == 1 && helpers[0] is { Alternative: false } helper && ReturnedValue(helper) is { } returned
+                && HttpOperations.Unwrap(returned) is not IThrowOperation)
             {
                 value = new ScopedOperation(helper, returned);
             }

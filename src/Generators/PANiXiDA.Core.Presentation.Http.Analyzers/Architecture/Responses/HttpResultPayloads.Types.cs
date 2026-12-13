@@ -11,7 +11,7 @@ internal sealed partial class HttpResultPayloads
     private const string ResultUnionPrefix = "Results`";
     private const string EmptyResultProperty = "Empty";
 
-    private IEnumerable<Payload> TypedResultPayloads(IOperation? result, IReadOnlyList<IMethodSymbol> path)
+    private IEnumerable<Payload> TypedResultPayloads(IOperation? result, ResultPath path)
     {
         if (result?.Type is not { } type || result.ConstantValue is { HasValue: true, Value: null })
         {
@@ -21,13 +21,13 @@ internal sealed partial class HttpResultPayloads
         if (result is IPropertyReferenceOperation { Property.Name: EmptyResultProperty } reference
             && HttpSymbols.Same(reference.Property.ContainingType, symbols.Results))
         {
-            return Payloads(null, !AccessesResponse(path), false);
+            return Payloads(null, !AccessesResponse(path.Execution), false);
         }
 
         return PayloadsFromType(BindType(type, path), path);
     }
 
-    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, IReadOnlyList<IMethodSymbol>? path = null)
+    private IEnumerable<Payload> PayloadsFromType(ITypeSymbol type, ResultPath? path = null)
     {
         var result = ResultType(type);
         if (result is INamedTypeSymbol union && IsResultUnion(union))
@@ -36,17 +36,18 @@ internal sealed partial class HttpResultPayloads
         }
 
         var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
-        var isHttpOk = isTypedOk || path is not null && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(path);
+        var isHttpOk = isTypedOk || path is { } resultPath && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(resultPath.Execution);
         return Payloads(ResultValueType(result), isHttpOk, isTypedOk);
     }
 
-    private bool AccessesResponse(IReadOnlyList<IMethodSymbol> path)
+    private bool AccessesResponse(IReadOnlyList<IMethodSymbol> execution)
     {
-        return path.SelectMany(method => HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences).Any(reference =>
+        return execution.SelectMany(method => HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences).Any(reference =>
         {
             var declaration = reference.GetSyntax(cancellationToken);
             var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return declaration.DescendantNodes().OfType<ExpressionSyntax>()
+            return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+                .OfType<ExpressionSyntax>()
                 .Any(expression => HttpSymbols.Same(model.GetOperation(expression, cancellationToken)?.Type, httpResponse));
         });
     }

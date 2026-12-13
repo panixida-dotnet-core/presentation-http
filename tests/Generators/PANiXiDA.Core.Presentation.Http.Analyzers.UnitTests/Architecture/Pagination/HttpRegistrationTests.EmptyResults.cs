@@ -37,4 +37,48 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
     }
+
+    [Theory(DisplayName = "Only code executed by the handler can affect the status of its empty result")]
+    [InlineData("TypedResults.Empty", "", true)]
+    [InlineData("Results.Empty", "", true)]
+    [InlineData("TypedResults.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Results.Empty", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet("/page", Handle).Produces<PaginationResult<string>>();
+                builder.MapGet("/other", (HttpContext context) =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Results.Empty;
+                });
+            }
+
+            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage)
+            {
+                if (usePage)
+                {
+                    return TypedResults.Ok((PaginationResult<string>)null!);
+                }
+
+                void Unused() => context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+                {{response}}
+                return {{empty}};
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
+        if (hasDiagnostic)
+        {
+            var diagnostic = diagnostics.ShouldHaveSingleItem();
+            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/page");
+        }
+    }
 }
