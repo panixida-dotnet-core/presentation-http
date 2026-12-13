@@ -151,6 +151,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var register = first + second + (Action)Ignore; register -= (Action)Ignore; register -= second;")]
     [InlineData("var register = first + second + (Action)Ignore; register -= (Action)IgnoreOther; register -= second;")]
     [InlineData("var register = first + second; register -= null; register -= second;")]
+    [InlineData("var register = Without(first, second);")]
+    [InlineData("var register = RemoveFrom(first + second, second);")]
     public async Task AuthorizationAfterRemovingMappingDelegate(string composition)
     {
         using var workspace = new HttpWorkspace();
@@ -166,6 +168,8 @@ public sealed partial class HttpRegistrationTests
 
             private static void Ignore() { }
             private static void IgnoreOther() { }
+            private static Action? Without(Action first, Action second) => (first + second) - second;
+            private static Action? RemoveFrom(Action source, Action removal) => source - removal;
             """);
 
         var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
@@ -229,6 +233,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("register -= ReadCallback(); register += () => { }; register!();")]
     [InlineData("register += new DelegateAdapter(); register();")]
     [InlineData("register -= new DelegateAdapter(); register();")]
+    [InlineData("register *= new DelegateAdapter(); register();")]
+    [InlineData("register = register + new DelegateAdapter(); register();")]
     [InlineData("register = register - new DelegateAdapter(); register();")]
     [InlineData("object slot = register; slot = (Action)(() => { }); ((Action)slot)();")]
     [InlineData("foreach (var callback in Array.Empty<Action>()) callback();")]
@@ -252,6 +258,7 @@ public sealed partial class HttpRegistrationTests
             {
                 public static Action operator +(Action callback, DelegateAdapter adapter) => callback;
                 public static Action operator -(Action callback, DelegateAdapter adapter) => callback;
+                public static Action operator *(Action callback, DelegateAdapter adapter) => callback;
             }
             """);
 

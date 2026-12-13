@@ -20,10 +20,10 @@ internal sealed partial class HttpResultPayloads
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         var target = HttpOperations.ResolveLocalValue(operation, cancellationToken) ?? HttpOperations.Unwrap(operation);
-        var combined = HttpOperations.CombinedDelegateOperands(target, operand => ResponseArgumentOrigin(operand, scope), cancellationToken);
+        var combined = HttpOperations.CombinedDelegateOperands(target, scope, ResolveResponseArgument, cancellationToken);
         if (combined is not null)
         {
-            return InspectCombinedResponseDelegate(combined, scope, invocation, inspected, inspect);
+            return InspectCombinedResponseDelegate(combined, invocation, inspected, inspect);
         }
 
         return target switch
@@ -45,16 +45,16 @@ internal sealed partial class HttpResultPayloads
         };
     }
 
-    private bool InspectCombinedResponseDelegate(IOperation[] operands, ResponseScope scope, ResponseInvocation invocation,
+    private bool InspectCombinedResponseDelegate((IOperation Operation, ResponseScope Scope)[] operands, ResponseInvocation invocation,
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
         if (invocation.ReadsReturnValue)
         {
-            var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, scope, ResolveResponseArgument, cancellationToken));
-            return InspectResponseDelegate(operands.ElementAtOrDefault(last), scope, invocation, inspected, inspect);
+            var last = HttpOperations.LastDelegateOperand(operands, ResolveResponseArgument, cancellationToken);
+            return last >= 0 && InspectResponseDelegate(operands[last].Operation, operands[last].Scope, invocation, inspected, inspect);
         }
 
-        return operands.Any(operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect));
+        return operands.Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect));
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,

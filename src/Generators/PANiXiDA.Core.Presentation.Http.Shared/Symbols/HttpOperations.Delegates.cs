@@ -29,26 +29,33 @@ internal static partial class HttpOperations
         _ => [coalesce.Value, coalesce.WhenNull]
     };
 
-    internal static IOperation[]? CombinedDelegateOperands(IOperation? operation, Func<IOperation, IOperation> resolve,
-        CancellationToken cancellationToken)
+    internal static (IOperation Operation, TScope Scope)[]? CombinedDelegateOperands<TScope>(IOperation? operation, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
+        if (operation is IBinaryOperation
+            {
+                OperatorKind: BinaryOperatorKind.Add or BinaryOperatorKind.Subtract,
+                OperatorMethod: null, Type.TypeKind: TypeKind.Delegate
+            } binary)
+        {
+            return binary.OperatorKind == BinaryOperatorKind.Add ? [(binary.LeftOperand, scope), (binary.RightOperand, scope)]
+                : RemoveDelegateOperands([(binary.LeftOperand, scope)], (binary.RightOperand, scope), resolve, cancellationToken);
+        }
+
         return operation switch
         {
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.TypeKind: TypeKind.Delegate } combined =>
-                [combined.LeftOperand, combined.RightOperand],
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.Subtract, OperatorMethod: null, Type.TypeKind: TypeKind.Delegate } removal =>
-                RemoveDelegateOperands([removal.LeftOperand], removal.RightOperand, resolve, cancellationToken),
             IInvocationOperation call when call.TargetMethod.ContainingType.SpecialType == SpecialType.System_Delegate =>
-                FrameworkDelegateOperands(call, resolve, cancellationToken),
-            ILocalReferenceOperation local => DelegateLocalOperands(local, resolve, cancellationToken),
+                FrameworkDelegateOperands(call, scope, resolve, cancellationToken),
+            ILocalReferenceOperation local => DelegateLocalOperands(local, scope, resolve, cancellationToken),
             _ => null
         };
     }
 
-    internal static int LastDelegateOperand(IOperation[] operands, Func<IOperation, bool> isNull) =>
-        Array.FindLastIndex(operands, operand => !isNull(operand));
+    internal static int LastDelegateOperand<TScope>((IOperation Operation, TScope Scope)[] operands,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken) =>
+        Array.FindLastIndex(operands, operand => !IsDefinitelyNull(operand.Operation, operand.Scope, resolve, cancellationToken));
 
-    internal static bool IsDefinitelyNull<TScope>(IOperation operation, TScope scope,
+    private static bool IsDefinitelyNull<TScope>(IOperation operation, TScope scope,
         Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
         var (value, declaration) = resolve(operation, scope);
@@ -64,23 +71,26 @@ internal static partial class HttpOperations
                 && IsDefinitelyNull(conditional.WhenFalse!, declaration, resolve, cancellationToken),
             ISwitchExpressionOperation selection => selection.Arms.All(arm =>
                 IsDefinitelyNull(arm.Value, declaration, resolve, cancellationToken)),
-            _ => CombinedDelegateOperands(value, operand => resolve(operand, declaration).Operation, cancellationToken) is { Length: 0 }
+            _ => CombinedDelegateOperands(value, declaration, resolve, cancellationToken) is { Length: 0 }
         };
     }
 
-    private static IOperation[]? FrameworkDelegateOperands(IInvocationOperation call, Func<IOperation, IOperation> resolve,
-        CancellationToken cancellationToken)
+    private static (IOperation Operation, TScope Scope)[]? FrameworkDelegateOperands<TScope>(IInvocationOperation call, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
-        var arguments = call.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).Select(argument => argument.Value).ToArray();
+        var arguments = call.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).Select(argument => (argument.Value, scope)).ToArray();
         return call.TargetMethod.Name switch
         {
             nameof(Delegate.Combine) when arguments.Length == 2 => arguments,
-            nameof(Delegate.Combine) => DelegateCollectionElements(resolve(arguments[0])),
+            nameof(Delegate.Combine) => ResolvedDelegateCollection(resolve(arguments[0].Value, scope)),
             nameof(Delegate.Remove) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken),
             nameof(Delegate.RemoveAll) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken, removeAll: true),
             _ => null
         };
     }
+
+    private static (IOperation Operation, TScope Scope)[]? ResolvedDelegateCollection<TScope>((IOperation Operation, TScope Scope) collection) =>
+        DelegateCollectionElements(collection.Operation)?.Select(element => (element, collection.Scope)).ToArray();
 
     private static IOperation[]? DelegateCollectionElements(IOperation collection) => collection switch
     {

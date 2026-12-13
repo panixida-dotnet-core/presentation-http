@@ -120,8 +120,10 @@ public sealed class HttpOperationsTests
     [Theory(DisplayName = "Only built-in delegate combinations and removals supply an invocation list")]
     [InlineData("1 + 2")]
     [InlineData("1 - 2")]
+    [InlineData("1 * 2")]
     [InlineData("Delegate.CreateDelegate(typeof(Action), typeof(Sample), nameof(Empty))")]
     [InlineData("Delegate.Combine(Values())")]
+    [InlineData("Delegate.Combine((Delegate?[])(object)\"invalid\")")]
     public async Task NonComposedDelegateExpressions(string expression)
     {
         using var workspace = new HttpWorkspace();
@@ -138,6 +140,56 @@ public sealed class HttpOperationsTests
         var inspect = root.DescendantNodes().OfType<MethodDeclarationSyntax>().First();
         var value = model.GetOperation(inspect.ExpressionBody!.Expression, HttpWorkspace.Token).ShouldNotBeNull();
 
-        HttpOperations.CombinedDelegateOperands(value, operand => operand, HttpWorkspace.Token).ShouldBeNull();
+        HttpOperations.CombinedDelegateOperands(value, 0, (operand, scope) => (operand, scope), HttpWorkspace.Token).ShouldBeNull();
+    }
+
+    [Theory(DisplayName = "Delegate removal compares known lambdas and method groups without assuming opaque targets match")]
+    [InlineData("Lambda", "Lambda", 0)]
+    [InlineData("Lambda", "OtherLambda", 1)]
+    [InlineData("Lambda", "Static", 1)]
+    [InlineData("Lambda", "Unknown()", null)]
+    [InlineData("Static", "Lambda", 1)]
+    [InlineData("Static", "Static", 0)]
+    [InlineData("Static", "OtherStatic", 1)]
+    [InlineData("Static", "Instance", null)]
+    [InlineData("Static", "Unknown()", null)]
+    [InlineData("Instance", "Static", null)]
+    [InlineData("Unknown()", "Lambda", null)]
+    [InlineData("Unknown()", "Unknown()", null)]
+    [InlineData("Lambda", "Lambda", null, true)]
+    public async Task RemoveDelegateTargets(string source, string removal, int? remaining, bool differentScope = false)
+    {
+        using var workspace = new HttpWorkspace();
+        var document = workspace.Add("Sample.cs", $$"""
+            sealed class Sample
+            {
+                Delegate? Inspect()
+                {
+                    Action Lambda = () => { };
+                    Action OtherLambda = () => { };
+                    Action source = {{source}};
+                    Action removal = {{removal}};
+                    return Delegate.Remove(source, removal);
+                }
+
+                static void Static() { }
+                static void OtherStatic() { }
+                void Instance() { }
+                extern Action Unknown();
+            }
+            """);
+        var model = (await document.GetSemanticModelAsync(HttpWorkspace.Token))!;
+        var root = (await document.GetSyntaxRootAsync(HttpWorkspace.Token))!;
+        var expression = root.DescendantNodes().OfType<ReturnStatementSyntax>().ShouldHaveSingleItem();
+        var value = model.GetOperation(expression.Expression!, HttpWorkspace.Token).ShouldNotBeNull();
+
+        var operands = HttpOperations.CombinedDelegateOperands(value, 0, (operand, scope) =>
+        {
+            var resolved = HttpOperations.ResolveLocalValue(operand, HttpWorkspace.Token) ?? operand;
+            var declaration = differentScope && operand.Syntax.ToString() == "removal" ? 1 : scope;
+            return (resolved, declaration);
+        }, HttpWorkspace.Token);
+
+        (operands?.Length).ShouldBe(remaining);
     }
 }

@@ -44,11 +44,11 @@ internal sealed partial class HttpRegistrations
         bool alternative = false)
     {
         var origin = ScopedOrigin(receiver);
-        var combined = HttpOperations.CombinedDelegateOperands(origin.Operation, operand => ScopedOrigin(origin.With(operand)).Operation,
+        var combined = HttpOperations.CombinedDelegateOperands(origin.Operation, origin.Scope, MappingOperand,
             cancellationToken);
         if (combined is not null)
         {
-            return CombinedDelegateScopes(origin, combined, scope, invocation, alternative);
+            return CombinedDelegateScopes(combined, scope, invocation, alternative);
         }
 
         return origin.Operation switch
@@ -65,13 +65,14 @@ internal sealed partial class HttpRegistrations
         };
     }
 
-    private IEnumerable<MappingScope> CombinedDelegateScopes(ScopedOperation origin, IOperation[] operands, MappingScope scope,
+    private IEnumerable<MappingScope> CombinedDelegateScopes((IOperation Operation, MappingScope Scope)[] operands, MappingScope scope,
         IInvocationOperation invocation, bool alternative)
     {
-        var last = HttpOperations.LastDelegateOperand(operands, operand => HttpOperations.IsDefinitelyNull(operand, origin.Scope, MappingOperand, cancellationToken));
+        var last = HttpOperations.LastDelegateOperand(operands, MappingOperand, cancellationToken);
         for (var index = 0; index < operands.Length; index++)
         {
-            foreach (var target in DelegateScopes(origin.With(operands[index]), scope, invocation, alternative))
+            var (operation, declaration) = operands[index];
+            foreach (var target in DelegateScopes(new ScopedOperation(declaration, operation), scope, invocation, alternative))
             {
                 target.DiscardsResult |= index != last;
                 yield return target;

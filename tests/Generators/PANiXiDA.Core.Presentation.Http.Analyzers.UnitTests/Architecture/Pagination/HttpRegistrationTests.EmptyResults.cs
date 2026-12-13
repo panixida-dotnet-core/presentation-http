@@ -94,6 +94,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action apply = setStatus; apply = () => { }; apply();", true)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; var apply = setStatus + noStatus; apply -= noStatus; apply!();", false)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; var apply = setStatus + noStatus; apply -= setStatus; apply!();", true)]
+    [InlineData("Results.Empty", "Action noStatus = () => { }; Without(setStatus + noStatus, noStatus)!();", false)]
+    [InlineData("Results.Empty", "Action noStatus = () => { }; Without(setStatus + noStatus, setStatus)!();", true)]
+    [InlineData("Results.Empty", "Func<Action> create = () => setStatus; ((create - create)?.Invoke())?.Invoke();", true)]
+    [InlineData("Results.Empty", "Func<Action> create = () => setStatus; var emptyFactory = create - create; emptyFactory?.Invoke().Invoke();", true)]
+    [InlineData("Results.Empty", "((Func<Action>)Delegate.Combine(new Delegate?[] { })!)()();", true)]
     [InlineData("Results.Empty", "Func<Action> create = () => setStatus; create += () => () => { }; create()();", true)]
     [InlineData("Results.Empty", "Func<Action> first = () => setStatus; Func<Action> second = () => () => { }; (first + second)()();", true)]
     [InlineData("Results.Empty", "Func<Action> first = () => () => { }; Func<Action> second = () => setStatus; (first + second)()();", false)]
@@ -136,6 +141,7 @@ public sealed partial class HttpRegistrationTests
                 static void Relay(Action callback) => Invoke(callback);
                 static Action WrapStatus(Action callback) => () => callback();
                 static Action ForwardWrap(Action callback) => WrapStatus(callback);
+                static Action? Without(Action source, Action removal) => source - removal;
                 static void Forward(int ignored, Action callback) => Invoke(() => callback());
                 static void InvokeWithCallback(Action<Action> invoker, Action callback) => invoker(callback);
                 static void InvokeSecond(Action first, Action second) => second();

@@ -6,8 +6,8 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IOperation[]? DelegateLocalOperands(ILocalReferenceOperation local, Func<IOperation, IOperation> resolve,
-        CancellationToken cancellationToken)
+    private static (IOperation Operation, TScope Scope)[]? DelegateLocalOperands<TScope>(ILocalReferenceOperation local, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
         if (local.Local.Type.TypeKind != TypeKind.Delegate || LocalDeclaration(local, cancellationToken) is not { } declaration)
         {
@@ -38,24 +38,27 @@ internal static partial class HttpOperations
 
         var assignments = reaching.Select(assignment => assignment.Operation).OfType<IAssignmentOperation>().ToArray();
         var overwrite = Array.FindLastIndex(assignments, assignment => assignment is ISimpleAssignmentOperation);
-        IOperation[] initial = overwrite < 0
+        (IOperation Operation, TScope Scope)[] initial = overwrite < 0
             ? [.. variable.ChildNodes().OfType<EqualsValueClauseSyntax>()
-                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>()]
-            : [assignments[overwrite].Value];
-        return assignments.Skip(overwrite + 1).Cast<ICompoundAssignmentOperation>().Aggregate((IOperation[]?)initial,
-            (operands, assignment) => ApplyDelegateAssignment(operands, assignment, resolve, cancellationToken));
+                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>()
+                .Select(operation => (operation, scope))]
+            : [(assignments[overwrite].Value, scope)];
+        return assignments.Skip(overwrite + 1).Cast<ICompoundAssignmentOperation>()
+            .Aggregate<ICompoundAssignmentOperation, (IOperation Operation, TScope Scope)[]?>(initial,
+                (operands, assignment) => ApplyDelegateAssignment(operands, assignment, scope, resolve, cancellationToken));
     }
 
-    private static IOperation[]? ApplyDelegateAssignment(IOperation[]? operands, ICompoundAssignmentOperation assignment,
-        Func<IOperation, IOperation> resolve, CancellationToken cancellationToken)
+    private static (IOperation Operation, TScope Scope)[]? ApplyDelegateAssignment<TScope>(
+        (IOperation Operation, TScope Scope)[]? operands, ICompoundAssignmentOperation assignment, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
         if (operands is null)
         {
             return null;
         }
 
-        return assignment.OperatorKind == BinaryOperatorKind.Add ? [.. operands, assignment.Value]
-            : RemoveDelegateOperands(operands, assignment.Value, resolve, cancellationToken);
+        return assignment.OperatorKind == BinaryOperatorKind.Add ? [.. operands, (assignment.Value, scope)]
+            : RemoveDelegateOperands(operands, (assignment.Value, scope), resolve, cancellationToken);
     }
 
     private static bool HasLinearAssignments(BlockSyntax block, StatementSyntax declaration, StatementSyntax invocation)
