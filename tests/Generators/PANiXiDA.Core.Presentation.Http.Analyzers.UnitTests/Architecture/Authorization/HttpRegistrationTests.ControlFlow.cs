@@ -68,6 +68,26 @@ public sealed partial class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A branch can authorize its route on a parent group created outside the branch")]
+    public async Task GroupPolicyInMappingBranch()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.MapGroup("/widgets");
+                if (Environment.TickCount > 0)
+                {
+                    group.RequireAuthorization();
+                    group.MapGet(builder.Route, TypedResults.NoContent);
+                }
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Authorization in an unconditional operand runs with its registration")]
     [InlineData(" is not null && Environment.TickCount > 0")]
     [InlineData(""".ToString() + "registered" """)]

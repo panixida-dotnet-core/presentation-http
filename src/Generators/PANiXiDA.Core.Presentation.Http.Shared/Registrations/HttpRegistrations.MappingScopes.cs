@@ -31,7 +31,7 @@ internal sealed partial class HttpRegistrations
     private bool CanInspectHelper(IMethodSymbol method) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
         && !method.IsVirtual && !method.IsOverride && !method.IsAbstract
-        && (method.MethodKind == MethodKind.LocalFunction || method.MethodKind == MethodKind.Ordinary && method.Parameters.Any(parameter =>
+        && (method.MethodKind == MethodKind.LocalFunction || method.Parameters.Any(parameter =>
             IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
     private static bool IsBuilderType(ITypeSymbol type, INamedTypeSymbol? contract) =>
@@ -78,17 +78,25 @@ internal sealed partial class HttpRegistrations
 
         var argument = frame.Invocation?.Arguments.FirstOrDefault(candidate =>
             HttpSymbols.Same(candidate.Parameter!.OriginalDefinition, reference.Parameter.OriginalDefinition));
-        return argument is not null ? new ScopedOperation(frame.Caller!, argument.Value)
-            : frame == scope ? null : new ScopedOperation(frame, reference);
+        if (argument is not null)
+        {
+            return new ScopedOperation(frame.Caller!, argument.Value);
+        }
+
+        return frame == scope ? null : new ScopedOperation(frame, reference);
     }
 
     private IOperation? ReturnedValue(IMethodSymbol method)
     {
         var declaration = HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
-        var expression = declaration is MethodDeclarationSyntax ordinary ? ReturnExpression(ordinary.ExpressionBody, ordinary.Body)
-            : ReturnExpression(((LocalFunctionStatementSyntax)declaration).ExpressionBody, ((LocalFunctionStatementSyntax)declaration).Body);
+        var (expressionBody, body) = declaration is MethodDeclarationSyntax ordinary
+            ? (ordinary.ExpressionBody, ordinary.Body) : LocalFunctionBody((LocalFunctionStatementSyntax)declaration);
+        var expression = ReturnExpression(expressionBody, body);
         return expression is null ? null : symbols.Compilation.GetSemanticModel(expression.SyntaxTree).GetOperation(expression, cancellationToken);
     }
+
+    private static (ArrowExpressionClauseSyntax?, BlockSyntax?) LocalFunctionBody(LocalFunctionStatementSyntax local) =>
+        (local.ExpressionBody, local.Body);
 
     private static ExpressionSyntax? ReturnExpression(ArrowExpressionClauseSyntax? expression, BlockSyntax? body) =>
         expression?.Expression ?? (body?.Statements.LastOrDefault() is ReturnStatementSyntax returned

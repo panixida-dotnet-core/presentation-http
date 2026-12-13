@@ -56,7 +56,7 @@ internal sealed partial class HttpRegistrations
         return SelectsRegistration(receiver, mapping) && RunTogether(declaration, mapping)
             || receiver.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
                 && TargetsBuilder(ScopedOrigin(receiver.With(property.Instance!)), builder) && RunTogether(declaration, mapping)
-            || CoversGroup(declaration, receiver, path.Targets);
+            || CoversGroup(declaration, receiver, mapping, path.Targets);
     }
 
     private bool TargetsBuilder(ScopedOperation receiver, ScopedOperation builder) => receiver.Scope == builder.Scope
@@ -76,21 +76,18 @@ internal sealed partial class HttpRegistrations
         return mappings.Length != 0 && mappings.All(mapping => CoversGroupMapping(mapping, declarations));
     }
 
-    private bool IsGroupMapping(IInvocationOperation invocation, INamedTypeSymbol group) =>
-        HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == MapGroupEndpoints
-        && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group);
-
     private bool CoversGroupMapping(ScopedOperation mapping, ScopedOperation[] declarations)
     {
         var call = (IInvocationOperation)mapping.Operation;
         var group = HttpOperations.Argument(call, GroupArgument);
         var receiver = mapping.With(group?.Value ?? HttpOperations.Argument(call, EndpointsArgument)!.Value);
         return AuthorizationPaths(receiver, group is null ? [mapping] : []).All(path => declarations.Any(declaration =>
-            CoversGroup(declaration, ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), path.Targets)));
+            CoversGroup(declaration, ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), mapping, path.Targets)));
     }
 
-    private bool CoversGroup(ScopedOperation declaration, ScopedOperation receiver, ScopedOperation[] targets) =>
-        targets.Any(target => SelectsRegistration(receiver, target) && RunTogether(declaration, target));
+    private bool CoversGroup(ScopedOperation declaration, ScopedOperation receiver, ScopedOperation mapping, ScopedOperation[] targets) =>
+        targets.Any(target => SelectsRegistration(receiver, target)
+            && (RunTogether(declaration, target) || RunTogether(declaration, mapping)));
 
     private bool SelectsRegistration(ScopedOperation receiver, ScopedOperation mapping) => receiver.Identifies(mapping)
         || (receiver.Operation switch

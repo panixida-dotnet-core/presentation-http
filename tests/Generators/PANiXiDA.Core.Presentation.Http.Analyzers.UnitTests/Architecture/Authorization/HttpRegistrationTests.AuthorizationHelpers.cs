@@ -200,4 +200,40 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
     }
+
+    [Theory(DisplayName = "An unresolved virtual authorization decision cannot cover a registration")]
+    [InlineData("Policy")]
+    [InlineData("Implementation")]
+    [InlineData("DefaultPolicy")]
+    public async Task VirtualAuthorizationHelper(string receiverType)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                GetPolicy().Protect(route);
+            }
+
+            private static {{receiverType}} GetPolicy() => throw new NotImplementedException();
+
+            private abstract class Policy
+            {
+                internal abstract void Protect(RouteHandlerBuilder route);
+            }
+
+            private class Implementation : Policy
+            {
+                internal override void Protect(RouteHandlerBuilder route) => route.AllowAnonymous();
+            }
+
+            private class DefaultPolicy
+            {
+                internal virtual void Protect(RouteHandlerBuilder route) => route.AllowAnonymous();
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
 }
