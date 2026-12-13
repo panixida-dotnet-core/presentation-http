@@ -57,6 +57,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); context.Response.Clear();", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); Clear(context.Response); void Clear(HttpResponse response) { _ = response; }", false)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); new DefaultHttpContext().Response.Clear();", false)]
+    [InlineData("TypedResults.Empty", "ApplyCode(context, 404); UnknownContext().Response.Clear();", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 404); ResponseExtensions.Clear(context.Response);", true)]
     [InlineData("TypedResults.Empty", "ApplyCode(context, 200); ApplyCode(context, 404);", false)]
     [InlineData("TypedResults.Empty", "ApplyUnlessSkipped(context, true);", true)]

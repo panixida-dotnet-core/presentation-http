@@ -19,12 +19,14 @@ internal static partial class HttpOperations
     {
         var operand = ResolveLocalValue(operation, cancellationToken);
         if (operand is IInvocationOperation configure && configure.TargetMethod.Name == nameof(Task.ConfigureAwait)
-            && s_awaitableTypes.Any(name => HttpSymbols.Same(compilation.GetTypeByMetadataName(name),
-                configure.TargetMethod.ContainingType.OriginalDefinition)))
+            && IsFrameworkAwaitable(configure.TargetMethod.ContainingType, compilation))
         {
             return ResolveLocalValue(configure.Instance, cancellationToken);
         }
 
         return operand;
     }
+
+    internal static bool IsFrameworkAwaitable(INamedTypeSymbol type, Compilation compilation) => s_awaitableTypes.Any(name =>
+        HttpSymbols.Same(compilation.GetTypeByMetadataName(name), type.OriginalDefinition));
 }

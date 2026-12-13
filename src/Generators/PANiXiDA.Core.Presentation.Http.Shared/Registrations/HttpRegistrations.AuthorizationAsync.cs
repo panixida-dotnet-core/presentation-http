@@ -1,5 +1,8 @@
+using System.Runtime.CompilerServices;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -9,31 +12,70 @@ internal sealed partial class HttpRegistrations
 {
     private bool RunsBeforeMappingSuspends(ScopedOperation operation, SyntaxNode? registration = null)
     {
-        var scope = operation.Scope;
-        if (!scope.Method.IsAsync)
+        return !MappingCanSuspendBefore(operation.Scope, operation.Syntax, registration) || ObservesMappingCompletion(operation.Scope);
+    }
+
+    private bool MappingCanSuspendBefore(MappingScope scope, SyntaxNode point, SyntaxNode? registration = null)
+    {
+        return HttpSymbols.MethodImplementation(scope.Method).IsAsync && HttpOperations.ExecutableNodes(MappingDeclaration(scope)).Any(node =>
+            node.Span.End < point.Span.End && (registration is null || registration.Span.End < node.Span.End) && CanSuspendMapping(node, scope));
+    }
+
+    private bool CanSuspendMapping(SyntaxNode node, MappingScope scope)
+    {
+        if (!HttpOperations.IsSuspension(node))
+        {
+            return false;
+        }
+
+        if (node is not AwaitExpressionSyntax wait)
         {
             return true;
         }
 
-        var preceding = HttpOperations.ExecutableNodes(MappingDeclaration(scope)).Where(node => node.Span.End < operation.Syntax.Span.End);
-        return !preceding.Any(node => (registration is null || registration.Span.End < node.Span.End) && HttpOperations.IsSuspension(node))
-            || IsAwaitedMappingHelper(scope);
+        var model = symbols.Compilation.GetSemanticModel(wait.SyntaxTree);
+        var operand = HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), symbols.Compilation, cancellationToken);
+        return operand is null || !IsCompletedMappingTask(ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation);
     }
 
-    private bool IsAwaitedMappingHelper(MappingScope scope)
+    private bool IsCompletedMappingTask(IOperation operation) => operation switch
+    {
+        IPropertyReferenceOperation { Property: { IsStatic: true, Name: nameof(Task.CompletedTask) } property } =>
+            HttpOperations.IsFrameworkAwaitable(property.ContainingType, symbols.Compilation),
+        IInvocationOperation { TargetMethod: { IsStatic: true, Name: nameof(Task.FromResult) } method } =>
+            HttpOperations.IsFrameworkAwaitable(method.ContainingType, symbols.Compilation),
+        _ => false
+    };
+
+    private bool ObservesMappingCompletion(MappingScope scope)
     {
         if (scope.Caller is not { } caller)
         {
             return false;
         }
 
-        return CompletesMappingInvocation(caller, scope) && (caller.Caller is null || IsAwaitedMappingHelper(caller));
+        var invocation = scope.Invocation!;
+        var observation = HttpOperations.Invocations(MappingDeclaration(caller), symbols.Compilation, includeNestedFunctions: false, cancellationToken)
+            .FirstOrDefault(wait => HttpOperations.SameSyntax(BlockingMappingTask(wait), invocation) && RunsWith(wait.Syntax, invocation.Syntax));
+        if (observation is not null && !MappingCanSuspendBefore(caller, observation.Syntax))
+        {
+            return true;
+        }
+
+        return caller.Caller is not null && (observation is not null || CompletesMappingInvocation(caller, scope)) && ObservesMappingCompletion(caller);
     }
+
+    private IOperation? BlockingMappingTask(IInvocationOperation call) =>
+        call.TargetMethod.Name == nameof(TaskAwaiter.GetResult)
+            && HttpOperations.ResolveLocalValue(call.Instance, cancellationToken) is IInvocationOperation awaiter
+            && awaiter.TargetMethod.Name == nameof(Task.GetAwaiter)
+            && HttpOperations.IsFrameworkAwaitable(awaiter.TargetMethod.ContainingType, symbols.Compilation)
+            ? HttpOperations.ResolveLocalValue(awaiter.Instance, cancellationToken) : null;
 
     private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)
     {
         var invocation = scope.Invocation!;
-        if (!caller.Method.IsAsync)
+        if (!HttpSymbols.MethodImplementation(caller.Method).IsAsync)
         {
             var returned = HttpOperations.ResolveLocalValue(ReturnedValue(caller), cancellationToken);
             return HttpOperations.SameSyntax(returned, invocation);
