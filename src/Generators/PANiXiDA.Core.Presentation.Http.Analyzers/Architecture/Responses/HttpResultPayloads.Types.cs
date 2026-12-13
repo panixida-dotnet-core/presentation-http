@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -38,44 +37,6 @@ internal sealed partial class HttpResultPayloads
         var isTypedOk = HttpSymbols.Same(result.OriginalDefinition, typedOkOfValue) || HttpSymbols.Same(result, typedOk);
         var isHttpOk = isTypedOk || path is { } resultPath && HttpSymbols.Same(result, emptyResult) && !AccessesResponse(resultPath.Execution);
         return Payloads(ResultValueType(result), isHttpOk, isTypedOk);
-    }
-
-    private bool AccessesResponse(IReadOnlyList<IMethodSymbol> execution)
-    {
-        var inspected = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-        return execution.Any(method => AccessesResponse(method, inspected));
-    }
-
-    private bool AccessesResponse(IMethodSymbol method, HashSet<IMethodSymbol> inspected)
-    {
-        return HttpOperations.CanInspectImplementation(method, symbols.Compilation) && inspected.Add(HttpSymbols.MethodDefinition(method))
-            && HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Any(reference =>
-                AccessesResponse(reference.GetSyntax(cancellationToken), inspected));
-    }
-
-    private bool AccessesResponse(SyntaxNode declaration, HashSet<IMethodSymbol> inspected)
-    {
-        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return declaration.DescendantNodes(node => node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-            .OfType<ExpressionSyntax>()
-            .Select(expression => model.GetOperation(expression, cancellationToken))
-            .Any(operation => HttpSymbols.Same(operation?.Type, httpResponse)
-                || operation is IInvocationOperation call && AccessesResponseThroughCall(call, inspected));
-    }
-
-    private bool AccessesResponseThroughCall(IInvocationOperation call, HashSet<IMethodSymbol> inspected)
-    {
-        if (call.TargetMethod.MethodKind != MethodKind.DelegateInvoke)
-        {
-            return AccessesResponse(call.TargetMethod, inspected);
-        }
-
-        return HttpOperations.ResolveLocalValue(HttpOperations.DelegateReceiver(call), cancellationToken) switch
-        {
-            IAnonymousFunctionOperation callback => AccessesResponse(callback.Symbol, inspected),
-            IMethodReferenceOperation callback => AccessesResponse(callback.Method, inspected),
-            _ => false
-        };
     }
 
     private bool IsResultUnion(INamedTypeSymbol type)

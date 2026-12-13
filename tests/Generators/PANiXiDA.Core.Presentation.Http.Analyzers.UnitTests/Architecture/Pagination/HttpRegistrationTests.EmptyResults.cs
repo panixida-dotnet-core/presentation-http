@@ -51,6 +51,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = SetStatus; target();", false)]
     [InlineData("Results.Empty", "Action? missing = null; missing?.Invoke();", true)]
     [InlineData("TypedResults.Empty", "ApplyStatus(context);", false)]
+    [InlineData("Results.Empty", "Action target = usePage ? SetStatus : SetStatus; target();", false)]
+    [InlineData("TypedResults.Empty", "Action target = usePage ? setStatus : () => { }; target();", true)]
+    [InlineData("TypedResults.Empty", "Action target = true ? setStatus : () => { }; target();", false)]
+    [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => SetStatus }; target();", false)]
+    [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => () => { } }; target();", true)]
+    [InlineData("TypedResults.Empty", "Action? missing = null; (missing ?? setStatus)();", false)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
