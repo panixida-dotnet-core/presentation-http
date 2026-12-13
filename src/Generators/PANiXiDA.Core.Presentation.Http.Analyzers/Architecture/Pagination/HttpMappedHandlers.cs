@@ -26,7 +26,8 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             IMethodReferenceOperation method => [new Handler(method.Method, argument.WithOperation(method))],
             IAnonymousFunctionOperation lambda => [new Handler(lambda.Symbol, argument.WithOperation(lambda))],
             IConditionalOperation conditional => ConditionalHandlers(argument, conditional, factories),
-            ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm => ResolveOperand(argument, arm.Value, factories)),
+            ISwitchExpressionOperation selection => HttpOperations.ReachableSwitchArms(selection, operation => BoundOperand(argument, operation))
+                .SelectMany(arm => ResolveOperand(argument, arm.Value, factories)),
             ICoalesceOperation coalesce => CoalescingHandlers(argument, coalesce, factories),
             IInvocationOperation call when CanInspectFactory(call.TargetMethod, factories) => FactoryHandlers(argument, call.TargetMethod, factories),
             _ => HttpOperations.Unwrap(argument.Operation)!.Type is INamedTypeSymbol { DelegateInvokeMethod: { } signature }
@@ -42,7 +43,7 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
 
     private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
     {
-        var decision = argument.Resolve?.Invoke(condition.Condition).Operation ?? condition.Condition;
+        var decision = BoundOperand(argument, condition.Condition);
         if (decision.ConstantValue is { HasValue: true, Value: bool value })
         {
             return ResolveOperand(argument, value ? condition.WhenTrue : condition.WhenFalse!, factories);
@@ -50,6 +51,9 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
 
         return ResolveOperand(argument, condition.WhenTrue, factories).Concat(ResolveOperand(argument, condition.WhenFalse!, factories));
     }
+
+    private static IOperation BoundOperand(HttpHandlerValue argument, IOperation operation) =>
+        argument.Resolve?.Invoke(operation).Operation ?? operation;
 
     private IEnumerable<Handler> ResolveOperand(HttpHandlerValue argument, IOperation operand, IReadOnlyList<IMethodSymbol> factories) =>
         Resolve(argument.Resolve?.Invoke(operand) ?? argument.WithOperation(operand), factories);

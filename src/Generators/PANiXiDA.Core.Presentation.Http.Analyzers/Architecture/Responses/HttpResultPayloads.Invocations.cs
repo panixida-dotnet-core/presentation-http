@@ -74,7 +74,7 @@ internal sealed partial class HttpResultPayloads
             IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
             IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited, scopedCallback: scoped),
             IConditionalOperation choice => ConditionalCallbackPayloads(choice, visited),
-            ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => SuccessPayloads(arm.Value, visited)),
+            ISwitchExpressionOperation choice => PayloadArms(choice).SelectMany(arm => SuccessPayloads(arm.Value, visited)),
             ICoalesceOperation choice => HttpOperations.CoalesceOperands(choice, BindCallback(choice.Value).Operation)
                 .SelectMany(operand => SuccessPayloads(operand, visited)),
             _ => []
@@ -83,7 +83,7 @@ internal sealed partial class HttpResultPayloads
 
     private IEnumerable<Payload> ConditionalCallbackPayloads(IConditionalOperation choice, ResultPath visited)
     {
-        if (PayloadCondition(choice).ConstantValue is { HasValue: true, Value: bool selected })
+        if (BoundPayloadOperand(choice.Condition).ConstantValue is { HasValue: true, Value: bool selected })
         {
             return SuccessPayloads(selected ? choice.WhenTrue : choice.WhenFalse!, visited);
         }

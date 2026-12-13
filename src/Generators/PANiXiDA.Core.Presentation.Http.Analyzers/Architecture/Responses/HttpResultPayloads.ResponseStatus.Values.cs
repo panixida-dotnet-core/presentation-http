@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
@@ -13,7 +14,8 @@ internal sealed partial class HttpResultPayloads
         {
             { ConstantValue: { HasValue: true, Value: int code } } => code == HttpConventions.OkStatusCode,
             IConditionalOperation conditional => ConditionalStatusCanBeOk(conditional, scope),
-            ISwitchExpressionOperation selection => ReachableStatusArms(selection, scope).Any(value => MayAssignOkStatus(value, scope)),
+            ISwitchExpressionOperation selection => HttpOperations.ReachableSwitchArms(selection, operand => ResponseArgumentOrigin(operand, scope))
+                .Any(arm => MayAssignOkStatus(arm.Value, scope)),
             IThrowOperation => false,
             _ => true
         };
@@ -26,33 +28,6 @@ internal sealed partial class HttpResultPayloads
             || choice != true && MayAssignOkStatus(conditional.WhenFalse!, scope);
     }
 
-    private IEnumerable<IOperation> ReachableStatusArms(ISwitchExpressionOperation selection, ResponseScope scope)
-    {
-        var selected = ResponseArgumentOrigin(selection.Value, scope).ConstantValue;
-        foreach (var arm in selection.Arms)
-        {
-            var guard = arm.Guard is null ? true : ConditionValue(arm.Guard, scope);
-            var match = StatusPatternMatches(arm.Pattern, selected);
-            if (guard == false || match == false)
-            {
-                continue;
-            }
-
-            yield return arm.Value;
-            if (guard == true && match == true)
-            {
-                yield break;
-            }
-        }
-    }
-
     private bool? ConditionValue(IOperation condition, ResponseScope scope) =>
         ResponseArgumentOrigin(condition, scope).ConstantValue.Value as bool?;
-
-    private static bool? StatusPatternMatches(IPatternOperation pattern, Optional<object?> selected) => pattern switch
-    {
-        IDiscardPatternOperation => true,
-        IConstantPatternOperation constant when selected.HasValue => Equals(selected.Value, constant.Value.ConstantValue.Value),
-        _ => null
-    };
 }

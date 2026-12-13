@@ -79,7 +79,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
             IConditionalOperation conditional => ConditionalPayloads(conditional, visited),
             ICoalesceOperation coalesce => ReadBranchPayloads(coalesce, coalesce.Value, visited)
                 .Concat(ReadBranchPayloads(coalesce, coalesce.WhenNull, visited)),
-            ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited.SelectBranch(choice.Syntax, arm.Syntax))),
+            ISwitchExpressionOperation choice => PayloadArms(choice).SelectMany(arm => ReadPayloads(arm.Value, visited.SelectBranch(choice.Syntax, arm.Syntax))),
             IAwaitOperation awaited => ReadPayloads(AwaitedValue(awaited.Operation), visited),
             ILocalReferenceOperation local when HttpOperations.LocalValue(local, cancellationToken) is { } initializer =>
                 ReadPayloads(initializer, visited),
@@ -89,7 +89,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, ResultPath visited)
     {
-        if (reachableOnly && PayloadCondition(conditional).ConstantValue is { HasValue: true, Value: bool condition })
+        if (reachableOnly && BoundPayloadOperand(conditional.Condition).ConstantValue is { HasValue: true, Value: bool condition })
         {
             return ReadBranchPayloads(conditional, condition ? conditional.WhenTrue : conditional.WhenFalse!, visited);
         }
@@ -101,8 +101,10 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     private IEnumerable<Payload> ReadBranchPayloads(IOperation selection, IOperation branch, ResultPath visited) =>
         ReadPayloads(branch, visited.SelectBranch(selection.Syntax, branch.Syntax));
 
-    private IOperation PayloadCondition(IConditionalOperation conditional) =>
-        resolveHandlerValue?.Invoke(conditional.Condition).Operation ?? conditional.Condition;
+    private IEnumerable<ISwitchExpressionArmOperation> PayloadArms(ISwitchExpressionOperation choice) =>
+        reachableOnly ? HttpOperations.ReachableSwitchArms(choice, BoundPayloadOperand) : choice.Arms;
+
+    private IOperation BoundPayloadOperand(IOperation operation) => resolveHandlerValue?.Invoke(operation).Operation ?? operation;
 
     private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, ResultPath visited)
     {

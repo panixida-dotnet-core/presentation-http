@@ -219,6 +219,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "Action target = true ? setStatus : () => { }; target();", false)]
     [InlineData("TypedResults.Empty", "Action target = false ? () => { } : setStatus; target();", false)]
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => SetStatus }; target();", false)]
+    [InlineData("Results.Empty", "Action Select(bool set) => set switch { true => setStatus, _ => () => { } }; Select(true)();", false)]
+    [InlineData("Results.Empty", "Action Select(bool set) => set switch { true => setStatus, _ => () => { } }; Select(false)();", true)]
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => () => { } }; target();", true)]
     [InlineData("TypedResults.Empty", "Action? missing = null; (missing ?? setStatus)();", false)]
     [InlineData("Results.Empty", "Invoke(setStatus);", false)]

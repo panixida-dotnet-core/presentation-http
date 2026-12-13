@@ -32,7 +32,7 @@ internal sealed partial class HttpResultPayloads
             IMethodReferenceOperation callback => inspect(new ResponseScope(callback.Method, scope, invocation)),
             IParameterReferenceOperation parameter => InspectResponseParameter(parameter, scope, invocation, inspected, inspect),
             IConditionalOperation choice => InspectResponseChoice(choice, scope, invocation, inspected, inspect),
-            ISwitchExpressionOperation selection => MatchResponseTargets(selection.Arms, invocation, arm =>
+            ISwitchExpressionOperation selection => MatchResponseTargets(ResponseDelegateArms(selection, scope), invocation, arm =>
                 InspectResponseDelegate(arm.Value, scope, invocation, inspected, inspect)),
             ICoalesceOperation coalesce => MatchResponseTargets(HttpOperations.CoalesceOperands(coalesce,
                 ResponseArgumentOrigin(coalesce.Value, scope)), invocation,
@@ -46,6 +46,9 @@ internal sealed partial class HttpResultPayloads
             _ => false
         };
     }
+
+    private IEnumerable<ISwitchExpressionArmOperation> ResponseDelegateArms(ISwitchExpressionOperation selection, ResponseScope scope) =>
+        reachableOnly ? HttpOperations.ReachableSwitchArms(selection, operand => ResponseArgumentOrigin(operand, scope)) : selection.Arms;
 
     private bool InspectCombinedResponseDelegate((IOperation Operation, ResponseScope Scope)[] operands, ResponseInvocation invocation,
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)

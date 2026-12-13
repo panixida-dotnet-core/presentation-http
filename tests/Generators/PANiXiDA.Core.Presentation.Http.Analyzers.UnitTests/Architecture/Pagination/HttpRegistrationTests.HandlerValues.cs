@@ -93,6 +93,56 @@ public sealed partial class HttpRegistrationTests
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
     }
 
+    [Theory(DisplayName = "Pagination excludes switch branches ruled out by bound selectors and guards")]
+    [InlineData("true", "true", 0)]
+    [InlineData("true", "false", 3)]
+    [InlineData("false", "true", 3)]
+    [InlineData("Environment.TickCount > 0", "true", 3)]
+    [InlineData("true", "Environment.TickCount > 0", 3)]
+    public async Task PaginationFromBoundSwitchChoices(string selector, string guard, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                builder.MapGet("/handler", ChooseHandler({{selector}}, {{guard}})).Produces<PaginationResult<string>>();
+                builder.MapGet("/result", ChooseResult({{selector}}, {{guard}})).Produces<PaginationResult<string>>();
+                builder.MapGet("/callback", ChooseCallback({{selector}}, {{guard}})).Produces<PaginationResult<string>>();
+            }
+
+            private static Func<PaginationParameters, IResult> ChooseHandler(bool select, bool include) => select switch
+            {
+                true when include => Good,
+                _ => Wrong
+            };
+
+            private static Func<PaginationParameters, IResult> ChooseResult(bool select, bool include) => paging => select switch
+            {
+                true when include => Good(paging),
+                _ => Wrong(paging)
+            };
+
+            private static Func<PaginationParameters, IResult> ChooseCallback(bool select, bool include) => paging =>
+                Result.Success(Page()).ToHttpResult(onSuccess: select switch
+                {
+                    true when include => Match,
+                    _ => Mismatch
+                });
+
+            private static IResult Good(PaginationParameters paging) => TypedResults.Ok(Page());
+            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static IResult Match(PaginationResult<string> page) => TypedResults.Ok(page);
+            private static IResult Mismatch(PaginationResult<string> page) => TypedResults.Ok(1);
+            private static PaginationResult<string> Page() => throw new NotImplementedException();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(missing);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
+    }
+
     [Theory(DisplayName = "A runtime delegate reports mismatches proven by its signature and metadata")]
     [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()", false)]
     [InlineData("PaginationParameters", "IResult", "", true)]
