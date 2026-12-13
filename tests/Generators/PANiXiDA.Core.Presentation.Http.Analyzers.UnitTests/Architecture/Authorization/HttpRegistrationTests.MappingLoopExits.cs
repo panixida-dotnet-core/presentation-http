@@ -1,0 +1,42 @@
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Theory(DisplayName = "A loop exit stops registrations only within the statements it skips")]
+    [InlineData("true", "do { if (skip) break; Record(builder); } while (false);", false)]
+    [InlineData("false", "do { if (skip) break; Record(builder); } while (false);", true)]
+    [InlineData("Enabled", "do { if (skip) break; Record(builder); } while (false);", true)]
+    [InlineData("true", "do { if (skip) continue; Record(builder); } while (false);", false)]
+    [InlineData("false", "do { if (skip) continue; Record(builder); } while (false);", true)]
+    [InlineData("Enabled", "do { if (skip) continue; Record(builder); } while (false);", true)]
+    [InlineData("true", "do { if (skip) { break; } Record(builder); } while (false); Record(builder);", true)]
+    [InlineData("true", "do { if (skip) { continue; } Record(builder); } while (false); Record(builder);", true)]
+    [InlineData("true", "for (var index = 0; index < 1; index++, Record(builder)) { if (skip) continue; }", true)]
+    [InlineData("true", "do { do { if (skip) break; Record(builder); } while (false); Record(builder); } while (false);", true)]
+    [InlineData("true", "switch (skip) { case true: { if (skip) break; Record(builder); } break; }", false)]
+    [InlineData("true", "switch (skip) { case true: { if (skip) break; Record(builder); } break; } Record(builder);", true)]
+    public async Task BoundLoopExits(string argument, string statements, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static void Register(EndpointMapBuilder builder, bool skip)
+            {
+                {{statements}}
+            }
+
+            private static void Record(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+}

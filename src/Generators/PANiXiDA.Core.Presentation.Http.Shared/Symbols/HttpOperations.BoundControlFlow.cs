@@ -67,7 +67,7 @@ internal static partial class HttpOperations
 
     private static bool ExitsBoundBlock(IOperation? operation, Func<IOperation, IOperation> resolve) => operation switch
     {
-        IReturnOperation or IThrowOperation => true,
+        IReturnOperation or IThrowOperation or IBranchOperation => true,
         IBlockOperation block => block.Operations.Any(statement => ExitsBoundBlock(statement, resolve)),
         IConditionalOperation conditional => BoundBoolean(conditional.Condition, resolve) switch
         {
