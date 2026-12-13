@@ -59,6 +59,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => SetStatus }; target();", false)]
     [InlineData("Results.Empty", "Action target = usePage switch { true => setStatus, _ => () => { } }; target();", true)]
     [InlineData("TypedResults.Empty", "Action? missing = null; (missing ?? setStatus)();", false)]
+    [InlineData("Results.Empty", "Invoke(setStatus);", false)]
+    [InlineData("TypedResults.Empty", "Forward(callback: setStatus, ignored: 0);", false)]
+    [InlineData("Results.Empty", "InvokeWithCallback(Invoke, setStatus);", false)]
+    [InlineData("Results.Empty", "Action<Action, Action> invoke = InvokeSecond; invoke(() => { }, setStatus);", false)]
+    [InlineData("Results.Empty", "Ignore(setStatus);", true)]
+    [InlineData("Results.Empty", "InvokeReplacement(setStatus);", true)]
+    [InlineData("Results.Empty", "runtime?.Invoke();", true)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -74,7 +81,7 @@ public sealed partial class HttpRegistrationTests
                 });
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage)
+            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage, Action? runtime = null)
             {
                 if (usePage)
                 {
@@ -84,6 +91,17 @@ public sealed partial class HttpRegistrationTests
                 void SetStatus() => context.Response.StatusCode = StatusCodes.Status404NotFound;
                 void SetStatusIndirectly() => SetStatus();
                 Action setStatus = () => context.Response.StatusCode = StatusCodes.Status404NotFound;
+
+                static void Invoke(Action callback) => callback();
+                static void Forward(int ignored, Action callback) => Invoke(() => callback());
+                static void InvokeWithCallback(Action<Action> invoker, Action callback) => invoker(callback);
+                static void InvokeSecond(Action first, Action second) => second();
+                static void Ignore(Action callback) { }
+                static void InvokeReplacement(Action callback)
+                {
+                    callback = () => { };
+                    callback();
+                }
 
                 void NoStatus(bool again)
                 {
@@ -106,5 +124,35 @@ public sealed partial class HttpRegistrationTests
             var diagnostic = diagnostics.ShouldHaveSingleItem();
             diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/page");
         }
+    }
+
+    [Theory(DisplayName = "A returned handler retains the response callback supplied to its factory")]
+    [InlineData("context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("", true)]
+    public async Task PaginationWithResponseDelegateBoundInFactory(string response, bool hasDiagnostic)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, Wrap(SetStatus)).Produces<PaginationResult<string>>();
+
+            private static Func<PaginationParameters, HttpContext, bool, IResult> Wrap(Action<HttpContext> setStatus) =>
+                (parameters, context, usePage) =>
+                {
+                    if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
+                    setStatus(context);
+                    return Results.Empty;
+                };
+
+            private static void SetStatus(HttpContext context)
+            {
+                {{response}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
     }
 }
