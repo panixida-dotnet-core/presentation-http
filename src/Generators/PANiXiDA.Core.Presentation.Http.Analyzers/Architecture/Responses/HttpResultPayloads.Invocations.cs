@@ -28,8 +28,9 @@ internal sealed partial class HttpResultPayloads
             return SuccessPayloads(HttpOperations.Argument(call, SuccessCallbackArgument)!.Value, visited);
         }
 
-        if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(HttpOperations.DelegateReceiver(call)) is
-            { Operation: IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation or ICoalesceOperation } callback)
+        if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(HttpOperations.DelegateReceiver(call)) is { } callback
+            && (callback.FactoryReturns is not null
+                || callback.Operation is IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation or ICoalesceOperation))
         {
             return CallbackPayloads(callback, visited);
         }
@@ -45,6 +46,11 @@ internal sealed partial class HttpResultPayloads
 
     private IEnumerable<Payload> CallbackPayloads(HttpHandlerValue callback, IReadOnlyList<IMethodSymbol> visited)
     {
+        if (callback.FactoryReturns is { } factory)
+        {
+            return factory().SelectMany(value => CallbackPayloads(value, visited));
+        }
+
         if (callback.Resolve is not { } resolver)
         {
             return ReadCallback(callback.Operation, visited);

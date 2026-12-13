@@ -124,4 +124,45 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "Multiple factory returns retain the arguments of their actual call")]
+    [InlineData("Wrap(Handle)", PageOk, false)]
+    [InlineData("Wrap(Handle)", OtherOk, true)]
+    [InlineData("Outer(Wrap(Handle))", PageOk, false)]
+    [InlineData("Outer(Wrap(Handle))", OtherOk, true)]
+    [InlineData("create()", PageOk, false)]
+    [InlineData("create()", OtherOk, true)]
+    public async Task PaginationWithMultipleFactoryReturns(string handler, string result, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<Func<PaginationParameters, IResult>> create = () =>
+                {
+                    if (Enabled) return Handle;
+                    return paging => {{result}};
+                };
+                builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<string>>();
+            }
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next)
+            {
+                if (Enabled) return paging => next(paging);
+                return paging => next(paging);
+            }
+
+            private static Func<PaginationParameters, IResult> Outer(Func<PaginationParameters, IResult> next) =>
+                paging => next(paging);
+
+            private static IResult Handle(PaginationParameters paging) => {{result}};
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }

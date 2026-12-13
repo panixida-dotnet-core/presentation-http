@@ -35,7 +35,9 @@ internal sealed partial class HttpRegistrations
     private HttpHandlerValue ResolveHandlerValue(ScopedOperation expression)
     {
         var value = ScopedOrigin(expression);
-        return new HttpHandlerValue(value.Operation, value.Scope.MethodPath(), operand => ResolveHandlerValue(value.With(operand)), value.Scope);
+        Func<IEnumerable<HttpHandlerValue>>? returns = value.Operation is IInvocationOperation { Type.TypeKind: TypeKind.Delegate }
+            && value.Scope.Helpers.ContainsKey(value.Syntax.Span) ? () => FactoryValues(value).Select(ResolveHandlerValue) : null;
+        return new HttpHandlerValue(value.Operation, value.Scope.MethodPath(), operand => ResolveHandlerValue(value.With(operand)), value.Scope, returns);
     }
 
     private bool ProducesForRegistration(ScopedOperation produces, ScopedOperation mapping)

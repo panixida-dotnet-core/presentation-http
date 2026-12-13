@@ -119,4 +119,25 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Fact(DisplayName = "A possible factory fallback cannot supply the policy of a route mapped before the call")]
+    public async Task PolicyInOptionalFactory()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Func<Action> create = RuntimeFactory ?? (() => () => route.AllowAnonymous());
+                create()();
+                Unrelated()();
+            }
+
+            private static Func<Action>? RuntimeFactory => null;
+            private static Action Unrelated() => () => { };
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
 }

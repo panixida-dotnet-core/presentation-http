@@ -15,6 +15,11 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
 
     private IEnumerable<Handler> Resolve(HttpHandlerValue argument, IReadOnlyList<IMethodSymbol> factories)
     {
+        if (argument.FactoryReturns is { } mappedFactory)
+        {
+            return mappedFactory().SelectMany(value => Resolve(value, factories));
+        }
+
         var value = HttpOperations.ResolveLocalValue(argument.Operation, cancellationToken);
         return value switch
         {

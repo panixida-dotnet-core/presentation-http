@@ -151,4 +151,32 @@ public sealed partial class HttpRegistrationTests
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
     }
+
+    [Theory(DisplayName = "Immediately invoked mapping factories check all of their returned delegates")]
+    [InlineData("", "return () => routes.MapGet(routes.Route, TypedResults.NoContent);", 1)]
+    [InlineData("builder.Group.RequireAuthorization();", "return () => routes.MapGet(routes.Route, TypedResults.NoContent);", 0)]
+    [InlineData("", "if (Environment.TickCount > 0) return () => routes.MapGet(routes.Route, TypedResults.NoContent); throw new InvalidOperationException();", 1)]
+    [InlineData("", "if (Environment.TickCount > 0) return () => routes.MapGet(\"/first\", TypedResults.NoContent); return () => routes.MapGet(\"/second\", TypedResults.NoContent);", 2)]
+    public async Task DirectFactoryInvocation(string policy, string body, int expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{policy}}
+                Create(builder)();
+            }
+
+            private static Action Create(EndpointMapBuilder routes)
+            {
+                {{body}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(expected);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization);
+    }
 }

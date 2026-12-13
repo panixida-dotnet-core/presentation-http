@@ -19,7 +19,7 @@ internal sealed partial class HttpRegistrations
         var invocations = lambda is null
             ? HttpOperations.Invocations(method, symbols.Compilation, cancellationToken, includeNestedFunctions: false)
             : HttpOperations.Invocations(lambda.Syntax, symbols.Compilation, includeNestedFunctions: false, cancellationToken);
-        foreach (var invocation in invocations)
+        foreach (var invocation in invocations.OrderBy(operation => operation.Syntax.Span.End).ThenBy(operation => operation.Syntax.Span.Length))
         {
             scope.Calls.Add(new ScopedOperation(scope, invocation));
             var helpers = CalledMappingHelpers(invocation, scope).ToArray();
@@ -53,8 +53,15 @@ internal sealed partial class HttpRegistrations
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
                 DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),
             ICoalesceOperation coalesce => CoalescingDelegateScopes(origin, coalesce, scope, invocation, alternative),
+            IInvocationOperation => FactoryDelegateScopes(origin, scope, invocation, alternative),
             _ => []
         };
+    }
+
+    private IEnumerable<MappingScope> FactoryDelegateScopes(ScopedOperation origin, MappingScope scope, IInvocationOperation invocation, bool alternative)
+    {
+        var values = FactoryValues(origin).ToArray();
+        return values.SelectMany(value => DelegateScopes(value, scope, invocation, alternative || values.Length > 1 || value.Scope.Alternative));
     }
 
     private IEnumerable<MappingScope> CoalescingDelegateScopes(ScopedOperation origin, ICoalesceOperation coalesce, MappingScope scope,
@@ -163,6 +170,20 @@ internal sealed partial class HttpRegistrations
             ? (ordinary.ExpressionBody, ordinary.Body) : LocalFunctionBody((LocalFunctionStatementSyntax)declaration);
         var expression = ReturnExpression(expressionBody, body);
         return expression is null ? null : symbols.Compilation.GetSemanticModel(expression.SyntaxTree).GetOperation(expression, cancellationToken);
+    }
+
+    private IEnumerable<ScopedOperation> FactoryValues(ScopedOperation operation)
+    {
+        return operation.Scope.Helpers.TryGetValue(operation.Syntax.Span, out var factories)
+            ? factories.SelectMany(ReturnedFactoryValues) : [];
+    }
+
+    private IEnumerable<ScopedOperation> ReturnedFactoryValues(MappingScope factory)
+    {
+        var bodies = factory.Lambda is { } lambda
+            ? [lambda.Body] : HttpOperations.MethodBodies(factory.Method, symbols.Compilation, cancellationToken);
+        return bodies.SelectMany(body => HttpOperations.ReturnValues(body, symbols.Compilation)).OfType<IOperation>()
+            .Select(value => new ScopedOperation(factory, value));
     }
 
     private static (ArrowExpressionClauseSyntax?, BlockSyntax?) LocalFunctionBody(LocalFunctionStatementSyntax local) =>
