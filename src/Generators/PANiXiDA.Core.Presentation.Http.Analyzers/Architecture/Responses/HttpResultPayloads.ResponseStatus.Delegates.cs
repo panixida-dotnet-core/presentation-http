@@ -30,9 +30,27 @@ internal sealed partial class HttpResultPayloads
             ICoalesceOperation coalesce => HttpOperations.DelegateCoalesceOperands(coalesce,
                 HttpOperations.ResolveLocalValue(coalesce.Value, cancellationToken))
                 .All(operand => InspectResponseDelegate(operand, scope, invocation, inspected, inspect)),
-            IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope), invocation, inspected, inspect),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.TypeKind: TypeKind.Delegate } combined =>
+                InspectCombinedResponseDelegate(combined, scope, invocation, inspected, inspect),
+            IInvocationOperation factory => InspectResponseFactory(new ResponseInvocation(factory, scope, readsReturnValue: true),
+                invocation, inspected, inspect),
             _ => false
         };
+    }
+
+    private bool InspectCombinedResponseDelegate(IBinaryOperation combined, ResponseScope scope, ResponseInvocation invocation,
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
+    {
+        if (invocation.ReadsReturnValue)
+        {
+            var right = HttpOperations.ResolveLocalValue(combined.RightOperand, cancellationToken);
+            var returnedBy = right?.ConstantValue is { HasValue: true, Value: null }
+                ? combined.LeftOperand : combined.RightOperand;
+            return InspectResponseDelegate(returnedBy, scope, invocation, inspected, inspect);
+        }
+
+        return InspectResponseDelegate(combined.LeftOperand, scope, invocation, inspected, inspect)
+            || InspectResponseDelegate(combined.RightOperand, scope, invocation, inspected, inspect);
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,

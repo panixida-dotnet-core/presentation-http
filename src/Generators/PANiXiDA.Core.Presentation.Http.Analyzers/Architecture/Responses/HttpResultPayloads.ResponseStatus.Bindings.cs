@@ -67,10 +67,11 @@ internal sealed partial class HttpResultPayloads
         }
     }
 
-    private sealed class ResponseInvocation(IInvocationOperation call, ResponseScope scope)
+    private sealed class ResponseInvocation(IInvocationOperation call, ResponseScope scope, bool readsReturnValue = false)
     {
         internal IInvocationOperation Call { get; } = call;
         internal ResponseScope Scope { get; } = scope;
+        internal bool ReadsReturnValue { get; } = readsReturnValue;
 
         internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter)
         {
