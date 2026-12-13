@@ -33,21 +33,24 @@ internal sealed partial class HttpResultPayloads
                 operand => ResponseArgumentOrigin(operand, current.Invocation!.Scope));
     }
 
-    private IOperation ResponseArgumentOrigin(IOperation operation, ResponseScope scope)
+    private IOperation ResponseArgumentOrigin(IOperation operation, ResponseScope scope) => ResolveResponseArgument(operation, scope).Operation;
+
+    private (IOperation Operation, ResponseScope Scope) ResolveResponseArgument(IOperation operation, ResponseScope scope)
     {
         var operand = HttpOperations.ResolveLocalValue(operation, cancellationToken) ?? operation;
         if (operand is not IParameterReferenceOperation parameter || !HttpOperations.IsUnmodified(parameter, cancellationToken))
         {
-            return operand;
+            return (operand, scope);
         }
 
         if (scope.FindInvocation((IMethodSymbol)parameter.Parameter.ContainingSymbol) is { } source)
         {
-            return source.ArgumentsFor(parameter.Parameter).Select(value => ResponseArgumentOrigin(value, source.Scope))
-                .DefaultIfEmpty(operand).First();
+            return source.ArgumentsFor(parameter.Parameter).Select(value => ResolveResponseArgument(value, source.Scope))
+                .DefaultIfEmpty((operand, scope)).First();
         }
 
-        return scope.Resolver?.Invoke(parameter).Operation ?? operand;
+        return scope.Resolver?.Invoke(parameter) is { Operation: { } bound } binding
+            ? (bound, scope.WithBinding(binding)) : (operand, scope);
     }
 
     private sealed class ResponseScope(IMethodSymbol method, ResponseScope? lexicalParent = null, ResponseInvocation? invocation = null,

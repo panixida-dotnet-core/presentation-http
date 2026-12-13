@@ -43,8 +43,27 @@ internal static partial class HttpOperations
         };
     }
 
-    internal static int LastDelegateOperand(IOperation[] operands, Func<IOperation, IOperation> resolve) =>
-        Array.FindLastIndex(operands, operand => resolve(operand).ConstantValue is not { HasValue: true, Value: null });
+    internal static int LastDelegateOperand(IOperation[] operands, Func<IOperation, bool> isNull) =>
+        Array.FindLastIndex(operands, operand => !isNull(operand));
+
+    internal static bool IsDefinitelyNull<TScope>(IOperation operation, TScope scope,
+        Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve)
+    {
+        var (value, declaration) = resolve(operation, scope);
+        return value switch
+        {
+            { ConstantValue: { HasValue: true, Value: null } } => true,
+            ICoalesceOperation coalesce => IsDefinitelyNull(coalesce.Value, declaration, resolve)
+                && IsDefinitelyNull(coalesce.WhenNull, declaration, resolve),
+            IConditionalOperation conditional when resolve(conditional.Condition, declaration).Operation.ConstantValue
+                is { HasValue: true, Value: bool selected } =>
+                IsDefinitelyNull(selected ? conditional.WhenTrue : conditional.WhenFalse!, declaration, resolve),
+            IConditionalOperation conditional => IsDefinitelyNull(conditional.WhenTrue, declaration, resolve)
+                && IsDefinitelyNull(conditional.WhenFalse!, declaration, resolve),
+            ISwitchExpressionOperation selection => selection.Arms.All(arm => IsDefinitelyNull(arm.Value, declaration, resolve)),
+            _ => false
+        };
+    }
 
     private static IOperation[] FrameworkDelegateOperands(IInvocationOperation call, Func<IOperation, IOperation> resolve)
     {

@@ -226,6 +226,13 @@ public sealed partial class HttpRegistrationTests
 
     [Theory(DisplayName = "A combined delegate returns only the last registration's builder")]
     [InlineData("first + second", "null", false)]
+    [InlineData("first + second", "absent ?? absent", false)]
+    [InlineData("first + second", """((Func<RouteHandlerBuilder>?)(() => builder.MapGet("/second", Read))) ?? absent""", true)]
+    [InlineData("first + second", "Environment.TickCount > 0 ? absent : absent", false)]
+    [InlineData("first + second", "true ? absent : () => throw new InvalidOperationException()", false)]
+    [InlineData("first + second", "false ? () => throw new InvalidOperationException() : absent", false)]
+    [InlineData("first + second", "Environment.TickCount switch { 0 => absent, _ => absent }", false)]
+    [InlineData("first + second", """Environment.TickCount switch { 0 => absent, _ => () => builder.MapGet("/second", Read) }""", true)]
     [InlineData("first + second", """() => builder.MapGet("/second", Read)""", true)]
     [InlineData("first + second", """Environment.TickCount > 0 ? () => builder.MapGet("/second", Read) : () => builder.MapGet("/third", Read)""", true)]
     [InlineData("(Func<RouteHandlerBuilder>)Delegate.Combine(b: second, a: first)!", """() => builder.MapGet("/second", Read)""", true)]
@@ -237,6 +244,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder)
             {
                 Func<RouteHandlerBuilder> first = () => builder.MapGet("/first", Read);
+                Func<RouteHandlerBuilder>? absent = null;
                 Func<RouteHandlerBuilder>? second = {{second}};
                 var register = {{combined}};
                 register!().AllowAnonymous().Produces<PaginationResult<string>>();
