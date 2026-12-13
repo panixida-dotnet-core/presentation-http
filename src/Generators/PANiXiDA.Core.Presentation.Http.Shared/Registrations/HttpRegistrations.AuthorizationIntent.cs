@@ -97,8 +97,13 @@ internal sealed partial class HttpRegistrations
             IConditionalOperation selection => BranchSelects(receiver.With(selection.WhenTrue), mapping)
                 || BranchSelects(receiver.With(selection.WhenFalse!), mapping),
             ISwitchExpressionOperation selection => selection.Arms.Any(arm => BranchSelects(receiver.With(arm.Value), mapping)),
+            IInvocationOperation invocation => SelectsHelperResult(receiver, invocation, mapping),
             _ => false
         });
+
+    private bool SelectsHelperResult(ScopedOperation receiver, IInvocationOperation invocation, ScopedOperation mapping) =>
+        receiver.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers) && helpers.Any(helper =>
+            ReturnedValue(helper) is { } returned && SelectsRegistration(ScopedOrigin(new ScopedOperation(helper, returned)), mapping));
 
     private bool BranchSelects(ScopedOperation branch, ScopedOperation mapping) =>
         ProjectSyntax(mapping, branch.Scope) is { } projected && branch.Syntax.Span.Contains(projected.Span)

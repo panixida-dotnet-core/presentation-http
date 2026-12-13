@@ -12,7 +12,7 @@ internal sealed partial class HttpRegistrations
             return RunsWith(declaration.Syntax, projected);
         }
 
-        return RunsOnEntry(declaration)
+        return !declaration.Scope.Alternative && RunsOnEntry(declaration)
             && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
     }
 

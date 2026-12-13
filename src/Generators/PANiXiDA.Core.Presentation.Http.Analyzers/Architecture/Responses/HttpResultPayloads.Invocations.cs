@@ -28,7 +28,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         if (method.MethodKind == MethodKind.DelegateInvoke && resolveHandlerValue?.Invoke(call.Instance!) is { } callback
-            && callback is IAnonymousFunctionOperation or IMethodReferenceOperation)
+            && callback is IAnonymousFunctionOperation or IMethodReferenceOperation or IConditionalOperation or ISwitchExpressionOperation)
         {
             return CallbackPayloads(callback, visited);
         }
@@ -46,7 +46,19 @@ internal sealed partial class HttpResultPayloads
             IAnonymousFunctionOperation callback => ReturnedValues(callback.Symbol, callback, visited),
             IMethodReferenceOperation callback when IsResultFactory(callback.Method) => FactoryPayloads(callback.Method, null, visited),
             IMethodReferenceOperation callback => ReturnedValues(callback.Method, callback, visited),
+            IConditionalOperation choice => ConditionalCallbackPayloads(choice, visited),
+            ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => SuccessPayloads(arm.Value, visited)),
             _ => []
         };
+    }
+
+    private IEnumerable<Payload> ConditionalCallbackPayloads(IConditionalOperation choice, IReadOnlyList<IMethodSymbol> visited)
+    {
+        if (choice.Condition.ConstantValue is { HasValue: true, Value: bool selected })
+        {
+            return SuccessPayloads(selected ? choice.WhenTrue : choice.WhenFalse!, visited);
+        }
+
+        return SuccessPayloads(choice.WhenTrue, visited).Concat(SuccessPayloads(choice.WhenFalse!, visited));
     }
 }

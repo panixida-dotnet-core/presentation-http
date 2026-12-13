@@ -1,0 +1,79 @@
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    private const string FirstRoute = """() => builder.MapGet("/first", TypedResults.NoContent)""";
+    private const string SecondRoute = """() => builder.MapPost("/second", TypedResults.NoContent)""";
+    private const string AllowedFirstRoute = FirstRoute + ".AllowAnonymous()";
+
+    [Theory(DisplayName = "Invoked conditional and switch delegates check the selected registrations")]
+    [InlineData("Enabled ? " + FirstRoute + " : " + SecondRoute, 2)]
+    [InlineData("Enabled ? " + AllowedFirstRoute + " : " + SecondRoute, 1)]
+    [InlineData("true ? " + AllowedFirstRoute + " : " + SecondRoute, 0)]
+    [InlineData("false ? " + FirstRoute + " : " + SecondRoute, 1)]
+    [InlineData("Enabled switch { true => " + AllowedFirstRoute + ", _ => " + SecondRoute + " }", 1)]
+    public async Task SelectedMappingDelegate(string selection, int expected)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action register = {{selection}};
+                register();
+            }
+
+            private static bool Enabled => Environment.TickCount > 0;
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(expected);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization);
+    }
+
+    [Theory(DisplayName = "Caller metadata applies to each route returned by an alternative delegate")]
+    [InlineData("Enabled ? first : second")]
+    [InlineData("Enabled switch { true => first, _ => second }")]
+    public async Task MetadataOnSelectedDelegateResult(string selection)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<RouteHandlerBuilder> first = () => builder.MapGet("/first", Handle);
+                Func<RouteHandlerBuilder> second = () => builder.MapGet("/second", Handle);
+                var register = {{selection}};
+                register().AllowAnonymous().Produces<PaginationResult<string>>();
+            }
+
+            private static bool Enabled => Environment.TickCount > 0;
+            private static IResult Handle(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A delegate that may never run cannot authorize a previously mapped route")]
+    public async Task ConditionalDelegatePolicy()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Action protect = Environment.TickCount > 0 ? () => route.AllowAnonymous() : () => { };
+                protect();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
+    }
+}

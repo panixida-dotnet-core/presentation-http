@@ -12,6 +12,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 
 internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations registrations, CancellationToken cancellationToken)
 {
+    private const string AnonymousHandlerName = "the mapped handler";
     private readonly HttpMappedHandlers handlers = new(symbols.Compilation, cancellationToken);
     private readonly HttpResultPayloads results = new(symbols, cancellationToken, reachableOnly: true);
     private readonly ConcurrentBag<RegistrationCheck> checks = [];
@@ -54,7 +55,13 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
             ? new HttpResultPayloads(symbols, cancellationToken, reachableOnly: true, resolveHandlerValue: resolver)
             : results;
         var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages, registration.HandlerScope, payloads));
-        var name = invalid?.Expression is null ? invalid?.Method.ContainingType.Name : invalid.Method.Name;
+        var name = invalid switch
+        {
+            null => null,
+            { Expression: null } => invalid.Method.ContainingType.Name,
+            { Method.Name.Length: 0 } => AnonymousHandlerName,
+            _ => invalid.Method.Name
+        };
         checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
     }
 
