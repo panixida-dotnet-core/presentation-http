@@ -7,21 +7,13 @@ internal sealed partial class HttpRegistrations
 {
     private bool RunTogether(ScopedOperation declaration, ScopedOperation mapping)
     {
-        var syntax = declaration.Syntax;
-        for (var scope = declaration.Scope; ; scope = scope.Caller!)
+        if (ProjectSyntax(mapping, declaration.Scope) is { } projected)
         {
-            if (ProjectSyntax(mapping, scope) is { } projected)
-            {
-                return RunsWith(syntax, projected);
-            }
-
-            if (!RunsOnEntry(syntax))
-            {
-                return false;
-            }
-
-            syntax = scope.Invocation!.Syntax;
+            return RunsWith(declaration.Syntax, projected);
         }
+
+        return RunsOnEntry(declaration.Syntax)
+            && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
     }
 
     private bool RunsOnEntry(SyntaxNode syntax)
@@ -46,7 +38,7 @@ internal sealed partial class HttpRegistrations
 
         var index = body.Statements.IndexOf(statement);
         return index == 0 || IsContinuousRegion(symbols.Compilation.GetSemanticModel(body.SyntaxTree)
-            .AnalyzeControlFlow(body.Statements[0], body.Statements[index - 1])!, nested: false);
+            .AnalyzeControlFlow(body.Statements[0], body.Statements[index - 1]), nested: false);
     }
 
     private static SyntaxNode? ProjectSyntax(ScopedOperation operation, MappingScope ancestor)
