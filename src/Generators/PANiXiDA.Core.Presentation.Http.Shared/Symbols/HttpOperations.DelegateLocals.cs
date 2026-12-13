@@ -22,21 +22,26 @@ internal static partial class HttpOperations
             return null;
         }
 
-        List<IOperation> operands =
-        [
-            .. variable.ChildNodes().OfType<EqualsValueClauseSyntax>()
-                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>()
-        ];
-        foreach (var write in DelegateWrites(local, block, model, cancellationToken))
+        var writes = DelegateWrites(local, block, model, cancellationToken).ToArray();
+        if (writes.Any(write => !HttpSymbols.Same(local.Local.ContainingSymbol, model.GetEnclosingSymbol(write.Syntax.SpanStart, cancellationToken))))
         {
-            if (!HttpSymbols.Same(local.Local.ContainingSymbol, model.GetEnclosingSymbol(write.Syntax.SpanStart, cancellationToken))
-                || !ApplyDelegateAssignment(write, block, invocation, operands))
-            {
-                return null;
-            }
+            return null;
         }
 
-        return [.. operands];
+        var reaching = writes.Where(write => write.Syntax.SpanStart < invocation.Span.End)
+            .Select(write => DefiniteDelegateAssignment(write, block, invocation)).ToArray();
+        if (reaching.Any(assignment => !assignment.IsDefinite))
+        {
+            return null;
+        }
+
+        var assignments = reaching.Select(assignment => assignment.Operation).OfType<IAssignmentOperation>().ToArray();
+        var overwrite = Array.FindLastIndex(assignments, assignment => assignment is ISimpleAssignmentOperation);
+        var assigned = assignments.Skip(Math.Max(overwrite, 0)).Select(assignment => assignment.Value);
+        return overwrite < 0
+            ? [.. variable.ChildNodes().OfType<EqualsValueClauseSyntax>()
+                .Select(initializer => model.GetOperation(initializer.Value, cancellationToken)).OfType<IOperation>(), .. assigned]
+            : [.. assigned];
     }
 
     private static bool HasLinearAssignments(BlockSyntax block, StatementSyntax declaration, StatementSyntax invocation)
@@ -54,36 +59,22 @@ internal static partial class HttpOperations
             .Where(reference => HttpSymbols.Same(reference.Local, local.Local) && IsWriteReference(reference, (IdentifierNameSyntax)reference.Syntax, block));
     }
 
-    private static bool ApplyDelegateAssignment(ILocalReferenceOperation write, BlockSyntax block,
-        StatementSyntax invocation, List<IOperation> operands)
+    private static (bool IsDefinite, IAssignmentOperation? Operation) DefiniteDelegateAssignment(ILocalReferenceOperation write,
+        BlockSyntax block, StatementSyntax invocation)
     {
-        if (write.Syntax.SpanStart >= invocation.Span.End)
-        {
-            return true;
-        }
-
         if (write.Parent is not IAssignmentOperation assignment
             || assignment.Syntax.Parent is not ExpressionStatementSyntax statement
             || !block.Statements.Any(candidate => candidate.Span == statement.Span))
         {
-            return false;
+            return default;
         }
 
         if (statement.Span == invocation.Span)
         {
-            return true;
+            return (true, null);
         }
 
-        if (assignment is ISimpleAssignmentOperation)
-        {
-            operands.Clear();
-        }
-        else if (assignment is not ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null })
-        {
-            return false;
-        }
-
-        operands.Add(assignment.Value);
-        return true;
+        return assignment is ISimpleAssignmentOperation or ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null }
+            ? (true, assignment) : default;
     }
 }
