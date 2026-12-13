@@ -46,14 +46,9 @@ internal static class HttpOperations
     internal static IEnumerable<IInvocationOperation> Invocations(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken,
         bool includeNestedFunctions = true)
     {
-        var references = HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Where(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
-        foreach (var reference in references)
-        {
-            foreach (var invocation in Invocations(reference.GetSyntax(cancellationToken), compilation, includeNestedFunctions, cancellationToken))
-            {
-                yield return invocation;
-            }
-        }
+        return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences
+            .Where(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree))
+            .SelectMany(reference => Invocations(reference.GetSyntax(cancellationToken), compilation, includeNestedFunctions, cancellationToken));
     }
 
     internal static IEnumerable<IInvocationOperation> Invocations(SyntaxNode declaration, Compilation compilation, bool includeNestedFunctions,
