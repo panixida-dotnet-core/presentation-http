@@ -100,7 +100,7 @@ internal sealed partial class HttpRegistrations
 
     private bool SelectsHelperResult(ScopedOperation receiver, IInvocationOperation invocation, ScopedOperation mapping) =>
         receiver.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers)
-        && helpers.Any(helper => ReturnsRegistration(helper, mapping));
+        && ResultScopes(helpers).Any(helper => ReturnsRegistration(helper, mapping));
 
     private bool ReturnsRegistration(MappingScope helper, ScopedOperation mapping)
     {

@@ -174,6 +174,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Forward(SetStatus)", "", true)]
     [InlineData("Select(Forward(SetStatus))", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
     [InlineData("Select(Forward(SetStatus))", "", true)]
+    [InlineData("Forward(Forward(Forward(Forward(SetStatus))))", "context.Response.StatusCode = StatusCodes.Status404NotFound;", false)]
+    [InlineData("Forward(Forward(Forward(Forward(SetStatus))))", "", true)]
     public async Task PaginationWithResponseDelegateBoundInFactory(string callback, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();

@@ -12,7 +12,7 @@ internal sealed class HttpHandlerValue(IOperation? operation, IReadOnlyList<IMet
     internal IReadOnlyList<IMethodSymbol> Scope { get; } = scope;
     internal Func<IOperation, HttpHandlerValue>? Resolve { get; } = resolve;
     internal Func<IEnumerable<HttpHandlerValue>>? FactoryReturns { get; } = factoryReturns;
-    private object? ScopeIdentity { get; } = scopeIdentity;
+    internal object? ScopeIdentity { get; } = scopeIdentity;
 
     internal HttpHandlerValue WithOperation(IOperation? operation) => new(operation, Scope, Resolve, ScopeIdentity, FactoryReturns);
 

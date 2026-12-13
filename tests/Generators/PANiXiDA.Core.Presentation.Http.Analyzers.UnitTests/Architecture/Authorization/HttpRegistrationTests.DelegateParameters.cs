@@ -79,6 +79,64 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Invoking combined delegates checks every registration independently")]
+    [InlineData("", "", 2)]
+    [InlineData(".AllowAnonymous()", "", 1)]
+    [InlineData(".AllowAnonymous()", ".RequireAuthorization()", 0)]
+    public async Task AuthorizationForCombinedMappingDelegates(string firstPolicy, string secondPolicy, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action first = () => builder.MapGet("/first", TypedResults.NoContent){{firstPolicy}};
+                Action second = () => builder.MapGet("/second", TypedResults.NoContent){{secondPolicy}};
+                Action register = first + second;
+                register();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(missing);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization);
+        if (missing == 1)
+        {
+            var diagnostic = diagnostics.ShouldHaveSingleItem();
+            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/second");
+        }
+    }
+
+    [Theory(DisplayName = "A combined delegate returns only the last registration's builder")]
+    [InlineData("null", false)]
+    [InlineData("""() => builder.MapGet("/second", Read)""", true)]
+    [InlineData("""Environment.TickCount > 0 ? () => builder.MapGet("/second", Read) : () => builder.MapGet("/third", Read)""", true)]
+    public async Task MetadataForCombinedMappingDelegates(string second, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Func<RouteHandlerBuilder> first = () => builder.MapGet("/first", Read);
+                Func<RouteHandlerBuilder>? second = {{second}};
+                var register = first + second;
+                register!().AllowAnonymous().Produces<PaginationResult<string>>();
+            }
+
+            private static IResult Read(PaginationParameters paginationParameters) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        string[] expected = missing ? [HttpDiagnosticIds.Authorization, HttpDiagnosticIds.Pagination] : [];
+        diagnostics.Select(diagnostic => diagnostic.Id).OrderBy(id => id, StringComparer.Ordinal).ShouldBe(expected);
+        diagnostics.ShouldAllBe(diagnostic =>
+            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).Contains("/first", StringComparison.Ordinal));
+    }
+
     [Fact(DisplayName = "Caller metadata applies to routes returned by forwarded delegate parameters")]
     public async Task MetadataOnForwardedDelegateResult()
     {

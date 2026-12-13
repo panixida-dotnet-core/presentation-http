@@ -74,7 +74,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         return !HttpOperations.SameSyntax(binding.Operation, reference)
-            && InspectResponseDelegate(binding.Operation, scope.WithResolver(binding.Resolve), invocation, inspected, inspect);
+            && InspectResponseDelegate(binding.Operation, scope.WithBinding(binding), invocation, inspected, inspect);
     }
 
     private bool InspectResponseFactory(ResponseInvocation factory, ResponseInvocation invocation, List<ResponseScope> inspected,

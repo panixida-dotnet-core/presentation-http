@@ -53,9 +53,28 @@ internal sealed partial class HttpRegistrations
             ISwitchExpressionOperation selection => selection.Arms.SelectMany(arm =>
                 DelegateScopes(origin.With(arm.Value), scope, invocation, alternative: true)),
             ICoalesceOperation coalesce => CoalescingDelegateScopes(origin, coalesce, scope, invocation, alternative),
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.TypeKind: TypeKind.Delegate } combined =>
+                CombinedDelegateScopes(origin, combined, scope, invocation, alternative),
             IInvocationOperation => FactoryDelegateScopes(origin, scope, invocation, alternative),
             _ => []
         };
+    }
+
+    private IEnumerable<MappingScope> CombinedDelegateScopes(ScopedOperation origin, IBinaryOperation combined, MappingScope scope,
+        IInvocationOperation invocation, bool alternative)
+    {
+        var right = origin.With(combined.RightOperand);
+        var discardsLeftResult = ScopedOrigin(right).Operation.ConstantValue is not { HasValue: true, Value: null };
+        foreach (var left in DelegateScopes(origin.With(combined.LeftOperand), scope, invocation, alternative))
+        {
+            left.DiscardsResult |= discardsLeftResult;
+            yield return left;
+        }
+
+        foreach (var target in DelegateScopes(right, scope, invocation, alternative))
+        {
+            yield return target;
+        }
     }
 
     private IEnumerable<MappingScope> FactoryDelegateScopes(ScopedOperation origin, MappingScope scope, IInvocationOperation invocation, bool alternative)
@@ -149,7 +168,8 @@ internal sealed partial class HttpRegistrations
                 value = value.With(conversion.Operand);
             }
             else if (expandFactories && operand is IInvocationOperation invocation && value.Scope.Helpers.TryGetValue(invocation.Syntax.Span, out var helpers)
-                && helpers.Length == 1 && helpers[0] is { Alternative: false } helper && ReturnedValue(helper) is { } returned
+                && HttpSymbols.SingleOrDefaultIfUnique(ResultScopes(helpers)) is { Alternative: false } helper
+                && ReturnedValue(helper) is { } returned
                 && HttpOperations.Unwrap(returned) is not IThrowOperation)
             {
                 value = new ScopedOperation(helper, returned);
@@ -209,8 +229,11 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<ScopedOperation> FactoryValues(ScopedOperation operation)
     {
         return operation.Scope.Helpers.TryGetValue(operation.Syntax.Span, out var factories)
-            ? factories.SelectMany(ReachableReturnedValues) : [];
+            ? ResultScopes(factories).SelectMany(ReachableReturnedValues) : [];
     }
+
+    private static IEnumerable<MappingScope> ResultScopes(IEnumerable<MappingScope> scopes) =>
+        scopes.Where(scope => !scope.DiscardsResult);
 
     private IEnumerable<ScopedOperation> ReachableReturnedValues(MappingScope method)
     {
@@ -240,6 +263,7 @@ internal sealed partial class HttpRegistrations
         internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Arguments ?? [];
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
+        internal bool DiscardsResult { get; set; }
         internal List<ScopedOperation> Calls { get; } = [];
         internal Dictionary<TextSpan, MappingScope[]> Helpers { get; } = [];
 

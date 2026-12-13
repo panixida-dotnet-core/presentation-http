@@ -11,6 +11,7 @@ internal sealed partial class HttpResultPayloads
     private bool SameResponseInvocation(ResponseScope active, ResponseScope scope, ResponseInvocation current)
     {
         return HttpSymbols.Same(HttpSymbols.MethodDefinition(active.Method), HttpSymbols.MethodDefinition(scope.Method))
+            && ReferenceEquals(active.ResolverScope, scope.ResolverScope)
             && active.Invocation is { } previous && SameResponseCall(previous, current)
             && (scope.Method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction)
                 || SameResponseClosure(active.LexicalParent!, scope.LexicalParent!));
@@ -46,7 +47,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private sealed class ResponseScope(IMethodSymbol method, ResponseScope? lexicalParent = null, ResponseInvocation? invocation = null,
-        Func<IOperation, HttpHandlerValue>? resolver = null)
+        Func<IOperation, HttpHandlerValue>? resolver = null, object? resolverScope = null)
     {
         internal IMethodSymbol Method { get; } = method;
         internal ResponseScope? LexicalParent { get; } = lexicalParent;
@@ -54,8 +55,10 @@ internal sealed partial class HttpResultPayloads
         internal Location? CreationSite { get; } = invocation?.Call.Syntax.GetLocation();
         internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Call.Arguments ?? [];
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
+        internal object? ResolverScope { get; } = resolverScope ?? lexicalParent?.ResolverScope;
 
-        internal ResponseScope WithResolver(Func<IOperation, HttpHandlerValue>? binding) => new(Method, LexicalParent, Invocation, binding);
+        internal ResponseScope WithBinding(HttpHandlerValue binding) =>
+            new(Method, LexicalParent, Invocation, binding.Resolve, binding.ScopeIdentity);
 
         internal ResponseInvocation? FindInvocation(IMethodSymbol owner)
         {
