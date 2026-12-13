@@ -46,6 +46,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "SetStatus();", false)]
     [InlineData("TypedResults.Empty", "SetStatusIndirectly();", false)]
     [InlineData("TypedResults.Empty", "NoStatus(usePage);", true)]
+    [InlineData("Results.Empty", "setStatus();", false)]
+    [InlineData("TypedResults.Empty", "Action alias = setStatus; alias();", false)]
+    [InlineData("Results.Empty", "Action target = SetStatus; target();", false)]
+    [InlineData("Results.Empty", "Action? missing = null; missing?.Invoke();", true)]
+    [InlineData("TypedResults.Empty", "ApplyStatus(context);", false)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -70,6 +75,8 @@ public sealed partial class HttpRegistrationTests
 
                 void SetStatus() => context.Response.StatusCode = StatusCodes.Status404NotFound;
                 void SetStatusIndirectly() => SetStatus();
+                Action setStatus = () => context.Response.StatusCode = StatusCodes.Status404NotFound;
+
                 void NoStatus(bool again)
                 {
                     if (again) NoStatus(false);
@@ -78,6 +85,9 @@ public sealed partial class HttpRegistrationTests
                 {{response}}
                 return {{empty}};
             }
+
+            private static void ApplyStatus(HttpContext context) =>
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
