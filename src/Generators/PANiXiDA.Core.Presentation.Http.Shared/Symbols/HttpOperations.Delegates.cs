@@ -29,7 +29,8 @@ internal static partial class HttpOperations
         _ => [coalesce.Value, coalesce.WhenNull]
     };
 
-    internal static IOperation[]? CombinedDelegateOperands(IOperation? operation, Func<IOperation, IOperation> resolve)
+    internal static IOperation[]? CombinedDelegateOperands(IOperation? operation, Func<IOperation, IOperation> resolve,
+        CancellationToken cancellationToken)
     {
         return operation switch
         {
@@ -37,6 +38,7 @@ internal static partial class HttpOperations
                 [combined.LeftOperand, combined.RightOperand],
             IInvocationOperation call when call.TargetMethod.ContainingType.SpecialType == SpecialType.System_Delegate
                 && call.TargetMethod.Name == nameof(Delegate.Combine) => FrameworkDelegateOperands(call, resolve),
+            ILocalReferenceOperation local => DelegateLocalOperands(local, cancellationToken),
             _ => null
         };
     }

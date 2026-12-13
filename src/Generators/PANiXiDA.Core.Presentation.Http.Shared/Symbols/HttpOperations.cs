@@ -115,20 +115,9 @@ internal static partial class HttpOperations
 
     internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken)
     {
-        var model = local.SemanticModel;
-        if (model is null || local.Local.DeclaringSyntaxReferences.Length != 1
-            || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
-            {
-                Initializer.Value: { } value,
-                Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration
-            }
-            || declaration.SyntaxTree != local.Syntax.SyntaxTree || declaration.SpanStart >= local.Syntax.SpanStart
-            || !block.Span.Contains(local.Syntax.Span))
-        {
-            return null;
-        }
-
-        if (!AreReferencesReadOnly(local.Local, block, model, cancellationToken))
+        if (LocalDeclaration(local, cancellationToken) is not { } declaration
+            || declaration.Variable.Initializer?.Value is not { } value
+            || !AreReferencesReadOnly(local.Local, declaration.Block, declaration.Model, cancellationToken))
         {
             return null;
         }
@@ -138,7 +127,25 @@ internal static partial class HttpOperations
             value = overflow.Expression;
         }
 
-        return model.GetOperation(value, cancellationToken);
+        return declaration.Model.GetOperation(value, cancellationToken);
+    }
+
+    private static (SemanticModel Model, VariableDeclaratorSyntax Variable, LocalDeclarationStatementSyntax Statement, BlockSyntax Block)?
+        LocalDeclaration(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    {
+        var model = local.SemanticModel;
+        if (model is null || local.Local.DeclaringSyntaxReferences.Length != 1
+            || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
+            {
+                Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } statement
+            } variable
+            || statement.SyntaxTree != local.Syntax.SyntaxTree || statement.SpanStart >= local.Syntax.SpanStart
+            || !block.Span.Contains(local.Syntax.Span))
+        {
+            return null;
+        }
+
+        return (model, variable, statement, block);
     }
 
     internal static bool IsUnmodified(IParameterReferenceOperation reference, CancellationToken cancellationToken)
@@ -163,17 +170,22 @@ internal static partial class HttpOperations
                 continue;
             }
 
-            if (reference!.Parent is IAssignmentOperation assignment && assignment.Target == reference
-                || reference.Parent is IIncrementOrDecrementOperation
-                || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
-                || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
-                { Left: TupleExpressionSyntax }))
+            if (IsWriteReference(reference!, identifier, scope))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool IsWriteReference(IOperation reference, IdentifierNameSyntax identifier, SyntaxNode scope)
+    {
+        return reference.Parent is IAssignmentOperation assignment && assignment.Target == reference
+            || reference.Parent is IIncrementOrDecrementOperation
+            || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
+            || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
+                { Left: TupleExpressionSyntax });
     }
 
     internal static bool SameSyntax(IOperation? left, IOperation right)

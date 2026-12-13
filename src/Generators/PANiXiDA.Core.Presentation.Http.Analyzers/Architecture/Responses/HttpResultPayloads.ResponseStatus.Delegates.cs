@@ -19,8 +19,8 @@ internal sealed partial class HttpResultPayloads
     private bool InspectResponseDelegate(IOperation? operation, ResponseScope scope, ResponseInvocation invocation,
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
-        var target = HttpOperations.ResolveLocalValue(operation, cancellationToken);
-        var combined = HttpOperations.CombinedDelegateOperands(target, operand => ResponseArgumentOrigin(operand, scope));
+        var target = HttpOperations.ResolveLocalValue(operation, cancellationToken) ?? HttpOperations.Unwrap(operation);
+        var combined = HttpOperations.CombinedDelegateOperands(target, operand => ResponseArgumentOrigin(operand, scope), cancellationToken);
         if (combined is not null)
         {
             return InspectCombinedResponseDelegate(combined, scope, invocation, inspected, inspect);

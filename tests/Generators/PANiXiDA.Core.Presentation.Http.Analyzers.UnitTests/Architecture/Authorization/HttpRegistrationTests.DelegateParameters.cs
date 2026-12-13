@@ -111,6 +111,95 @@ public sealed partial class HttpRegistrationTests
         }
     }
 
+    [Theory(DisplayName = "A delegate invocation uses the assignments that reached that call")]
+    [InlineData("+=", "", 2)]
+    [InlineData("+=", ".AllowAnonymous()", 1)]
+    [InlineData("=", "", 1)]
+    [InlineData("=", ".AllowAnonymous()", 1)]
+    public async Task AuthorizationForAssignedMappingDelegates(string assignment, string firstPolicy, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action register = () => builder.MapGet("/first", TypedResults.NoContent){{firstPolicy}};
+                register {{assignment}} () => builder.MapGet("/second", TypedResults.NoContent);
+                register();
+                register += () => builder.MapGet("/unused", TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Length.ShouldBe(missing);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization
+            && !diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan)
+                .Contains("/unused", StringComparison.Ordinal));
+        if (missing == 1)
+        {
+            var diagnostic = diagnostics.ShouldHaveSingleItem();
+            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/second");
+        }
+    }
+
+    [Fact(DisplayName = "A delegate can be assigned and then combined with its previous value")]
+    public async Task AuthorizationForSelfReferencedDelegateAssignment()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action register;
+                register = () => builder.MapGet("/first", TypedResults.NoContent).AllowAnonymous();
+                register = register + (Action)(() => builder.MapGet("/second", TypedResults.NoContent));
+                register();
+            }
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe(HttpDiagnosticIds.Authorization);
+        diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/second");
+    }
+
+    [Theory(DisplayName = "Opaque assignment paths do not establish additional executed mapping callbacks")]
+    [InlineData("""if (false) register += () => builder.MapGet("/skipped", TypedResults.NoContent); register();""")]
+    [InlineData("""goto invoke; register += () => builder.MapGet("/skipped", TypedResults.NoContent); invoke: register();""")]
+    [InlineData("""Action ignore = () => { register += () => builder.MapGet("/unused", TypedResults.NoContent); }; register();""")]
+    [InlineData("""void InvokeCaptured() => register(); InvokeCaptured(); register += () => builder.MapGet("/unused", TypedResults.NoContent);""")]
+    [InlineData("IgnoreRef(ref register); register();")]
+    [InlineData("""Ignore(register = () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous()); register();""")]
+    [InlineData("""if (Environment.TickCount > 0) { register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); }""")]
+    [InlineData("register -= () => { }; register();")]
+    [InlineData("register += new DelegateAdapter(); register();")]
+    [InlineData("object slot = register; slot = (Action)(() => { }); ((Action)slot)();")]
+    [InlineData("foreach (var callback in Array.Empty<Action>()) callback();")]
+    [InlineData("""Other(); register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); static void Other() { Action register = () => { }; register(); }""")]
+    public async Task AuthorizationForOpaqueDelegateChanges(string changes)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action register = () => builder.MapGet("/safe", TypedResults.NoContent).AllowAnonymous();
+                {{changes}}
+            }
+
+            private static void IgnoreRef(ref Action callback) { }
+            private static void Ignore(Action callback) { }
+
+            private sealed class DelegateAdapter
+            {
+                public static Action operator +(Action callback, DelegateAdapter adapter) => callback;
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "A null or opaque delegate list does not establish a mapping callback")]
     [InlineData("(Delegate?[]?)null")]
     [InlineData("(ReadOnlySpan<Delegate?>)new EmptyList()")]

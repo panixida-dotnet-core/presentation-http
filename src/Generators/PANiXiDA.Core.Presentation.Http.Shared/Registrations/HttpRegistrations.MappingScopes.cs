@@ -44,7 +44,8 @@ internal sealed partial class HttpRegistrations
         bool alternative = false)
     {
         var origin = ScopedOrigin(receiver);
-        var combined = HttpOperations.CombinedDelegateOperands(origin.Operation, operand => ScopedOrigin(origin.With(operand)).Operation);
+        var combined = HttpOperations.CombinedDelegateOperands(origin.Operation, operand => ScopedOrigin(origin.With(operand)).Operation,
+            cancellationToken);
         if (combined is not null)
         {
             return CombinedDelegateScopes(origin, combined, scope, invocation, alternative);
