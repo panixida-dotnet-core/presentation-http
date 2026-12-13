@@ -40,17 +40,18 @@ internal sealed partial class HttpRegistrations
         var last = Math.Max(declarationIndex, mappingIndex);
         var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
         var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last])!;
-        return IsContinuousRegion(flow, nested);
+        return IsContinuousRegion(flow, nested, block.Statements[last]);
     }
 
-    internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested)
+    internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested, StatementSyntax? finalStatement = null)
     {
         if (!flow.Succeeded || !flow.EntryPoints.IsEmpty)
         {
             return false;
         }
 
-        return nested || flow.EndPointIsReachable && flow.ExitPoints.IsEmpty;
+        return nested || flow.EndPointIsReachable && flow.ExitPoints.IsEmpty
+            || finalStatement is ReturnStatementSyntax && flow.ExitPoints.SequenceEqual([finalStatement]);
     }
 
     private static IEnumerable<SyntaxNode> ConditionalBranches(SyntaxNode expression, StatementSyntax? statement)

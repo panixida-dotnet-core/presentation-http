@@ -100,8 +100,9 @@ internal sealed partial class HttpRegistrations
             _ => false
         });
 
-    private bool BranchSelects(ScopedOperation branch, ScopedOperation mapping) => branch.Scope == mapping.Scope
-        && branch.Syntax.Span.Contains(mapping.Syntax.Span) && SelectsRegistration(ScopedOrigin(branch), mapping);
+    private bool BranchSelects(ScopedOperation branch, ScopedOperation mapping) =>
+        ProjectSyntax(mapping, branch.Scope) is { } projected && branch.Syntax.Span.Contains(projected.Span)
+        && SelectsRegistration(ScopedOrigin(branch), mapping);
 
     private IEnumerable<AuthorizationPath> AuthorizationPaths(ScopedOperation receiver, ScopedOperation[] targets)
     {
