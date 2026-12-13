@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -11,8 +9,7 @@ internal sealed partial class HttpResultPayloads
 {
     private readonly INamedTypeSymbol? taskType = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.Task);
 
-    private bool IsTaskWhenAll(IInvocationOperation call) => call.TargetMethod.Name == nameof(Task.WhenAll)
-        && HttpOperations.IsDeclaredBy(call, taskType);
+    private bool IsTaskWhenAll(IInvocationOperation call) => HttpOperations.IsTaskWhenAll(call, symbols.Compilation);
 
     private bool AggregateTasksWriteResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
@@ -29,16 +26,8 @@ internal sealed partial class HttpResultPayloads
     private IOperation?[] AggregateTaskMembers(IInvocationOperation aggregate)
     {
         var argument = aggregate.Arguments[0].Value;
-        return [.. AggregateTaskValues(argument).Select(value => HttpOperations.AwaitedValue(value, symbols.Compilation, cancellationToken))];
+        return [.. HttpOperations.AggregateTaskValues(argument).Select(value => HttpOperations.AwaitedValue(value, symbols.Compilation, cancellationToken))];
     }
-
-    private static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument) => argument switch
-    {
-        IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues,
-        ICollectionExpressionOperation collection => collection.Elements,
-        IConversionOperation { OperatorMethod: null } conversion => AggregateTaskValues(conversion.Operand),
-        _ => []
-    };
 
     private IOperation?[] AwaitedAggregateMembers(IAwaitOperation awaited) =>
         HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) is IInvocationOperation aggregate && IsTaskWhenAll(aggregate)

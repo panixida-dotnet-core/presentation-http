@@ -74,14 +74,18 @@ internal sealed partial class HttpResultPayloads
     {
         IfStatementSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
             && IsSelectedResponseBranch(branch.Condition, node == branch.Statement, model, scope, required),
-        ConditionalExpressionSyntax branch when node != branch.Condition => !branch.Span.Contains(target.Span)
-            && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
+        ConditionalExpressionSyntax branch when node != branch.Condition => scope.SelectedResultBranch(branch) is { } selected
+            ? node.Span.Contains(selected.Span)
+            : !branch.Span.Contains(target.Span) && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
+        SwitchExpressionArmSyntax arm when node == arm.Expression && scope.SelectedResultBranch(arm.Parent!) is { } selected => arm.Span == selected.Span,
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
         WhileStatementSyntax loop => !required || node == loop.Condition || ResponseCondition(loop.Condition, model, scope) is true,
         ForStatementSyntax loop => !required || RunsOnFirstForIteration(loop, node, model, scope),
         CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or CommonForEachStatementSyntax => !required,
+        BinaryExpressionSyntax binary when binary.Right == node && binary.IsKind(SyntaxKind.CoalesceExpression) =>
+            scope.SelectedResultBranch(binary) is { } selected ? node.Span.Contains(selected.Span) : !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.Kind() is SyntaxKind.LogicalAndExpression
-            or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression => !required,
+            or SyntaxKind.LogicalOrExpression => !required,
         _ => true
     };
 

@@ -30,6 +30,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = Forward(route, new TaskCompletionSource().Task);", true)]
     [InlineData("void", "Forward(route, Task.Delay(1)).GetAwaiter().GetResult();", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait();", false)]
+    [InlineData("void", "Task.WhenAll(After(route, Task.Delay(1))).GetAwaiter().GetResult();", false)]
+    [InlineData("void", "var pending = After(route, Task.Delay(1)); var joined = Task.WhenAll(new Task[] { pending, Task.CompletedTask }); joined.Wait();", false)]
+    [InlineData("void", "Task.WhenAll((ReadOnlySpan<Task>)[Task.WhenAll(After(route, Task.Delay(1))), Task.CompletedTask]).Wait();", false)]
+    [InlineData("void", "Join(route, Task.Delay(1)).Wait();", false)]
+    [InlineData("void", "JoinAsync(route, Task.Delay(1)).Wait();", false)]
+    [InlineData("void", "_ = Task.WhenAll(After(route, new TaskCompletionSource().Task));", true)]
+    [InlineData("void", "Task.WhenAll(After(route, new TaskCompletionSource().Task)).Wait(0);", true)]
+    [InlineData("void", "Task.WhenAny(After(route, new TaskCompletionSource().Task), Task.CompletedTask).Wait();", true)]
+    [InlineData("void", "WhenAll(After(route, new TaskCompletionSource().Task)).Wait(); static Task WhenAll(Task task) => Task.CompletedTask;", true)]
     [InlineData("void", "var pending = ForwardLocal(route, Task.Delay(1)); pending.Wait();", false)]
     [InlineData("void", "After(route, new TaskCompletionSource().Task).Wait(0);", true)]
     [InlineData("void", "_ = After(route, new TaskCompletionSource().Task); Wait(); static void Wait() { }", true)]
@@ -131,6 +140,10 @@ public sealed partial class HttpRegistrationTests
             private static async Task Outer(RouteHandlerBuilder route, Task ready) => await After(route, ready);
 
             private static async Task OuterBefore(RouteHandlerBuilder route, Task ready) => await Before(route, ready);
+
+            private static Task Join(RouteHandlerBuilder route, Task ready) => Task.WhenAll(After(route, ready));
+
+            private static async Task JoinAsync(RouteHandlerBuilder route, Task ready) => await Task.WhenAll(After(route, ready));
 
             private static Task Forward(RouteHandlerBuilder route, Task ready) => After(route, ready);
 

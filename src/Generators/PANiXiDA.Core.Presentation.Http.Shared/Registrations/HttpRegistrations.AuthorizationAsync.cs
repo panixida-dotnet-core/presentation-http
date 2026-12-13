@@ -57,13 +57,21 @@ internal sealed partial class HttpRegistrations
 
         var invocation = scope.Invocation!;
         var observation = HttpOperations.Invocations(MappingDeclaration(caller), symbols.Compilation, includeNestedFunctions: false, cancellationToken)
-            .FirstOrDefault(wait => HttpOperations.SameSyntax(BlockingMappingTask(wait), invocation) && RunsWith(wait.Syntax, invocation.Syntax));
+            .FirstOrDefault(wait => ObservesMappingTask(BlockingMappingTask(wait), invocation) && RunsWith(wait.Syntax, invocation.Syntax));
         if (observation is not null && !MappingCanSuspendBefore(caller, observation.Syntax))
         {
             return true;
         }
 
         return caller.Caller is not null && (observation is not null || CompletesMappingInvocation(caller, scope)) && ObservesMappingCompletion(caller);
+    }
+
+    private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation)
+    {
+        return HttpOperations.SameSyntax(task, invocation)
+            || task is IInvocationOperation aggregate && HttpOperations.IsTaskWhenAll(aggregate, symbols.Compilation)
+            && HttpOperations.AggregateTaskValues(aggregate.Arguments[0].Value)
+                .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation));
     }
 
     private IOperation? BlockingMappingTask(IInvocationOperation call)
@@ -87,13 +95,13 @@ internal sealed partial class HttpRegistrations
         if (!HttpSymbols.MethodImplementation(caller.Method).IsAsync)
         {
             var returned = HttpOperations.ResolveLocalValue(ReturnedValue(caller), cancellationToken);
-            return HttpOperations.SameSyntax(returned, invocation);
+            return ObservesMappingTask(returned, invocation);
         }
 
         var declaration = MappingDeclaration(caller);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, invocation.Syntax)
-            && HttpOperations.SameSyntax(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
+            && ObservesMappingTask(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
                 symbols.Compilation, cancellationToken), invocation));
     }
 

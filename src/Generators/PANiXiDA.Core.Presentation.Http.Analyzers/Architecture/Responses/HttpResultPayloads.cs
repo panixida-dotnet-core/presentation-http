@@ -77,9 +77,9 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
                 ? ValueTaskPayloads(creation, visited) : TypedResultPayloads(creation, visited),
             IInvocationOperation call => InvocationPayloads(call, visited),
             IConditionalOperation conditional => ConditionalPayloads(conditional, visited),
-            ICoalesceOperation coalesce => ReadPayloads(coalesce.Value, visited)
-                .Concat(ReadPayloads(coalesce.WhenNull, visited)),
-            ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited)),
+            ICoalesceOperation coalesce => ReadBranchPayloads(coalesce, coalesce.Value, visited)
+                .Concat(ReadBranchPayloads(coalesce, coalesce.WhenNull, visited)),
+            ISwitchExpressionOperation choice => choice.Arms.SelectMany(arm => ReadPayloads(arm.Value, visited.SelectBranch(choice.Syntax, arm.Syntax))),
             IAwaitOperation awaited => ReadPayloads(AwaitedValue(awaited.Operation), visited),
             ILocalReferenceOperation local when HttpOperations.LocalValue(local, cancellationToken) is { } initializer =>
                 ReadPayloads(initializer, visited),
@@ -91,11 +91,15 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     {
         if (reachableOnly && PayloadCondition(conditional).ConstantValue is { HasValue: true, Value: bool condition })
         {
-            return ReadPayloads(condition ? conditional.WhenTrue : conditional.WhenFalse, visited);
+            return ReadBranchPayloads(conditional, condition ? conditional.WhenTrue : conditional.WhenFalse!, visited);
         }
 
-        return ReadPayloads(conditional.WhenTrue, visited).Concat(ReadPayloads(conditional.WhenFalse, visited));
+        return ReadBranchPayloads(conditional, conditional.WhenTrue, visited)
+            .Concat(ReadBranchPayloads(conditional, conditional.WhenFalse!, visited));
     }
+
+    private IEnumerable<Payload> ReadBranchPayloads(IOperation selection, IOperation branch, ResultPath visited) =>
+        ReadPayloads(branch, visited.SelectBranch(selection.Syntax, branch.Syntax));
 
     private IOperation PayloadCondition(IConditionalOperation conditional) =>
         resolveHandlerValue?.Invoke(conditional.Condition).Operation ?? conditional.Condition;
@@ -110,13 +114,17 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         return creation.Arguments.IsEmpty ? [] : TypedResultPayloads(creation, visited);
     }
 
-    private readonly struct ResultFrame(IMethodSymbol method, SyntaxNode? returnSite, IInvocationOperation? invocation)
+    private readonly struct ResultFrame(IMethodSymbol method, SyntaxNode? returnSite, IInvocationOperation? invocation,
+        IReadOnlyList<(SyntaxNode Selection, SyntaxNode Branch)> branches)
     {
         internal IMethodSymbol Method { get; } = method;
         internal SyntaxNode? ReturnSite { get; } = returnSite;
         internal IInvocationOperation? Invocation { get; } = invocation;
+        internal IReadOnlyList<(SyntaxNode Selection, SyntaxNode Branch)> Branches { get; } = branches;
 
-        internal ResultFrame AtReturn(SyntaxNode? site) => new(Method, site, Invocation);
+        internal ResultFrame AtReturn(SyntaxNode? site) => new(Method, site, Invocation, Branches);
+
+        internal ResultFrame SelectBranch(SyntaxNode selection, SyntaxNode branch) => new(Method, ReturnSite, Invocation, [.. Branches, (selection, branch)]);
     }
 
     private readonly struct ResultPath(IReadOnlyList<IMethodSymbol> bindings, IReadOnlyList<ResultFrame> execution, IInvocationOperation? nextCall = null)
@@ -124,14 +132,18 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         internal IReadOnlyList<IMethodSymbol> Bindings { get; } = bindings;
         internal IReadOnlyList<ResultFrame> Execution { get; } = execution;
 
-        internal ResultPath Enter(IMethodSymbol method) => new([.. Bindings, method], [.. Execution, new(method, null, nextCall)]);
+        internal ResultPath Enter(IMethodSymbol method) => new([.. Bindings, method], [.. Execution, new(method, null, nextCall, [])]);
 
         internal ResultPath WithBindings(IReadOnlyList<IMethodSymbol> scope) => new([.. Bindings, .. scope], Execution, nextCall);
 
         internal ResultPath FollowInvocation(IInvocationOperation call) => new(Bindings, Execution, call);
 
-        internal ResultPath AtReturn(SyntaxNode? site) => new(Bindings,
-            [.. Execution.Take(Execution.Count - 1), Execution[Execution.Count - 1].AtReturn(site)], nextCall);
+        internal ResultPath AtReturn(SyntaxNode? site) => UpdateFrame(Execution[Execution.Count - 1].AtReturn(site));
+
+        internal ResultPath SelectBranch(SyntaxNode selection, SyntaxNode branch) =>
+            UpdateFrame(Execution[Execution.Count - 1].SelectBranch(selection, branch));
+
+        private ResultPath UpdateFrame(ResultFrame frame) => new(Bindings, [.. Execution.Take(Execution.Count - 1), frame], nextCall);
     }
 
     internal readonly struct Payload(ITypeSymbol? type, bool isHttpOk, bool isTypedOk)

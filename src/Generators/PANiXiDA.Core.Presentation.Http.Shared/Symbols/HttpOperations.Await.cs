@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -29,4 +31,15 @@ internal static partial class HttpOperations
 
     internal static bool IsFrameworkAwaitable(INamedTypeSymbol type, Compilation compilation) => s_awaitableTypes.Any(name =>
         HttpSymbols.Same(compilation.GetTypeByMetadataName(name), type.OriginalDefinition));
+
+    internal static bool IsTaskWhenAll(IInvocationOperation call, Compilation compilation) => call.TargetMethod.Name == nameof(Task.WhenAll)
+        && IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task));
+
+    internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument) => argument switch
+    {
+        IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues,
+        ICollectionExpressionOperation collection => collection.Elements,
+        IConversionOperation { OperatorMethod: null } conversion => AggregateTaskValues(conversion.Operand),
+        _ => []
+    };
 }

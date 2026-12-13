@@ -64,7 +64,12 @@ internal sealed partial class HttpResultPayloads
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
         internal object? ResolverScope { get; } = resolverScope ?? lexicalParent?.ResolverScope;
         internal IReadOnlyList<ResultFrame> ResultFrames { get; } = resultFrames ?? lexicalParent!.ResultFrames;
-        internal SyntaxNode? ReturnSite
+        internal SyntaxNode? ReturnSite => ActiveResultFrame?.ReturnSite;
+
+        internal SyntaxNode? SelectedResultBranch(SyntaxNode selection) => ActiveResultFrame?.Branches.FirstOrDefault(branch =>
+            branch.Selection.SyntaxTree == selection.SyntaxTree && branch.Selection.Span == selection.Span).Branch;
+
+        private ResultFrame? ActiveResultFrame
         {
             get
             {
@@ -72,7 +77,7 @@ internal sealed partial class HttpResultPayloads
                 {
                     if (MatchesResultFrame(index, this))
                     {
-                        return ResultFrames[index].ReturnSite;
+                        return ResultFrames[index];
                     }
                 }
 
