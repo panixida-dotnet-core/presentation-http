@@ -11,22 +11,27 @@ internal sealed partial class HttpRegistrations
     private bool MappingCanFaultBefore(ScopedOperation policy, SyntaxNode? registration)
     {
         var scope = policy.Scope;
-        var declaration = MappingDeclaration(scope);
-        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var asynchronous = HttpSymbols.MethodImplementation(scope.Method).IsAsync;
-        return HttpOperations.ExecutableNodes(declaration).Any(node => node is (ThrowStatementSyntax or ThrowExpressionSyntax)
-            && node.Span.End < policy.Syntax.Span.End && (registration is null || registration.Span.End < node.Span.End)
-            && IsReachableMappingNode(node, declaration, model, scope)
-            && FaultCanSkipPolicy(node, policy, declaration, model, asynchronous));
+        return MappingFaultsBefore(scope, policy.Syntax, registration).Any(fault =>
+            asynchronous || FaultMayContinueMapping(fault.Site, scope, fault.Type));
     }
 
-    private bool FaultCanSkipPolicy(SyntaxNode thrown, ScopedOperation policy, SyntaxNode declaration, SemanticModel model, bool asynchronous)
+    private IEnumerable<(SyntaxNode Site, ITypeSymbol? Type)> MappingFaultsBefore(MappingScope scope, SyntaxNode? policy = null, SyntaxNode? registration = null)
     {
-        var operation = (IThrowOperation)model.GetOperation(thrown, cancellationToken)!;
-        var faultType = (HttpOperations.Unwrap(operation.Exception) as IObjectCreationOperation)?.Type;
-        return !CaughtBeforeMappingPolicy(thrown, policy.Syntax, declaration, model, faultType)
-            && (asynchronous || FaultMayContinueMapping(thrown, policy.Scope, faultType));
+        var declaration = MappingDeclaration(scope);
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        var local = MappingBodies(scope).SelectMany(body => HttpOperations.BoundThrows(body, operand => BoundMappingOperand(scope, operand)))
+            .Where(thrown => OccursBetween(thrown.Syntax, registration, policy))
+            .Select(thrown => (Site: thrown.Syntax, Type: (HttpOperations.Unwrap(thrown.Exception) as IObjectCreationOperation)?.Type));
+        var nested = scope.Helpers.Values.SelectMany(helpers => helpers)
+            .Where(helper => !HttpSymbols.MethodImplementation(helper.Method).IsAsync && OccursBetween(helper.Invocation!.Syntax, registration, policy))
+            .SelectMany(helper => MappingFaultsBefore(helper).Select(fault => (Site: helper.Invocation!.Syntax, fault.Type)));
+
+        return local.Concat(nested).Where(fault => !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, fault.Type));
     }
+
+    private static bool OccursBetween(SyntaxNode site, SyntaxNode? registration, SyntaxNode? policy) =>
+        (registration is null || registration.Span.End < site.Span.End) && (policy is null || site.Span.End < policy.Span.End);
 
     private bool IsReachableMappingNode(SyntaxNode node, SyntaxNode declaration, SemanticModel model, MappingScope scope)
     {
@@ -37,9 +42,9 @@ internal sealed partial class HttpRegistrations
                 || conditional.WhenTrue.Syntax.Span.Contains(node.Span) == selected);
     }
 
-    private bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode policy, SyntaxNode declaration, SemanticModel model, ITypeSymbol? faultType) => thrown.Ancestors()
+    private bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode? policy, SyntaxNode declaration, SemanticModel model, ITypeSymbol? faultType) => thrown.Ancestors()
         .TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>().Any(attempt =>
-            attempt.Block.Span.Contains(thrown.Span) && !attempt.Block.Span.Contains(policy.Span)
+            attempt.Block.Span.Contains(thrown.Span) && (policy is null || !attempt.Block.Span.Contains(policy.Span))
             && attempt.Catches.Any(clause => clause.Filter is null && CatchMatchesFault(clause, model, faultType)));
 
     private bool FaultMayContinueMapping(SyntaxNode observation, MappingScope scope, ITypeSymbol? faultType = null)

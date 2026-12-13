@@ -79,8 +79,8 @@ internal sealed partial class HttpResultPayloads
             : !branch.Span.Contains(target.Span) && IsSelectedResponseBranch(branch.Condition, node == branch.WhenTrue, model, scope, required),
         SwitchExpressionArmSyntax arm when node == arm.Expression && scope.SelectedResultBranch(arm.Parent!) is { } selected => arm.Span == selected.Span,
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
-        WhileStatementSyntax loop => !required || node == loop.Condition || ResponseCondition(loop.Condition, model, scope) is true,
-        ForStatementSyntax loop => !required || RunsOnFirstForIteration(loop, node, model, scope),
+        WhileStatementSyntax loop => node == loop.Condition || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required),
+        ForStatementSyntax loop => RunsForLoopRegion(loop, node, model, scope, required),
         CatchClauseSyntax or SwitchSectionSyntax or SwitchExpressionArmSyntax or CommonForEachStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.IsKind(SyntaxKind.CoalesceExpression) =>
             scope.SelectedResultBranch(binary) is { } selected ? node.Span.Contains(selected.Span) : !required,

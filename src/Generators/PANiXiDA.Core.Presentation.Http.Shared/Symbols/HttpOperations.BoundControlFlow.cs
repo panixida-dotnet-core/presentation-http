@@ -12,6 +12,9 @@ internal static partial class HttpOperations
     internal static IEnumerable<IInvocationOperation> BoundInvocations(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).OfType<IInvocationOperation>().Where(call => !call.IsImplicit);
 
+    internal static IEnumerable<IThrowOperation> BoundThrows(IOperation body, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).OfType<IThrowOperation>();
+
     private static Func<IOperation, IOperation>? BoundResolver(IOperation body, Func<IOperation, IOperation> resolve) =>
         ExecutableNodes(body.Syntax).OfType<GotoStatementSyntax>().Any() ? null : resolve;
 

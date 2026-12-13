@@ -65,9 +65,10 @@ internal sealed partial class HttpResultPayloads
         }
 
         var possible = invocation.WithAnyTarget();
-        return operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
+        var nonOkAfterCalls = operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
             || nonOk && !InspectResponseDelegate(operand.Operation, operand.Scope, possible, inspected,
                 target => MayRestoreOk(target, inspected)));
+        return nonOkAfterCalls && !MayRestoreOkAfterDelegates(operands, invocation, inspected);
     }
 
     private bool InspectAwaitedResponseDelegates((IOperation Operation, ResponseScope Scope)[] operands, int last,
@@ -80,10 +81,15 @@ internal sealed partial class HttpResultPayloads
             return finalEffect;
         }
 
-        var earlier = invocation.ForDeferredEffects();
-        var mayReset = operands.Take(last).Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, earlier, inspected,
-            target => target.Method.IsAsync ? MayRestoreOk(target, inspected) : ForwardedCompletionWritesStatus(target, earlier, inspected)));
-        return mayReset == invocation.MatchesAnyTarget;
+        return MayRestoreOkAfterDelegates(operands.Take(last), invocation, inspected) == invocation.MatchesAnyTarget;
+    }
+
+    private bool MayRestoreOkAfterDelegates(IEnumerable<(IOperation Operation, ResponseScope Scope)> operands, ResponseInvocation invocation,
+        List<ResponseScope> inspected)
+    {
+        var deferred = invocation.ForDeferredEffects();
+        return operands.Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, deferred, inspected,
+            target => target.Method.IsAsync ? MayRestoreOk(target, inspected) : ForwardedCompletionWritesStatus(target, deferred, inspected)));
     }
 
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,

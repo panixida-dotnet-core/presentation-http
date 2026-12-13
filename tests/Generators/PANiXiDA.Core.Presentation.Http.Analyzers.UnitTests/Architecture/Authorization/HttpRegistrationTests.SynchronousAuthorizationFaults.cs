@@ -22,6 +22,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "Forward(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "Recover(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeVariable(route, new InvalidOperationException()); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidation(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidation(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidation(route, Environment.TickCount > 0); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidation(route, true); } catch (ArgumentException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecovery(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterHandledValidation(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterAsyncCheck(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeBeforeValidation(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnreachableFault(route); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -54,6 +63,63 @@ public sealed partial class HttpRegistrationTests
             {
                 try { if (Environment.TickCount > 0) throw error; }
                 catch (ArgumentException) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterValidation(RouteHandlerBuilder route, bool fail)
+            {
+                RelayValidation(route, fail);
+                route.RequireAuthorization();
+            }
+
+            private static void RelayValidation(RouteHandlerBuilder route, bool fail) => Validate(route, fail);
+
+            private static void Validate(RouteHandlerBuilder route, bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+            }
+
+            private static void AuthorizeAfterRecovery(RouteHandlerBuilder route)
+            {
+                try { Validate(route, true); }
+                catch (InvalidOperationException) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterHandledValidation(RouteHandlerBuilder route)
+            {
+                ValidateAndRecover(route);
+                route.RequireAuthorization();
+            }
+
+            private static void ValidateAndRecover(RouteHandlerBuilder route)
+            {
+                try { Validate(route, true); }
+                catch (InvalidOperationException) { }
+            }
+
+            private static void AuthorizeAfterAsyncCheck(RouteHandlerBuilder route)
+            {
+                _ = ValidateAsync(route);
+                route.RequireAuthorization();
+            }
+
+            private static async Task ValidateAsync(RouteHandlerBuilder route)
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
+
+            private static void AuthorizeBeforeValidation(RouteHandlerBuilder route)
+            {
+                route.RequireAuthorization();
+                Validate(route, true);
+            }
+
+            private static void AuthorizeAfterUnreachableFault(RouteHandlerBuilder route)
+            {
+                _ = new Action(() => throw new InvalidOperationException());
+                if (false) Validate(route, true);
                 route.RequireAuthorization();
             }
             """);

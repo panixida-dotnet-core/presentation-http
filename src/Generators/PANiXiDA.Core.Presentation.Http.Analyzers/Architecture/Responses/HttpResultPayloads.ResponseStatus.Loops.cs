@@ -7,9 +7,9 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private bool RunsOnFirstForIteration(ForStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope) =>
+    private bool RunsForLoopRegion(ForStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope, bool required) =>
         node == loop.Declaration || node == loop.Condition || loop.Initializers.Any(initializer => initializer == node)
-        || node == loop.Statement && (loop.Condition is null || ResponseCondition(loop.Condition, model, scope) is true);
+        || (!required || node == loop.Statement) && (loop.Condition is null || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required));
 
     private bool CanSkipLoopResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {
