@@ -82,22 +82,10 @@ internal static partial class HttpOperations
         return call.TargetMethod.Name switch
         {
             nameof(Delegate.Combine) when arguments.Length == 2 => arguments,
-            nameof(Delegate.Combine) => ResolvedDelegateCollection(resolve(arguments[0].Value, scope)),
+            nameof(Delegate.Combine) => DelegateCollectionElements(resolve(arguments[0].Value, scope), resolve, cancellationToken),
             nameof(Delegate.Remove) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken),
             nameof(Delegate.RemoveAll) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken, removeAll: true),
             _ => null
         };
     }
-
-    private static (IOperation Operation, TScope Scope)[]? ResolvedDelegateCollection<TScope>((IOperation Operation, TScope Scope) collection) =>
-        DelegateCollectionElements(collection.Operation)?.Select(element => (element, collection.Scope)).ToArray();
-
-    private static IOperation[]? DelegateCollectionElements(IOperation collection) => collection switch
-    {
-        IArrayCreationOperation { Initializer: { } initializer } => [.. initializer.ElementValues],
-        ICollectionExpressionOperation expression => [.. expression.Elements],
-        IConversionOperation { OperatorMethod: null } conversion => DelegateCollectionElements(conversion.Operand),
-        { ConstantValue: { HasValue: true, Value: null } } => [],
-        _ => null
-    };
 }

@@ -86,6 +86,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("(Action)Delegate.Combine(first, second)!", "", "", 2)]
     [InlineData("(Action)Delegate.Combine(new Delegate?[] { first, second })!", ".AllowAnonymous()", "", 1)]
     [InlineData("(Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[first, second])!", "", "", 2)]
+    [InlineData("(Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. new Delegate?[] { first, second }])!", "", "", 2)]
+    [InlineData("(Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks, second])!", ".AllowAnonymous()", "", 1)]
+    [InlineData("(Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[first, .. ReadCallbacks(), second])!", "", ".AllowAnonymous()", 1)]
     public async Task AuthorizationForCombinedMappingDelegates(string combined, string firstPolicy, string secondPolicy, int missing)
     {
         using var workspace = new HttpWorkspace();
@@ -95,9 +98,12 @@ public sealed partial class HttpRegistrationTests
             {
                 Action first = () => builder.MapGet("/first", TypedResults.NoContent){{firstPolicy}};
                 Action second = () => builder.MapGet("/second", TypedResults.NoContent){{secondPolicy}};
+                Delegate?[] callbacks = [.. new Delegate?[] { first }];
                 Action register = {{combined}};
                 register();
             }
+
+            private static extern Delegate?[] ReadCallbacks();
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -107,7 +113,8 @@ public sealed partial class HttpRegistrationTests
         if (missing == 1)
         {
             var diagnostic = diagnostics.ShouldHaveSingleItem();
-            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan).ShouldContain("/second");
+            diagnostic.Location.SourceTree!.GetText(HttpWorkspace.Token).ToString(diagnostic.Location.SourceSpan)
+                .ShouldContain(firstPolicy.Length == 0 ? "/first" : "/second");
         }
     }
 
@@ -479,5 +486,30 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Length.ShouldBe(expected);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == HttpDiagnosticIds.Authorization);
+    }
+
+    [Theory(DisplayName = "An external or mutable spread is not attributed to its source initializer")]
+    [InlineData("Delegate?[] callbacks = [unused]; callbacks[0] = null; Invoke(callbacks);", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; callbacks[0] = null; ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", false)]
+    [InlineData("foreach (var callbacks in new Delegate?[][] { [unused] }) ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", false)]
+    [InlineData("Delegate?[] callbacks = [unused]; ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();", true)]
+    public async Task AuthorizationUsesStaticallyKnownSpreadContents(string statements, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Action unused = () => builder.MapGet("/unused", TypedResults.NoContent);
+                {{statements}}
+            }
+
+            private static void Invoke(Delegate?[] callbacks) =>
+                ((Action?)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. callbacks]))?.Invoke();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 }

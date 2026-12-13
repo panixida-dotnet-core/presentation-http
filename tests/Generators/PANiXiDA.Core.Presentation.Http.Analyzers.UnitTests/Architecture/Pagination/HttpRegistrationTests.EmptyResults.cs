@@ -88,6 +88,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Action noStatus = () => { }; (noStatus + noStatus)();", true)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; ((Action)Delegate.Combine(noStatus, setStatus)!)();", false)]
     [InlineData("Results.Empty", "Action noStatus = () => { }; ((Action)Delegate.Combine(new Delegate?[] { noStatus, setStatus })!)();", false)]
+    [InlineData("Results.Empty", "((Action)Delegate.Combine((ReadOnlySpan<Delegate?>)[.. new Delegate?[] { setStatus }])!)();", false)]
     [InlineData("TypedResults.Empty", "Action noStatus = () => { }; ((Action)Delegate.Combine(noStatus, noStatus)!)();", true)]
     [InlineData("Results.Empty", "Action apply = () => { }; apply += setStatus; apply();", false)]
     [InlineData("TypedResults.Empty", "Action apply = setStatus; apply += () => { }; apply();", false)]
