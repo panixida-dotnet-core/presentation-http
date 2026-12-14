@@ -77,6 +77,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterNestedDeconstruction(route, true); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterNestedDeconstruction(route, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnknownDeconstruction(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionConversion(route); } catch (ArgumentException) { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeBeforeDeconstructionSetter(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterImplicitConversion(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, true); } catch { }", true)]
@@ -625,6 +627,21 @@ public sealed partial class HttpRegistrationTests
             {
                 await Task.Delay(1);
                 route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterDeconstructionConversion(RouteHandlerBuilder route)
+            {
+                (bool valid, int code) = new ConvertibleValidator();
+                route.RequireAuthorization();
+            }
+
+            private readonly struct ConvertibleValidator
+            {
+                public void Deconstruct(out ValidationToken valid, out int code)
+                {
+                    valid = new();
+                    code = 0;
+                }
             }
 
             private readonly struct ValidationToken

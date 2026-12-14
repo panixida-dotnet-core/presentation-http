@@ -67,14 +67,19 @@ internal sealed partial class HttpRegistrations
         IInvocationOperation invocation, bool alternative)
     {
         var last = HttpOperations.LastDelegateOperand(operands, MappingOperand, cancellationToken);
+        var preceding = new List<MappingScope>();
         for (var index = 0; index < operands.Length; index++)
         {
             var (operation, declaration) = operands[index];
-            foreach (var target in DelegateScopes(new ScopedOperation(declaration, operation), scope, invocation, alternative))
+            var targets = DelegateScopes(new ScopedOperation(declaration, operation), scope, invocation, alternative).ToArray();
+            foreach (var target in targets)
             {
                 target.DiscardsResult |= index != last;
+                target.PrecedingDelegateTargets = [.. preceding, .. target.PrecedingDelegateTargets];
                 yield return target;
             }
+
+            preceding.AddRange(targets);
         }
     }
 
@@ -115,7 +120,8 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,
         bool alternative = false, MappingScope? lexicalParent = null) =>
-        CanInspectHelper(method) && !IsActiveMappingCall(method, scope, invocation, lexicalParent ?? scope)
+        CanInspectHelper(method, invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke)
+            && !IsActiveMappingCall(method, scope, invocation, lexicalParent ?? scope)
             ? [MappingCalls(method, scope, invocation, alternative: alternative, lexicalParent: lexicalParent)] : [];
 
     private bool IsActiveMappingCall(IMethodSymbol method, MappingScope scope, IOperation call, MappingScope lexicalScope)
@@ -152,10 +158,10 @@ internal sealed partial class HttpRegistrations
                 operand => ScopedOrigin(new ScopedOperation(current.Caller!, operand), expandFactories: false).Operation);
     }
 
-    private bool CanInspectHelper(IMethodSymbol method) =>
+    private bool CanInspectHelper(IMethodSymbol method, bool invokedAsDelegate) =>
         method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
         && !method.IsVirtual && !method.IsOverride && !method.IsAbstract && !HttpSymbols.MethodImplementation(method).IsIterator
-        && (method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
+        && (invokedAsDelegate || method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
             parameter.Type.TypeKind == TypeKind.Delegate || IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
     private static bool IsBuilderType(ITypeSymbol type, INamedTypeSymbol? contract) =>
@@ -276,6 +282,7 @@ internal sealed partial class HttpRegistrations
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }
+        internal MappingScope[] PrecedingDelegateTargets { get; set; } = [];
         internal List<ScopedOperation> Calls { get; } = [];
         internal Dictionary<TextSpan, MappingScope[]> Helpers { get; } = [];
 

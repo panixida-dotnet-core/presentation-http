@@ -7,9 +7,9 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IEnumerable<IMethodSymbol> DeconstructMethods(DeconstructionInfo info, bool includeConversions = false) =>
-        new[] { info.Method, includeConversions ? info.Conversion?.MethodSymbol : null }.OfType<IMethodSymbol>()
-            .Concat(info.Nested.IsDefaultOrEmpty ? [] : info.Nested.SelectMany(nested => DeconstructMethods(nested, includeConversions)));
+    private static IEnumerable<IMethodSymbol> DeconstructMethods(DeconstructionInfo info) =>
+        new[] { info.Method, info.Conversion?.MethodSymbol }.OfType<IMethodSymbol>()
+            .Concat(info.Nested.IsDefaultOrEmpty ? [] : info.Nested.SelectMany(DeconstructMethods));
 
     private static DeconstructionInfo DeconstructInfo(IDeconstructionAssignmentOperation operation) =>
         operation.SemanticModel!.GetDeconstructionInfo((AssignmentExpressionSyntax)operation.Syntax);

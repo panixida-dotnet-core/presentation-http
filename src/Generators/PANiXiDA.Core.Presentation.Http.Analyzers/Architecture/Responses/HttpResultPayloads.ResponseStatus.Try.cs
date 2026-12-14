@@ -30,16 +30,20 @@ internal sealed partial class HttpResultPayloads
         var beforeCatch = nonOk && !MayRestoreOkIn(block, block, returnSite, model, scope, inspected)
             && !attempt.Catches.Any(clause => clause.Filter is { } filter
                 && MayRestoreOkIn(filter, attempt, returnSite, model, scope, inspected));
-        if (attempt.Catches.FirstOrDefault(clause => ContainsResponseReturn(clause.Block, returnSite)) is { Block: var selected })
+        var catches = attempt.Catches.Where(clause => ResponseCatchCanRun(clause, model, scope)).ToArray();
+        if (catches.FirstOrDefault(clause => ContainsResponseReturn(clause.Block, returnSite)) is { Block: var selected })
         {
             return ResponseStatusIn(selected, selected, model, scope, inspected, beforeCatch);
         }
 
         var capturesFaults = CapturesUnobservedFaults(scope);
-        return (normalStatus || !capturesFaults && ExitsBeforeResponse(block, returnSite, model)) && attempt.Catches.All(clause =>
+        return (normalStatus || !capturesFaults && ExitsBeforeResponse(block, returnSite, model)) && catches.All(clause =>
             !capturesFaults && ExitsBeforeResponse(clause.Block, returnSite, model)
             || ResponseStatusIn(clause.Block, clause.Block, model, scope, inspected, beforeCatch));
     }
+
+    private bool ResponseCatchCanRun(CatchClauseSyntax clause, SemanticModel model, ResponseScope scope) =>
+        clause.Filter is null || ResponseCondition(clause.Filter.FilterExpression, model, scope) is not false;
 
     private static bool ContainsResponseReturn(BlockSyntax block, SyntaxNode? returnSite) => returnSite is not null
         && block.SyntaxTree == returnSite.SyntaxTree && block.Span.Contains(returnSite.Span);

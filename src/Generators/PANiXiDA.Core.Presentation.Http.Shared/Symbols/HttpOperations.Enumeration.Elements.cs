@@ -18,7 +18,7 @@ internal static partial class HttpOperations
         }
 
         var deconstruction = loop.Syntax is ForEachVariableStatementSyntax variable
-            ? DeconstructMethods(loop.SemanticModel!.GetDeconstructionInfo(variable), includeConversions: true) : [];
+            ? DeconstructMethods(loop.SemanticModel!.GetDeconstructionInfo(variable)) : [];
         return new[] { current, info.CurrentConversion.MethodSymbol }.OfType<IMethodSymbol>().Concat(deconstruction).Select(method => (loop.Collection, method))
             .Concat(new[] { conversion }.OfType<IMethodSymbol>().Select(method => (loop.LoopControlVariable, method)));
     }

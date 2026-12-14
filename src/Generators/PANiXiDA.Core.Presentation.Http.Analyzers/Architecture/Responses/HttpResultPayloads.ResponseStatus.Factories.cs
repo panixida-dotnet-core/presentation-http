@@ -59,7 +59,6 @@ internal sealed partial class HttpResultPayloads
         var model = symbols.Compilation.GetSemanticModel(site.SyntaxTree);
         return site.Ancestors().TakeWhile(node => node is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
             .OfType<TryStatementSyntax>().Where(attempt => attempt.Block.Span.Contains(site.Span)).SelectMany(attempt => attempt.Catches)
-            .Any(clause => (clause.Filter is null || ResponseCondition(clause.Filter.FilterExpression, model, invocation.Scope) is not false)
-                && !ExitsBeforeResponse(clause.Block, null, model));
+            .Any(clause => ResponseCatchCanRun(clause, model, invocation.Scope) && !ExitsBeforeResponse(clause.Block, null, model));
     }
 }

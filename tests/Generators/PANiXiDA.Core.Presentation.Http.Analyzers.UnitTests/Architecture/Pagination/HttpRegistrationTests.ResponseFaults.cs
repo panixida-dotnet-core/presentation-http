@@ -29,6 +29,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { TypeInitializingValidator.Validate(); } catch (InvalidOperationException) { } " + RejectResponse, "", true)]
     [InlineData("var (allowed, reason) = new Deconstructor(); " + RejectResponse, "", true)]
     [InlineData("try { var (allowed, reason) = new Deconstructor(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("(bool allowed, int reason) = new ConvertingDeconstructor(); " + RejectResponse, "", true)]
+    [InlineData("try { (bool allowed, int reason) = new ConvertingDeconstructor(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("using (new DisposableValidator()) { } " + RejectResponse, "", true)]
     [InlineData("try { using (new DisposableValidator()) { } } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("foreach (var item in new EnumerationValidator()) { } " + RejectResponse, "", true)]
@@ -113,7 +115,16 @@ public sealed partial class HttpRegistrationTests
 
             private readonly struct StatusToken
             {
-                public static explicit operator bool(StatusToken token) => throw new InvalidOperationException();
+                public static implicit operator bool(StatusToken token) => throw new InvalidOperationException();
+            }
+
+            private readonly struct ConvertingDeconstructor
+            {
+                public void Deconstruct(out StatusToken token, out int count)
+                {
+                    token = new();
+                    count = 0;
+                }
             }
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
