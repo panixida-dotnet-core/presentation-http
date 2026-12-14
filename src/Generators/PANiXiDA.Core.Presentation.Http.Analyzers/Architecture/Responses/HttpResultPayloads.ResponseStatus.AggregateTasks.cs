@@ -23,7 +23,7 @@ internal sealed partial class HttpResultPayloads
 
     private IOperation?[] AggregateTaskMembers(IInvocationOperation aggregate)
     {
-        var argument = aggregate.Arguments[0].Value;
+        var argument = HttpOperations.AggregateTaskArgument(aggregate);
         return [.. HttpOperations.AggregateTaskValues(argument, cancellationToken)
             .Select(value => HttpOperations.AwaitedValue(value, symbols.Compilation, cancellationToken))];
     }

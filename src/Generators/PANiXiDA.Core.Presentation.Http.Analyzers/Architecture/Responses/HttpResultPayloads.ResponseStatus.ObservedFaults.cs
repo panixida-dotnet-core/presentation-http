@@ -11,8 +11,10 @@ internal sealed partial class HttpResultPayloads
         Func<HttpOperations.FaultType, bool> escapes)
     {
         var compilation = symbols.Compilation;
-        return HttpOperations.ObservedTask(observation, compilation, cancellationToken) is { } observedTask
-            && ObservedResponseTaskCanFault(observedTask, scope, inspected, type => escapes(HttpOperations.TaskObservationFault(observation, type, compilation)));
+        var (task, waitFault) = HttpOperations.ObservedTask(observation, compilation, operand => ResponseArgumentOrigin(operand, scope), cancellationToken);
+        return waitFault is { } failure && escapes(failure)
+            || task is { } observedTask && ObservedResponseTaskCanFault(observedTask, scope, inspected,
+                type => escapes(HttpOperations.TaskObservationFault(observation, type, compilation)));
     }
 
     private bool ObservedResponseTaskCanFault(IOperation observedTask, ResponseScope scope, List<ResponseScope> inspected,

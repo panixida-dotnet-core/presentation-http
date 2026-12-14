@@ -32,6 +32,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetUnlessFaulted(context, true).ConfigureAwait(GetAwaitOptions());", true)]
     [InlineData("var options = ConfigureAwaitOptions.None; options = GetAwaitOptions(); await SetUnlessFaulted(context, true).ConfigureAwait(options);", true)]
     [InlineData("var pending = Forward(context, Task.Delay(1)); pending.Wait();", false)]
+    [InlineData("var pending = Forward(context, Task.Delay(1)); pending.Wait(Timeout.Infinite);", false)]
     [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); _ = pending.Wait(0);", true)]
     [InlineData("Task.WhenAll(SetAfterAwait(context, Task.Delay(1))).Wait();", false)]
     [InlineData("var tasks = new[] { SetAfterAwait(context, Task.Delay(1)) }; Task.WaitAll(tasks);", false)]

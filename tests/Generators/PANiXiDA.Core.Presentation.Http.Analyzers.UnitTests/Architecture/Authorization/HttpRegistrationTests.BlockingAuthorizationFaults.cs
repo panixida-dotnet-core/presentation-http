@@ -52,7 +52,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = new ValueTask<Task>(result: Task.FromException(new InvalidOperationException())).Result;", "InvalidOperationException", false)]
     [InlineData("new ValueTask(Task.CompletedTask).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("var pending = new Task(() => { }); pending.RunSynchronously(); pending.GetAwaiter().GetResult();", "InvalidOperationException", false)]
-    public async Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing)
+    public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
+        AssertAuthorizationAfterBlockingFault(observation, caught, missing);
+
+    private static async Task AssertAuthorizationAfterBlockingFault(string observation, string caught, bool missing)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
@@ -107,11 +110,20 @@ public sealed partial class HttpRegistrationTests
 
             private static class FakeFactory
             {
+                internal static readonly TimeSpan Zero = TimeSpan.FromMilliseconds(1);
+                internal static readonly TimeSpan InfiniteTimeSpan = TimeSpan.FromMilliseconds(1);
+                internal static readonly TimeSpan ShortDelay = TimeSpan.FromMilliseconds(1);
                 internal static CancellationToken None => new(true);
                 internal static CancellationToken CanceledToken => new(true);
 
                 internal static CancellationToken GetCanceledToken() => new(true);
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
+            }
+
+            private sealed class PendingFixture
+            {
+                internal Task Task => new TaskCompletionSource().Task;
+                internal Task WaitingTask => Task;
             }
             """);
 

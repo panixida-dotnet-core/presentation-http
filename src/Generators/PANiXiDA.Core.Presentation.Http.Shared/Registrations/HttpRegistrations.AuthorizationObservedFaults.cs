@@ -15,14 +15,11 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<(SyntaxNode Site, HttpOperations.FaultType Type)> FaultsAtObservation(MappingScope scope, IOperation observation)
     {
         var compilation = symbols.Compilation;
-        var task = HttpOperations.ObservedTask(observation, compilation, cancellationToken);
-        if (task is null)
-        {
-            return [];
-        }
-
-        return ObservedTaskFaultTypes(new ScopedOperation(scope, task)).Select(fault =>
+        var (task, waitFault) = HttpOperations.ObservedTask(observation, compilation, operand => BoundMappingOperand(scope, operand), cancellationToken);
+        IEnumerable<HttpOperations.FaultType> faults = task is null ? [] : ObservedTaskFaultTypes(new ScopedOperation(scope, task));
+        var atObservation = faults.Select(fault =>
             (observation.Syntax, HttpOperations.TaskObservationFault(observation, fault, compilation)));
+        return waitFault is { } failure ? atObservation.Prepend((observation.Syntax, failure)) : atObservation;
     }
 
     private IEnumerable<HttpOperations.FaultType> ObservedTaskFaultTypes(ScopedOperation task)
@@ -45,7 +42,7 @@ internal sealed partial class HttpRegistrations
 
         if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
         {
-            return HttpOperations.AggregateTaskValues(invocation.Arguments[0].Value, cancellationToken)
+            return HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(invocation), cancellationToken)
                 .SelectMany(member => ObservedTaskFaultTypes(origin.With(member)));
         }
 

@@ -53,7 +53,8 @@ internal sealed partial class HttpRegistrations
         return HttpOperations.ExecutableNodes(declaration)
             .Where(node => node is InvocationExpressionSyntax or MemberAccessExpressionSyntax)
             .FirstOrDefault(node => ObservesMappingTask(
-                    HttpOperations.BlockingTask(model.GetOperation(node, cancellationToken), symbols.Compilation, cancellationToken), invocation)
+                    HttpOperations.BlockingTask(model.GetOperation(node, cancellationToken), symbols.Compilation,
+                        operand => BoundMappingOperand(caller, operand), cancellationToken), invocation)
                 && RunsWith(node, invocation.Syntax) && !FaultMayContinueMapping(node, caller));
     }
 
@@ -61,7 +62,7 @@ internal sealed partial class HttpRegistrations
     {
         return HttpOperations.SameSyntax(task, invocation)
             || task is IInvocationOperation aggregate && HttpOperations.IsTaskAggregate(aggregate, symbols.Compilation)
-            && HttpOperations.AggregateTaskValues(aggregate.Arguments[0].Value, cancellationToken)
+            && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(aggregate), cancellationToken)
                 .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation));
     }
 

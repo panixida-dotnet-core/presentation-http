@@ -7,10 +7,10 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private IInvocationOperation? CompletedResponseCall(IOperation? operation) => operation switch
+    private IInvocationOperation? CompletedResponseCall(IOperation? operation, ResponseScope scope) => operation switch
     {
         IAwaitOperation awaited => HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) as IInvocationOperation,
-        _ => HttpOperations.BlockingTask(operation, symbols.Compilation, cancellationToken) as IInvocationOperation
+        _ => HttpOperations.BlockingTask(operation, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope), cancellationToken) as IInvocationOperation
     };
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)
@@ -58,7 +58,7 @@ internal sealed partial class HttpResultPayloads
         var caller = HttpSymbols.MethodImplementation(observed.Scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var model = symbols.Compilation.GetSemanticModel(caller.SyntaxTree);
         var wait = observed.Completion!.Syntax;
-        var completed = CompletedResponseCall(observed.Completion)!;
+        var completed = CompletedResponseCall(observed.Completion, observed.Scope)!;
         var aggregateMembers = HttpOperations.IsTaskAggregate(completed, symbols.Compilation) ? AggregateTaskMembers(completed) : [];
         var resets = ResponseExpressions(caller).Where(node => node.Span.End > observed.Call.Syntax.Span.End
                 && node.Span.End < wait.Span.End && !node.Span.Contains(wait.Span))

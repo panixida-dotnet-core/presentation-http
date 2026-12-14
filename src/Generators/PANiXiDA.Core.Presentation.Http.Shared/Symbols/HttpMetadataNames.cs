@@ -19,9 +19,13 @@ internal static class HttpMetadataNames
     private const string TasksNamespace = "System.Threading.Tasks";
 
     internal const string AggregateException = "System.AggregateException";
+    internal const string ArgumentOutOfRangeException = "System.ArgumentOutOfRangeException";
     internal const string CancellationToken = "System.Threading.CancellationToken";
     internal const string NullReferenceException = "System.NullReferenceException";
+    internal const string OperationCanceledException = "System.OperationCanceledException";
     internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";
+    internal const string Timeout = "System.Threading.Timeout";
+    internal const string TimeSpan = "System.TimeSpan";
     internal const string TypeInitializationException = "System.TypeInitializationException";
 
     internal const string ActivatorUtilitiesConstructorAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ActivatorUtilitiesConstructorAttribute";
@@ -76,6 +80,8 @@ internal static class HttpMetadataNames
     internal const string ServiceKeyAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ServiceKeyAttribute";
     internal const string SetsRequiredMembersAttribute = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     internal const string Task = TasksNamespace + NamespaceSeparator + "Task";
+    internal const string TaskCompletionSource = TasksNamespace + NamespaceSeparator + "TaskCompletionSource";
+    internal const string TaskCompletionSourceOfValue = TasksNamespace + NamespaceSeparator + "TaskCompletionSource`1";
     internal const string TaskOfValue = TasksNamespace + NamespaceSeparator + "Task`1";
     internal const string TypedOk = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok";
     internal const string TypedOkOfValue = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok`1";

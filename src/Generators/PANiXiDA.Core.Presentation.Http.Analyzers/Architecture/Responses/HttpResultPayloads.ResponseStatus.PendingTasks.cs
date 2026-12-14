@@ -14,7 +14,7 @@ internal sealed partial class HttpResultPayloads
             && IsResponseExpression(node, declaration, scope.ReturnSite, model, scope, required: false))
             .Select(node => model.GetOperation(node, cancellationToken)).OfType<IOperation>().ToArray();
         var observed = candidates.Where(operation => IsResponseExpression(operation.Syntax, declaration, expression, model, scope, required: true))
-            .Select(CompletedResponseCall).OfType<IInvocationOperation>().ToArray();
+            .Select(operation => CompletedResponseCall(operation, scope)).OfType<IInvocationOperation>().ToArray();
 
         return candidates.OfType<IInvocationOperation>().Any(call => call.Syntax.Span.End < expression.Span.End
             && !observed.Any(completed => CompletesResponseCall(completed, call))

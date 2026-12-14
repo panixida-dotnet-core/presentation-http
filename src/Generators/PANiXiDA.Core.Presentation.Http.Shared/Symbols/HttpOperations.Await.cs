@@ -88,7 +88,11 @@ internal static partial class HttpOperations
         type.GetMembers(option).OfType<IFieldSymbol>().Select(field => field.ConstantValue).OfType<int>().FirstOrDefault();
 
     internal static bool IsTaskAggregate(IInvocationOperation call, Compilation compilation) => call.TargetMethod.Name == nameof(Task.WhenAll)
-        ? IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task)) : IsBlockingTaskJoin(call, compilation);
+        ? IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task))
+        : call.TargetMethod.Name == nameof(Task.WaitAll) && IsFrameworkTaskWait(call, compilation);
+
+    internal static IOperation AggregateTaskArgument(IInvocationOperation aggregate) =>
+        aggregate.Arguments.First(argument => argument.Parameter!.Ordinal == 0).Value;
 
     internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) => argument switch
     {
@@ -123,6 +127,6 @@ internal static partial class HttpOperations
             parent = conversion.Parent;
         }
 
-        return parent is IArgumentOperation { Parent: IInvocationOperation call } && IsTaskAggregate(call, compilation);
+        return parent is IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation call } && IsTaskAggregate(call, compilation);
     }
 }

@@ -98,7 +98,7 @@ internal sealed partial class HttpResultPayloads
             return true;
         }
 
-        if (CompletedResponseCall(operation) is { } completed)
+        if (CompletedResponseCall(operation, scope) is { } completed)
         {
             return InvocationWritesResponseStatus(new ResponseInvocation(completed, scope, readsReturnValue: true,
                 matchesAnyTarget: mayWriteOk, completion: operation), inspected);
