@@ -34,8 +34,9 @@ internal sealed partial class HttpRegistrations
             .Where(thrown => OccursBetween(thrown.Syntax, registration, policy))
             .Select(thrown => (Site: thrown.Syntax, Type: HttpOperations.ThrownType(thrown, symbols.Compilation, Resolve)));
         var nested = MappingFaultSources(scope, registration, policy)
-            .SelectMany(helper => MappingSourceFaultTypes(helper).Select(fault => (Site: HttpOperations.SourceCallSite(helper.Call!),
-                Type: HttpOperations.PropagatedFault(helper.Method, fault, symbols.Compilation))));
+            .SelectMany(helper => MappingSourceFaultTypes(helper.Scope, helper.AwaitsResult).Select(fault => (
+                Site: HttpOperations.SourceCallSite(helper.Scope.Call!),
+                Type: HttpOperations.PropagatedFault(helper.Scope.Method, fault, symbols.Compilation))));
 
         return local.Concat(nested).Concat(ObservedMappingFaults(scope, registration, policy)).Where(fault => !HttpOperations.IsFilterEvaluation(fault.Site)
             && !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, scope, fault.Type));

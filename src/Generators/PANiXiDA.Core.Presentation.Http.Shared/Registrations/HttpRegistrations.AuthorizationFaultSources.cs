@@ -10,18 +10,19 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<IOperation> MappingFaultBodies(MappingScope scope) =>
         HttpOperations.ConstructorInitializers(scope.Method, symbols.Compilation, cancellationToken).Concat(MappingBodies(scope));
 
-    private IEnumerable<MappingScope> MappingFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
+    private IEnumerable<(MappingScope Scope, bool AwaitsResult)> MappingFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
         MappingFaultBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, symbols.Compilation, operand => BoundMappingOperand(scope, operand)))
             .Where(call => OccursBetween(HttpOperations.SourceCallSite(call.Operation), registration, policy))
-            .SelectMany(call => call.Operation is IInvocationOperation invocation && HttpSymbols.Same(invocation.TargetMethod, call.Method)
+            .SelectMany(call => (call.Operation is IInvocationOperation invocation && HttpSymbols.Same(invocation.TargetMethod, call.Method)
                 ? FaultSources(scope, invocation) : InspectFaultSource(scope, call.Operation, call.Method))
-            .Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync || HttpOperations.IsObservedAsyncDisposal(source.Call));
+                .Select(source => (Scope: source, call.AwaitsResult)))
+            .Where(source => !HttpSymbols.MethodImplementation(source.Scope.Method).IsAsync || source.AwaitsResult);
 
-    private IEnumerable<HttpOperations.FaultType> MappingSourceFaultTypes(MappingScope source)
+    private IEnumerable<HttpOperations.FaultType> MappingSourceFaultTypes(MappingScope source, bool awaitsResult)
     {
         IEnumerable<HttpOperations.FaultType> faults = HttpSymbols.MethodImplementation(source.Method).IsAsync
             ? [] : MappingFaultsBefore(source).Select(fault => fault.Type);
-        return HttpOperations.IsObservedAsyncDisposal(source.Call) ? faults.Concat(ObservedMethodFaultTypes(source, default)) : faults;
+        return awaitsResult ? faults.Concat(ObservedMethodFaultTypes(source, default)) : faults;
     }
 
     private IEnumerable<MappingScope> FaultSources(MappingScope scope, IInvocationOperation call)

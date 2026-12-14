@@ -7,17 +7,21 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> EnumerationCalls(IForEachLoopOperation loop, Compilation compilation,
+    private static IEnumerable<(IOperation Operation, IMethodSymbol Method, bool AwaitsResult)> EnumerationCalls(IForEachLoopOperation loop, Compilation compilation,
         Func<IOperation, IOperation> resolve)
     {
         var info = EnumerationInfo(loop);
         var collection = Unwrap(resolve(loop.Collection))!;
         var (getEnumerator, moveNext, dispose, exactEnumeratorType) = BoundEnumerationMethods(info, collection);
-        var elementCalls = IsEmptyEnumeration(collection, resolve) || ReturnsOnlyBoolean(moveNext, compilation, value: false)
-            ? [] : EnumerationElementCalls(loop, info, exactEnumeratorType, resolve);
+        var elementCalls = IsEmptyEnumeration(collection, resolve)
+            || ReturnsOnlyBoolean(moveNext, compilation, value: false, awaitsResult: loop.IsAsynchronous)
+            ? [] : EnumerationElementCalls(loop, info, exactEnumeratorType, resolve)
+                .Select(call => (call.Operation, Method: (IMethodSymbol?)call.Method, AwaitsResult: false));
 
-        return new[] { getEnumerator, moveNext }.OfType<IMethodSymbol>().Select(method => (loop.Collection, method)).Concat(elementCalls)
-            .Concat(new[] { dispose }.OfType<IMethodSymbol>().Select(method => ((IOperation)loop, method)));
+        IEnumerable<(IOperation Operation, IMethodSymbol? Method, bool AwaitsResult)> calls = elementCalls
+            .Prepend((loop.Collection, moveNext, loop.IsAsynchronous)).Prepend((loop.Collection, getEnumerator, false))
+            .Append((loop, dispose, loop.IsAsynchronous));
+        return calls.Where(call => call.Method is not null).Select(call => (call.Operation, call.Method!, call.AwaitsResult));
     }
 
     private static ForEachStatementInfo EnumerationInfo(IForEachLoopOperation loop) =>

@@ -8,13 +8,15 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Compilation compilation,
+    private static IEnumerable<(IOperation Operation, IMethodSymbol Method, bool AwaitsResult)> SourceCalls(IOperation operation, Compilation compilation,
         Func<IOperation, IOperation> resolve)
     {
-        var calls = operation is IForEachLoopOperation { IsAsynchronous: false } loop
+        var calls = operation is IForEachLoopOperation loop
             ? EnumerationCalls(loop, compilation, resolve)
-            : InvokedMethods(operation, compilation, resolve).Select(method => (Operation: operation, Method: method));
-        return calls.SelectMany(call => ExecutedMethods(call.Method, compilation).Select(method => (call.Operation, method)));
+            : InvokedMethods(operation, compilation, resolve).Select(method => (Operation: operation, Method: method,
+                AwaitsResult: IsObservedAsyncDisposal(operation)));
+        return calls.SelectMany(call => ExecutedMethods(call.Method, compilation).Select(method =>
+            (call.Operation, method, call.AwaitsResult && HttpSymbols.Same(method, call.Method))));
     }
 
     private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve) => operation switch

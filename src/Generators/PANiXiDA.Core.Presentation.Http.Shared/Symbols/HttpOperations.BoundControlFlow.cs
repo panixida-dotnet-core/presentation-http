@@ -12,7 +12,7 @@ internal static partial class HttpOperations
     internal static IEnumerable<IInvocationOperation> BoundInvocations(IOperation body, Func<IOperation, IOperation>? resolve = null) =>
         BoundOperations(body, resolve is not null ? BoundResolver(body, resolve) : null).OfType<IInvocationOperation>().Where(call => !call.IsImplicit);
 
-    internal static IEnumerable<(IOperation Operation, IMethodSymbol Method)> BoundCalls(IOperation body, Compilation compilation,
+    internal static IEnumerable<(IOperation Operation, IMethodSymbol Method, bool AwaitsResult)> BoundCalls(IOperation body, Compilation compilation,
         Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).SelectMany(operation => SourceCalls(operation, compilation, resolve));
 
@@ -153,7 +153,7 @@ internal static partial class HttpOperations
         return ReturnsOnlyBoolean(ShortCircuitTruthOperator(binary, compilation), compilation, value: true);
     }
 
-    private static bool ReturnsOnlyBoolean(IMethodSymbol? method, Compilation compilation, bool value)
+    private static bool ReturnsOnlyBoolean(IMethodSymbol? method, Compilation compilation, bool value, bool awaitsResult = false)
     {
         if (method is null || !CanInspectImplementation(method, compilation))
         {
@@ -162,7 +162,9 @@ internal static partial class HttpOperations
 
         var returns = MethodBodies(method, compilation, CancellationToken.None).SelectMany(body => ReturnValues(body, compilation))
             .OfType<IOperation>().ToArray();
-        return returns.Length > 0 && returns.All(result => result.ConstantValue.Value is bool constant && constant == value);
+        var unwrapResult = awaitsResult && !method.IsAsync;
+        return returns.Length > 0 && returns.All(result =>
+            (unwrapResult ? FrameworkTaskResult(Unwrap(result)!, compilation) : result)?.ConstantValue.Value is bool constant && constant == value);
     }
 
     private static bool IsReachable(IReturnOperation result, Compilation compilation) => result.Syntax is not ReturnStatementSyntax statement

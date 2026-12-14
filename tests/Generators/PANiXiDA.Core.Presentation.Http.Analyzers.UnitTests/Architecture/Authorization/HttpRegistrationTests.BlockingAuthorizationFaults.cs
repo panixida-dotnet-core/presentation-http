@@ -120,6 +120,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("CheckNullDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("CheckVirtualDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("CheckHiddenDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("EnumerateWithAcquisitionFault().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("EnumerateWithAdvanceFault().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("EnumerateWithCleanupFault().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("EnumerateWithCurrentFault().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("EnumerateNoValues().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Task.Run(action: () => FailScheduled()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.Run(FailAsync).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.Run(() => Choose(true)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
@@ -294,6 +299,7 @@ public sealed partial class HttpRegistrationTests
             {{ObservedTaskFieldFixtures}}
             {{ObservedTaskCollectionFieldFixtures}}
             {{AsyncDisposalFixtures}}
+            {{AsyncEnumerationFixtures}}
 
             private static Task FailedObservation => Choose(true);
 

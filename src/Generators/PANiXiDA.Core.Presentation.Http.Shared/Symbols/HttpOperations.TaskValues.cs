@@ -9,10 +9,13 @@ internal static partial class HttpOperations
         value switch
         {
             IObjectCreationOperation creation => WrappedTaskValue(creation, compilation),
-            IInvocationOperation { TargetMethod.Name: nameof(ValueTask.AsTask) } conversion
-                when IsFrameworkValueTask(conversion.TargetMethod.ContainingType, compilation) => [conversion.Instance!],
+            IInvocationOperation conversion when ValueTaskAsTaskReceiver(conversion, compilation) is { } task => [task],
             _ => TaskValueBranches(value, resolve)
         };
+
+    internal static IOperation? ValueTaskAsTaskReceiver(IInvocationOperation call, Compilation compilation) =>
+        call.TargetMethod.Name == nameof(ValueTask.AsTask) && IsFrameworkValueTask(call.TargetMethod.ContainingType, compilation)
+            ? call.Instance : null;
 
     internal static IOperation? FrameworkUnwrappedTask(IInvocationOperation call, Compilation compilation) =>
         call.TargetMethod.Name == nameof(TaskExtensions.Unwrap) && IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskExtensions))

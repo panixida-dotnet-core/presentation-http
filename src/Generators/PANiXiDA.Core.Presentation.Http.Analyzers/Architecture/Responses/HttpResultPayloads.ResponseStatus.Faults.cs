@@ -17,11 +17,11 @@ internal sealed partial class HttpResultPayloads
             && IsResponseExpression(site, declaration, expression, model, scope, required: false);
     }
 
-    private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
-        InspectResponseInvocation(invocation, inspected, target => HttpOperations.IsObservedAsyncDisposal(invocation.Call)
-            ? ObservedResponseDisposalCanFault(target, inspected, escapes) : ResponseTargetCanFault(target, invocation.Scope, inspected, escapes));
+    private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes,
+        bool awaitsResult) => InspectResponseInvocation(invocation, inspected, target => awaitsResult
+            ? ObservedResponseSourceCanFault(target, inspected, escapes) : ResponseTargetCanFault(target, invocation.Scope, inspected, escapes));
 
-    private bool ObservedResponseDisposalCanFault(ResponseScope target, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
+    private bool ObservedResponseSourceCanFault(ResponseScope target, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
         InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes, default)
             || !HttpSymbols.MethodImplementation(target.Method).IsAsync && ObservedResponseBodyCanFault(declaration,
                 symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, escapes));
@@ -60,11 +60,11 @@ internal sealed partial class HttpResultPayloads
             || HttpOperations.BoundTaskObservations(operation, Resolve).Any(observation => reachesFault(observation.Syntax)
                 && ResponseObservationCanFault(observation, scope, inspected, type => escapes(observation.Syntax, type)));
 
-        bool CallCanFault((IOperation Operation, IMethodSymbol Method) call)
+        bool CallCanFault((IOperation Operation, IMethodSymbol Method, bool AwaitsResult) call)
         {
             var site = HttpOperations.SourceCallSite(call.Operation);
             return reachesFault(site) && ResponseHelperCanFault(new ResponseInvocation(call.Operation, scope, call.Method), inspected,
-                type => escapes(site, type));
+                type => escapes(site, type), call.AwaitsResult);
         }
     }
 

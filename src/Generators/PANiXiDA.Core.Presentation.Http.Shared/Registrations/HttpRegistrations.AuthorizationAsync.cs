@@ -71,7 +71,9 @@ internal sealed partial class HttpRegistrations
         }
 
         var compilation = symbols.Compilation;
-        if (HttpOperations.UninterruptedWaitReceiver(call, compilation, operand => BoundMappingOperand(caller, operand)) is { } original)
+        var original = HttpOperations.ValueTaskAsTaskReceiver(call, compilation)
+            ?? HttpOperations.UninterruptedWaitReceiver(call, compilation, operand => BoundMappingOperand(caller, operand));
+        if (original is not null)
         {
             return ObservesMappingTask(HttpOperations.ResolveLocalValue(original, cancellationToken), invocation, caller);
         }

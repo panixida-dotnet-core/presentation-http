@@ -48,6 +48,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "After(route, Task.Delay(1)).WaitAsync(Timeout.InfiniteTimeSpan, new CancellationToken(false)).GetAwaiter().GetResult();", false)]
     [InlineData("void", "After(route, Task.Delay(1)).WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", true)]
     [InlineData("void", "After(route, Task.Delay(1)).WaitAsync(new CancellationToken(true)).GetAwaiter().GetResult();", true)]
+    [InlineData("void", "ValueTaskPolicy(route).AsTask().GetAwaiter().GetResult();", false)]
+    [InlineData("void", "ValueTaskResultPolicy(route).AsTask().Wait();", false)]
+    [InlineData("void", "Task.WhenAll(ValueTaskPolicy(route).AsTask()).Wait();", false)]
+    [InlineData("void", "ValueTaskPolicy(route).AsTask().WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", true)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait();", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait(Timeout.Infinite);", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait(CancellationToken.None);", false)]
@@ -124,6 +128,19 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 route.RequireAuthorization();
+            }
+
+            private static async ValueTask ValueTaskPolicy(RouteHandlerBuilder route)
+            {
+                await Task.Delay(1);
+                route.RequireAuthorization();
+            }
+
+            private static async ValueTask<int> ValueTaskResultPolicy(RouteHandlerBuilder route)
+            {
+                await Task.Delay(1);
+                route.RequireAuthorization();
+                return 1;
             }
 
             private static async Task AuthorizeWhileUsing(RouteHandlerBuilder route, Task ready)

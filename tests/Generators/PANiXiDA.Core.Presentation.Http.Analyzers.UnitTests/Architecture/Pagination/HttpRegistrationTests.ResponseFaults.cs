@@ -74,6 +74,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("CheckPatternDisposalAsync().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("CheckSafeAsyncDisposal().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("CheckVirtualDisposalAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("EnumerateWithAcquisitionFault().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("EnumerateWithAdvanceFault().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("EnumerateNoValues().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("new StoredTaskInit { Replacement = Task.CompletedTask }.Failure.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -262,6 +265,7 @@ public sealed partial class HttpRegistrationTests
             {{ObservedTaskFieldFixtures}}
             {{ObservedTaskCollectionFieldFixtures}}
             {{AsyncDisposalFixtures}}
+            {{AsyncEnumerationFixtures}}
 
             {{CollectionBuilderFixtures}}
 
