@@ -31,6 +31,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { var (allowed, reason) = new Deconstructor(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("using (new DisposableValidator()) { } " + RejectResponse, "", true)]
     [InlineData("try { using (new DisposableValidator()) { } } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("foreach (var item in new EnumerationValidator()) { } " + RejectResponse, "", true)]
+    [InlineData("try { foreach (var item in new EnumerationValidator()) { } } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
@@ -98,6 +100,13 @@ public sealed partial class HttpRegistrationTests
             private sealed class DisposableValidator : IDisposable
             {
                 public void Dispose() => throw new InvalidOperationException();
+            }
+
+            private sealed class EnumerationValidator
+            {
+                public EnumerationValidator GetEnumerator() => throw new InvalidOperationException();
+                public int Current => 0;
+                public bool MoveNext() => false;
             }
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

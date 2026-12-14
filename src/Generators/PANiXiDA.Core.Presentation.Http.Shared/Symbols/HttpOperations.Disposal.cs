@@ -20,8 +20,7 @@ internal static partial class HttpOperations
     private static IMethodSymbol? DisposeMethod(IOperation resource, Compilation compilation)
     {
         var value = Unwrap(resource)!;
-        if (value.ConstantValue is { HasValue: true, Value: null } || value.Type is not INamedTypeSymbol type
-            || !(type.IsSealed || value is IObjectCreationOperation))
+        if (KnownReceiverType(value) is not { } type)
         {
             return null;
         }

@@ -8,8 +8,13 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 internal static partial class HttpOperations
 {
     private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Compilation compilation,
-        Func<IOperation, IOperation> resolve) =>
-        InvokedMethods(operation, compilation, resolve).SelectMany(method => ExecutedMethods(method, compilation)).Select(method => (operation, method));
+        Func<IOperation, IOperation> resolve)
+    {
+        var calls = operation is IForEachLoopOperation { IsAsynchronous: false } loop
+            ? EnumerationCalls(loop, compilation, resolve)
+            : InvokedMethods(operation, compilation, resolve).Select(method => (Operation: operation, Method: method));
+        return calls.SelectMany(call => ExecutedMethods(call.Method, compilation).Select(method => (call.Operation, method)));
+    }
 
     private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve) => operation switch
     {
@@ -117,4 +122,8 @@ internal static partial class HttpOperations
 
     private static bool ReadsProperty(IPropertyReferenceOperation property) => property.Property.ReturnsByRef
         || (property.Parent is not ISimpleAssignmentOperation assignment || assignment.Target != property) && DeconstructionWrite(property) is null;
+
+    private static INamedTypeSymbol? KnownReceiverType(IOperation value) =>
+        value.ConstantValue is not { HasValue: true, Value: null } && value.Type is INamedTypeSymbol type
+            && (type.IsSealed || value is IObjectCreationOperation) ? type : null;
 }

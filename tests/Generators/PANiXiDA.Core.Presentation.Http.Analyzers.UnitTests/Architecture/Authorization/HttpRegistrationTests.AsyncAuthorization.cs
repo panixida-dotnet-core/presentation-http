@@ -81,6 +81,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = After(route, Task.Delay(1)); new OpaqueMapping().GetAwaiter().GetResult();", true)]
     [InlineData("async void", "await using (new OpaqueMapping()) { } route.RequireAuthorization();", true)]
     [InlineData("async void", "route.RequireAuthorization(); await using var resource = new OpaqueMapping();", false)]
+    [InlineData("async void", "route.RequireAuthorization(); await foreach (var item in OpaqueItems()) { }", false)]
     [InlineData("async void", "var gate = Task.CompletedTask; gate = Task.Delay(1); await gate; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.CompletedTask; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.FromResult(1); route.RequireAuthorization();", true)]
@@ -239,6 +240,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static System.Runtime.CompilerServices.TaskAwaiter CreateAwaiter() => Task.CompletedTask.GetAwaiter();
+
+            private static extern System.Collections.Generic.IAsyncEnumerable<int> OpaqueItems();
 
             private sealed class OpaqueMapping : IAsyncDisposable
             {
