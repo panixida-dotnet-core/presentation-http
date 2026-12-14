@@ -6,7 +6,13 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 internal static partial class HttpOperations
 {
     internal static IEnumerable<IOperation>? TaskValueAlternatives(IOperation value, Compilation compilation, Func<IOperation, IOperation> resolve) =>
-        value is IObjectCreationOperation creation ? WrappedTaskValue(creation, compilation) : TaskValueBranches(value, resolve);
+        value switch
+        {
+            IObjectCreationOperation creation => WrappedTaskValue(creation, compilation),
+            IInvocationOperation { TargetMethod.Name: nameof(ValueTask.AsTask) } conversion
+                when IsFrameworkValueTask(conversion.TargetMethod.ContainingType, compilation) => [conversion.Instance!],
+            _ => TaskValueBranches(value, resolve)
+        };
 
     private static IEnumerable<IOperation>? TaskValueBranches(IOperation value, Func<IOperation, IOperation> resolve) => value switch
     {
@@ -21,14 +27,12 @@ internal static partial class HttpOperations
             ? [SelectedBranch(choice, selected)!] : [choice.WhenTrue, choice.WhenFalse!];
 
     private static IOperation[] CoalescedTaskValues(ICoalesceOperation coalesce, IOperation resolved) =>
-        resolved is IArrayCreationOperation or ICollectionExpressionOperation { Type: IArrayTypeSymbol }
+        resolved is IArrayCreationOperation or ICollectionExpressionOperation { ConstructMethod: not { IsStatic: true } }
             ? [coalesce.Value] : CoalesceOperands(coalesce, resolved);
 
     private static IOperation[]? WrappedTaskValue(IObjectCreationOperation creation, Compilation compilation)
     {
-        var type = creation.Type!.OriginalDefinition;
-        if (!HttpSymbols.Same(type, compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTask))
-            && !HttpSymbols.Same(type, compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTaskOfValue)))
+        if (!IsFrameworkValueTask(creation.Type!, compilation))
         {
             return null;
         }
@@ -36,4 +40,8 @@ internal static partial class HttpOperations
         return creation.Arguments.FirstOrDefault(argument => argument.Parameter!.Name == HttpMemberNames.TaskParameter) is { } task
             ? [task.Value] : [];
     }
+
+    private static bool IsFrameworkValueTask(ITypeSymbol type, Compilation compilation) =>
+        HttpSymbols.Same(type.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTask))
+        || HttpSymbols.Same(type.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTaskOfValue));
 }

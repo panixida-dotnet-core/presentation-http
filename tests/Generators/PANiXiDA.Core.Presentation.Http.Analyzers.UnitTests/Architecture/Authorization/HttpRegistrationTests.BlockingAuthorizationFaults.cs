@@ -51,6 +51,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = new ValueTask<int>(task: Task.FromException<int>(new InvalidOperationException())).Result;", "InvalidOperationException", true)]
     [InlineData("_ = new ValueTask<Task>(result: Task.FromException(new InvalidOperationException())).Result;", "InvalidOperationException", false)]
     [InlineData("new ValueTask(Task.CompletedTask).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("ValueTask.FromException(new InvalidOperationException()).AsTask().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = ValueTask.FromException<int>(new InvalidOperationException()).AsTask().Result;", "AggregateException", true)]
+    [InlineData("ValueTask.FromCanceled(new CancellationToken(true)).AsTask().GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("ValueTask.CompletedTask.AsTask().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new FakeAwaitable().AsTask().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("var pending = new Task(() => { }); pending.RunSynchronously(); pending.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
@@ -127,6 +132,17 @@ public sealed partial class HttpRegistrationTests
 
             private static Task JoinCoalescedTasks(Task[]? tasks) => Task.WhenAll(tasks ?? new[] { FailAsync() });
 
+            private static Task JoinCoalescedSequence(System.Collections.Generic.IEnumerable<Task>? tasks) =>
+                Task.WhenAll(tasks ?? new[] { FailAsync() });
+
+            [System.Runtime.CompilerServices.CollectionBuilder(typeof(CustomTaskListBuilder), nameof(CustomTaskListBuilder.Build))]
+            private sealed class CustomTaskList : System.Collections.Generic.List<Task>;
+
+            private static class CustomTaskListBuilder
+            {
+                public static CustomTaskList Build(ReadOnlySpan<Task> values) => null!;
+            }
+
             private static Task JoinConditionalSpread(bool fail) => Task.WhenAll((Task[])[.. (fail ? new[] { FailAsync() } : Array.Empty<Task>())]);
 
             private static void PollConditionalTasks(bool pending) =>
@@ -156,6 +172,11 @@ public sealed partial class HttpRegistrationTests
 
                 internal static CancellationToken GetCanceledToken() => new(true);
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
+            }
+
+            private sealed class FakeAwaitable
+            {
+                public Task AsTask() => Task.CompletedTask;
             }
 
             private sealed class PendingFixture
