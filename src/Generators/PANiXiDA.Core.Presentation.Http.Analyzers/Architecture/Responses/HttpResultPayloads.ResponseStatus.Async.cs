@@ -23,7 +23,8 @@ internal sealed partial class HttpResultPayloads
         while (task is IInvocationOperation call)
         {
             var receiver = HttpOperations.ValueTaskAsTaskReceiver(call, symbols.Compilation)
-                ?? HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope));
+                ?? HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope))
+                ?? ResponseTaskResult(HttpOperations.FrameworkUnwrappedTask(call, symbols.Compilation), depth: 1);
             if (receiver is null)
             {
                 return call;
@@ -33,6 +34,24 @@ internal sealed partial class HttpResultPayloads
         }
 
         return task;
+    }
+
+    private IOperation? ResponseTaskResult(IOperation? task, int depth)
+    {
+        var source = HttpOperations.ResolveLocalValue(task, cancellationToken);
+        if (source is null)
+        {
+            return null;
+        }
+
+        var compilation = symbols.Compilation;
+        if (source is IInvocationOperation call && HttpOperations.FrameworkUnwrappedTask(call, compilation) is { } outer)
+        {
+            return ResponseTaskResult(outer, depth + 1);
+        }
+
+        var result = HttpOperations.FrameworkTaskResult(source, compilation);
+        return depth == 1 ? result : ResponseTaskResult(result, depth - 1);
     }
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)

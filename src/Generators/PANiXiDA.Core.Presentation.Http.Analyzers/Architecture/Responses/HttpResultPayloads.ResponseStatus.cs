@@ -42,28 +42,19 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ResponseStatusAfter(SyntaxNode expression, SyntaxNode declaration, SyntaxNode? returnSite,
+        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk) => expression switch
+        {
+            IfStatementSyntax conditional => ResponseStatusAfterConditional(conditional, declaration, returnSite, model, scope, inspected, nonOk),
+            ConditionalExpressionSyntax conditional => ResponseStatusAfterConditional(conditional, declaration, returnSite, model, scope, inspected, nonOk),
+            SwitchStatementSyntax selection => ResponseStatusAfterSwitch(selection, declaration, returnSite, model, scope, inspected, nonOk),
+            TryStatementSyntax attempt => ResponseStatusAfterTry(attempt, declaration, returnSite, model, scope, inspected, nonOk),
+            _ when IsDisposalSite(expression) => ResponseStatusAfterDisposal(expression, declaration, returnSite, model, scope, inspected, nonOk),
+            _ => ResponseStatusAfterOperation(expression, declaration, returnSite, model, scope, inspected, nonOk)
+        };
+
+    private bool ResponseStatusAfterOperation(SyntaxNode expression, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
     {
-        if (expression is IfStatementSyntax conditional)
-        {
-            return ResponseStatusAfterConditional(conditional, declaration, returnSite, model, scope, inspected, nonOk);
-        }
-
-        if (expression is SwitchStatementSyntax selection)
-        {
-            return ResponseStatusAfterSwitch(selection, declaration, returnSite, model, scope, inspected, nonOk);
-        }
-
-        if (expression is TryStatementSyntax attempt)
-        {
-            return ResponseStatusAfterTry(attempt, declaration, returnSite, model, scope, inspected, nonOk);
-        }
-
-        if (IsDisposalSite(expression))
-        {
-            return ResponseStatusAfterDisposal(expression, declaration, returnSite, model, scope, inspected, nonOk);
-        }
-
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
             && ObservesResponseStatus(expression, scope, required: true)
@@ -101,8 +92,8 @@ internal sealed partial class HttpResultPayloads
     {
         switch (operation)
         {
-            case ISimpleAssignmentOperation { Target: IPropertyReferenceOperation property } assignment when IsResponseStatusProperty(property):
-                return AssignmentWritesResponseStatus(property, assignment.Value, scope, mayWriteOk);
+            case ISimpleAssignmentOperation { Target: IPropertyReferenceOperation property } assignment:
+                return AssignmentWritesResponseStatus(assignment, property, scope, inspected, mayWriteOk);
             case IDeconstructionAssignmentOperation deconstruction:
                 return DeconstructionWritesResponseStatus(deconstruction, scope, mayWriteOk);
         }

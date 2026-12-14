@@ -30,6 +30,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("SetViaValueTask(context, Task.Delay(1)).AsTask().GetAwaiter().GetResult();", false)]
     [InlineData("_ = SetViaValueTaskWithResult(context, Task.Delay(1)).AsTask().Result;", false)]
     [InlineData("await Task.WhenAll(SetViaValueTask(context, Task.Delay(1)).AsTask().WaitAsync(CancellationToken.None));", false)]
+    [InlineData("await Task.FromResult(SetAfterAwait(context, Task.Delay(1))).Unwrap();", false)]
+    [InlineData("var outer = Task.FromResult(SetAfterAwait(context, Task.Delay(1))); TaskExtensions.Unwrap(outer).GetAwaiter().GetResult();", false)]
+    [InlineData("await Task.WhenAll(Task.FromResult(SetAfterAwait(context, Task.Delay(1))).Unwrap());", false)]
+    [InlineData("await Task.FromResult(Task.FromResult(SetAfterAwait(context, Task.Delay(1)))).Unwrap().Unwrap();", false)]
+    [InlineData("await Task.FromResult(Task.CompletedTask).Unwrap();", true)]
+    [InlineData("await IndeterminateOuterTask.Unwrap();", true)]
+    [InlineData("await OtherTaskConversion.Unwrap(Task.FromResult(SetAfterAwait(context, new TaskCompletionSource().Task)));", true)]
     [InlineData("_ = SetViaValueTask(context, new TaskCompletionSource().Task); await new OtherTaskConversion().AsTask();", true)]
     [InlineData("await SetAfterAwait(context, Task.Delay(1)).WaitAsync(Timeout.InfiniteTimeSpan).WaitAsync(CancellationToken.None).ConfigureAwait(false);", false)]
     [InlineData("var pending = SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None); pending.GetAwaiter().GetResult();", false)]
@@ -226,7 +233,11 @@ public sealed partial class HttpRegistrationTests
             private sealed class OtherTaskConversion
             {
                 public Task AsTask() => Task.CompletedTask;
+
+                public static Task Unwrap(Task<Task> task) => Task.CompletedTask;
             }
+
+            private static extern Task<Task> IndeterminateOuterTask { get; }
 
             private static async Task SetAfterOptionalWait(HttpContext context, bool wait)
             {

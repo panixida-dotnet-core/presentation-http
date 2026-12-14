@@ -22,7 +22,24 @@ internal sealed partial class HttpResultPayloads
     private static int ResponseEffectOrder(SyntaxNode node) => node is BaseObjectCreationExpressionSyntax { Initializer: { } initializer }
         ? initializer.SpanStart : HttpOperations.SuspensionSite(node).Span.End;
 
-    private static bool IsResponseBranch(SyntaxNode node) => node is IfStatementSyntax or SwitchStatementSyntax or TryStatementSyntax;
+    private static bool IsResponseBranch(SyntaxNode node) =>
+        node is IfStatementSyntax or ConditionalExpressionSyntax or SwitchStatementSyntax or TryStatementSyntax;
+
+    private bool ResponseStatusAfterConditional(ConditionalExpressionSyntax conditional, SyntaxNode declaration, SyntaxNode? returnSite,
+        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
+    {
+        if (!IsResponseExpression(conditional, declaration, returnSite, model, scope, required: true))
+        {
+            return nonOk && !MayRestoreOkIn(conditional, declaration, returnSite, model, scope, inspected);
+        }
+
+        var beforeBranches = ResponseStatusIn(conditional.Condition, declaration, model, scope, inspected, nonOk);
+        var choice = scope.SelectedResultBranch(conditional) is { } selected
+            ? conditional.WhenTrue.Span.Contains(selected.Span)
+            : ResponseCondition(conditional.Condition, model, scope);
+        return (choice == false || ResponseStatusIn(conditional.WhenTrue, conditional, model, scope, inspected, beforeBranches))
+            && (choice == true || ResponseStatusIn(conditional.WhenFalse, conditional, model, scope, inspected, beforeBranches));
+    }
 
     private bool ResponseStatusAfterConditional(IfStatementSyntax conditional, SyntaxNode declaration, SyntaxNode? returnSite,
         SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
