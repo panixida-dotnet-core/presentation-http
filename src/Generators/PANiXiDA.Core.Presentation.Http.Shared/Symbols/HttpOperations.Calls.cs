@@ -22,13 +22,20 @@ internal static partial class HttpOperations
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
         IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
-        _ => OperatorAndOrdinaryCalls(operation, resolve)
+        _ => OperatorAndOrdinaryCalls(operation, compilation, resolve)
     };
 
-    private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Func<IOperation, IOperation> resolve)
+    private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
+        var truthOperator = ShortCircuitTruthOperator(operation, compilation);
+        if (truthOperator is not null)
+        {
+            yield return truthOperator;
+        }
+
         var (sourceOperator, first, second, lifted) = SourceOperator(operation);
-        if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve)))
+        if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve))
+            && !ReturnsOnlyBoolean(truthOperator, compilation, value: true))
         {
             yield return sourceOperator;
         }

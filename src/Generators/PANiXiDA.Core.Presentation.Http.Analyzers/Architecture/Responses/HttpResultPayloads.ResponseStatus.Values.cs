@@ -41,11 +41,8 @@ internal sealed partial class HttpResultPayloads
 
     private bool ConditionalStatusCanBeOk(IConditionalOperation conditional, ResponseScope scope)
     {
-        var choice = ConditionValue(conditional.Condition, scope);
+        var choice = HttpOperations.BoundBoolean(conditional.Condition, operand => ResponseArgumentOrigin(operand, scope));
         return choice != false && MayAssignOkStatus(conditional.WhenTrue, scope)
             || choice != true && MayAssignOkStatus(conditional.WhenFalse!, scope);
     }
-
-    private bool? ConditionValue(IOperation condition, ResponseScope scope) =>
-        ResponseArgumentOrigin(condition, scope).ConstantValue.Value as bool?;
 }

@@ -17,7 +17,7 @@ internal static partial class HttpOperations
         var exactEnumeratorType = getEnumerator?.ReturnType is INamedTypeSymbol { IsSealed: true } enumeratorType ? enumeratorType : null;
         var moveNext = EnumerationImplementation(info.MoveNextMethod, exactEnumeratorType);
         var dispose = EnumerationImplementation(info.DisposeMethod, exactEnumeratorType);
-        var elementCalls = IsEmptyEnumeration(collection, compilation, resolve) || NeverMovesNext(moveNext, compilation)
+        var elementCalls = IsEmptyEnumeration(collection, compilation, resolve) || ReturnsOnlyBoolean(moveNext, compilation, value: false)
             ? [] : EnumerationElementCalls(loop, info, exactEnumeratorType, resolve);
 
         return new[] { getEnumerator, moveNext }.OfType<IMethodSymbol>().Select(method => (loop.Collection, method)).Concat(elementCalls)
@@ -39,16 +39,4 @@ internal static partial class HttpOperations
             HttpSymbols.Same(method.ContainingType, compilation.GetSpecialType(SpecialType.System_Array)),
         _ => false
     };
-
-    private static bool NeverMovesNext(IMethodSymbol? method, Compilation compilation)
-    {
-        if (method is null || !CanInspectImplementation(method, compilation))
-        {
-            return false;
-        }
-
-        var returns = MethodBodies(method, compilation, CancellationToken.None).SelectMany(body => ReturnValues(body, compilation))
-            .OfType<IOperation>().ToArray();
-        return returns.Length > 0 && returns.All(value => value.ConstantValue.Value is false);
-    }
 }

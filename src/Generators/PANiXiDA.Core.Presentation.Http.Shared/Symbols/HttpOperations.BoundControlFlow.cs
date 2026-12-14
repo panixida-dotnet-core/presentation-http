@@ -54,9 +54,10 @@ internal static partial class HttpOperations
         {
             IConditionalOperation conditional when BoundBoolean(conditional.Condition, resolve) is { } selected =>
                 new[] { conditional.Condition, SelectedBranch(conditional, selected) }.OfType<IOperation>(),
-            IBinaryOperation binary when ShortCircuitValue(binary, resolve).HasValue => [binary.LeftOperand],
+            IBinaryOperation binary when ShortCircuitValue(binary, resolve).HasValue || UserDefinedShortCircuits(binary) => [binary.LeftOperand],
             ICoalesceOperation coalesce when resolve(coalesce.Value).ConstantValue is { HasValue: true, Value: { } } => [coalesce.Value],
             IConditionalAccessOperation access when resolve(access.Operation).ConstantValue is { HasValue: true, Value: null } => [access.Operation],
+            ICatchClauseOperation { Filter: { } filter } when BoundBoolean(filter, resolve) is false => [filter],
             IWhileLoopOperation { ConditionIsTop: true, Condition: { } condition } when BoundBoolean(condition, resolve) is false => [condition],
             IWhileLoopOperation { ConditionIsTop: false } loop when SkipsLoopTail(loop, resolve) => [loop.Body],
             IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
@@ -93,15 +94,48 @@ internal static partial class HttpOperations
         {
             { ConstantValue.Value: bool value } => value,
             IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation => !BoundBoolean(negation.Operand, resolve),
-            IBinaryOperation binary => ShortCircuitValue(binary, resolve),
+            IBinaryOperation
+            { OperatorMethod: null, Type.SpecialType: SpecialType.System_Boolean, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
+                binary => BoundConditionalBoolean(binary, resolve),
             _ => null
         };
+    }
+
+    private static bool? BoundConditionalBoolean(IBinaryOperation binary, Func<IOperation, IOperation> resolve)
+    {
+        var shortCircuit = binary.OperatorKind == BinaryOperatorKind.ConditionalOr;
+        var left = BoundBoolean(binary.LeftOperand, resolve);
+        if (left == shortCircuit)
+        {
+            return left;
+        }
+
+        var right = BoundBoolean(binary.RightOperand, resolve);
+        return left.HasValue || right == shortCircuit ? right : null;
     }
 
     private static bool? ShortCircuitValue(IBinaryOperation binary, Func<IOperation, IOperation> resolve) =>
         binary is { OperatorMethod: null, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
         && BoundBoolean(binary.LeftOperand, resolve) is { } left && left == (binary.OperatorKind == BinaryOperatorKind.ConditionalOr)
             ? left : null;
+
+    private static bool UserDefinedShortCircuits(IBinaryOperation binary)
+    {
+        var compilation = binary.SemanticModel!.Compilation;
+        return ReturnsOnlyBoolean(ShortCircuitTruthOperator(binary, compilation), compilation, value: true);
+    }
+
+    private static bool ReturnsOnlyBoolean(IMethodSymbol? method, Compilation compilation, bool value)
+    {
+        if (method is null || !CanInspectImplementation(method, compilation))
+        {
+            return false;
+        }
+
+        var returns = MethodBodies(method, compilation, CancellationToken.None).SelectMany(body => ReturnValues(body, compilation))
+            .OfType<IOperation>().ToArray();
+        return returns.Length > 0 && returns.All(result => result.ConstantValue.Value is bool constant && constant == value);
+    }
 
     private static bool IsReachable(IReturnOperation result, Compilation compilation) => result.Syntax is not ReturnStatementSyntax statement
         || compilation.GetSemanticModel(statement.SyntaxTree).AnalyzeControlFlow(statement).StartPointIsReachable;

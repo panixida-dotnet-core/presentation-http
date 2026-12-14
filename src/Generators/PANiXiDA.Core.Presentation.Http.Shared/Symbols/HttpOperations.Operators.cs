@@ -28,6 +28,33 @@ internal static partial class HttpOperations
         return second is null ? [first!] : [first!, second];
     }
 
+    private static IMethodSymbol? ShortCircuitTruthOperator(IOperation operation, Compilation compilation) => operation switch
+    {
+        IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd, OperatorMethod: { } method } =>
+            FindTruthOperator(method, WellKnownMemberNames.FalseOperatorName, compilation),
+        IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalOr, OperatorMethod: { } method } =>
+            FindTruthOperator(method, WellKnownMemberNames.TrueOperatorName, compilation),
+        _ => null
+    };
+
+    private static IMethodSymbol? FindTruthOperator(IMethodSymbol binary, string name, Compilation compilation)
+    {
+        var operand = binary.Parameters[0].Type;
+        for (INamedTypeSymbol? type = binary.ContainingType; type is not null; type = type.BaseType)
+        {
+            var candidates = type.GetMembers(name).OfType<IMethodSymbol>().Where(method => method.MethodKind == MethodKind.UserDefinedOperator).ToArray();
+            var exact = candidates.FirstOrDefault(method => HttpSymbols.Same(operand, method.Parameters[0].Type));
+            var selected = exact ?? HttpSymbols.SingleOrDefaultIfUnique(candidates.Where(method =>
+                compilation.ClassifyCommonConversion(operand, method.Parameters[0].Type).IsImplicit));
+            if (selected is not null)
+            {
+                return selected;
+            }
+        }
+
+        return null;
+    }
+
     private static bool HasNullOperand(IOperation first, IOperation? second, Func<IOperation, IOperation> resolve) =>
         IsNullOperand(first, resolve) || second is not null && IsNullOperand(second, resolve);
 
