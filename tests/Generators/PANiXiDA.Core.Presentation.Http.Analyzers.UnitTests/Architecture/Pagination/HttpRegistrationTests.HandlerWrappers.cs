@@ -98,6 +98,35 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
     }
 
+    [Theory(DisplayName = "Captured conditions determine which statements return from a mapped handler")]
+    [InlineData("true", "if (select) return " + PageOk + "; return " + OtherOk + ";", false)]
+    [InlineData("false", "if (select) return " + PageOk + "; return " + OtherOk + ";", true)]
+    [InlineData("Enabled", "if (select) return " + PageOk + "; return " + OtherOk + ";", true)]
+    [InlineData("false", "if (!select) return " + PageOk + "; return " + OtherOk + ";", false)]
+    [InlineData("true", "switch (select) { case true: return " + PageOk + "; } return " + OtherOk + ";", false)]
+    [InlineData("false", "switch (select) { case true: return " + PageOk + "; } return " + OtherOk + ";", true)]
+    [InlineData("true", "try { if (select) return " + PageOk + "; } finally { } return " + OtherOk + ";", false)]
+    public async Task PaginationInBoundHandlerBranches(string argument, string statements, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, CreateHandler({{argument}})).Produces<PaginationResult<string>>();
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static Func<PaginationParameters, IResult> CreateHandler(bool select) => paging =>
+            {
+                {{statements}}
+            };
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+    }
+
     [Theory(DisplayName = "Pagination follows the fallback of a coalesced route or callback delegate")]
     [InlineData("optional ?? Handle", PageOk, false)]
     [InlineData("optional ?? Handle", OtherOk, true)]

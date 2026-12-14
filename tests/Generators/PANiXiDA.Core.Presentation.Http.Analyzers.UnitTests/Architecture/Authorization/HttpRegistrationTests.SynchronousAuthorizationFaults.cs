@@ -61,6 +61,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexerSetter(route, true, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexerSetter(route, false, true); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveSetter(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundSetter(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIncrementSetter(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDecrementSetter(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCoalescingSetter(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCoalescingSetter(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterComputedSetter(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterLocalWrites(route); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -351,6 +358,68 @@ public sealed partial class HttpRegistrationTests
             private static void AuthorizeAfterRecursiveSetter(RouteHandlerBuilder route)
             {
                 RecursiveSetter = false;
+                route.RequireAuthorization();
+            }
+
+            private static int Counter
+            {
+                get => 0;
+                set => throw new InvalidOperationException();
+            }
+
+            private static Action? OptionalValidation
+            {
+                get => null;
+                set => value?.Invoke();
+            }
+
+            private static bool ComputedValidation
+            {
+                get => true;
+                set
+                {
+                    if (value) throw new InvalidOperationException();
+                }
+            }
+
+            private static void AuthorizeAfterCompoundSetter(RouteHandlerBuilder route)
+            {
+                Counter += 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterIncrementSetter(RouteHandlerBuilder route)
+            {
+                Counter++;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterDecrementSetter(RouteHandlerBuilder route)
+            {
+                --Counter;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterCoalescingSetter(RouteHandlerBuilder route, bool fail)
+            {
+                OptionalValidation ??= () =>
+                {
+                    if (fail) throw new InvalidOperationException();
+                };
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterComputedSetter(RouteHandlerBuilder route)
+            {
+                ComputedValidation |= false;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterLocalWrites(RouteHandlerBuilder route)
+            {
+                var count = 0;
+                count += 1;
+                count++;
                 route.RequireAuthorization();
             }
 

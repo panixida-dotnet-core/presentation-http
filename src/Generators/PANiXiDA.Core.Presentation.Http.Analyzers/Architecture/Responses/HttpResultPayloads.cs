@@ -59,10 +59,12 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
         return HttpOperations.MethodBodies(method, symbols.Compilation, cancellationToken).SelectMany(body => Returns(body, path));
     }
 
-    private IEnumerable<Payload> Returns(IOperation? operation, ResultPath visited)
+    private IEnumerable<Payload> Returns(IOperation operation, ResultPath visited)
     {
-        return HttpOperations.ReturnValues(operation, reachableOnly ? symbols.Compilation : null)
-            .SelectMany(value => ReadPayloads(value, visited.AtReturn(value?.Syntax)));
+        var returns = reachableOnly
+            ? HttpOperations.BoundReturnValues(operation, symbols.Compilation, BoundPayloadOperand)
+            : HttpOperations.ReturnValues(operation, reachabilityCompilation: null);
+        return returns.SelectMany(value => ReadPayloads(value, visited.AtReturn(value?.Syntax)));
     }
 
     private IEnumerable<Payload> ReadPayloads(IOperation? operation, ResultPath visited)

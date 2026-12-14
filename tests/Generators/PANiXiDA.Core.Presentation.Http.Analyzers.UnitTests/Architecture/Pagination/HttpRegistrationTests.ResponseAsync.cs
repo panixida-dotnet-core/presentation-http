@@ -99,6 +99,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAfterSetter(context, usePage);", true)]
     [InlineData("await RejectAfterSetter(context, usePage);", false)]
     [InlineData("_ = RejectBeforeSetter(context);", false)]
+    [InlineData("_ = RejectAfterCounterUpdate(context);", true)]
+    [InlineData("_ = RejectBeforeCounterUpdate(context);", false)]
     [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
@@ -394,6 +396,26 @@ public sealed partial class HttpRegistrationTests
                 context.Response.StatusCode = 404;
                 FaultingSetter = true;
                 await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterCounterUpdate(HttpContext context)
+            {
+                Counter++;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectBeforeCounterUpdate(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                Counter += 1;
+                await Task.CompletedTask;
+            }
+
+            private static int Counter
+            {
+                get => 0;
+                set => throw new InvalidOperationException();
             }
 
             private sealed class Validator

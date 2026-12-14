@@ -10,23 +10,21 @@ internal static partial class HttpOperations
     internal static bool IsSourceCall(IOperation operation) => !operation.IsImplicit && operation switch
     {
         IInvocationOperation or IObjectCreationOperation { Constructor: not null } => true,
-        ISimpleAssignmentOperation { Target: IPropertyReferenceOperation { Property.SetMethod: not null } } => true,
         IPropertyReferenceOperation { Property.GetMethod: not null } property => ReadsProperty(property),
-        _ => false
+        _ => WrittenProperty(operation)?.Property.SetMethod is not null
     };
 
     internal static IMethodSymbol SourceMethod(IOperation call) => call switch
     {
         IInvocationOperation invocation => invocation.TargetMethod,
         IObjectCreationOperation creation => creation.Constructor!,
-        ISimpleAssignmentOperation assignment => ((IPropertyReferenceOperation)assignment.Target).Property.SetMethod!,
-        _ => ((IPropertyReferenceOperation)call).Property.GetMethod!
+        IPropertyReferenceOperation property => property.Property.GetMethod!,
+        _ => WrittenProperty(call)!.Property.SetMethod!
     };
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) =>
-        call is ISimpleAssignmentOperation { Target: IPropertyReferenceOperation property } assignment
-        && parameter.Ordinal == property.Property.Parameters.Length
-            ? [assignment.Value]
+        WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length
+            ? [WrittenValue(call!)]
             : CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value);
 
     internal static bool SameCallArgumentOrigins(IOperation? left, IOperation? right, Func<IOperation, IOperation> leftOrigin,
@@ -36,7 +34,7 @@ internal static partial class HttpOperations
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
         var values = CallArguments(call).Select(argument => argument.Value);
-        return call is ISimpleAssignmentOperation assignment ? values.Append(assignment.Value) : values;
+        return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
 
     private static ImmutableArray<IArgumentOperation> CallArguments(IOperation? call) => call switch
@@ -44,14 +42,28 @@ internal static partial class HttpOperations
         IInvocationOperation invocation => invocation.Arguments,
         IObjectCreationOperation creation => creation.Arguments,
         IPropertyReferenceOperation property => property.Arguments,
-        ISimpleAssignmentOperation assignment => ((IPropertyReferenceOperation)assignment.Target).Arguments,
-        _ => []
+        _ => WrittenProperty(call)?.Arguments ?? []
     };
 
     private static bool MatchesCallParameter(IOperation? call, IArgumentOperation argument, IParameterSymbol parameter) =>
-        call is IPropertyReferenceOperation or ISimpleAssignmentOperation or IInvocationOperation { TargetMethod.MethodKind: MethodKind.DelegateInvoke }
+        call is IPropertyReferenceOperation or IAssignmentOperation or IIncrementOrDecrementOperation
+            or IInvocationOperation { TargetMethod.MethodKind: MethodKind.DelegateInvoke }
             ? argument.Parameter!.Ordinal == parameter.Ordinal
             : HttpSymbols.Same(argument.Parameter!.OriginalDefinition, parameter.OriginalDefinition);
+
+    private static IPropertyReferenceOperation? WrittenProperty(IOperation? operation) => operation switch
+    {
+        IAssignmentOperation { Target: IPropertyReferenceOperation property } => property,
+        IIncrementOrDecrementOperation { Target: IPropertyReferenceOperation property } => property,
+        _ => null
+    };
+
+    private static IOperation WrittenValue(IOperation operation) => operation switch
+    {
+        ISimpleAssignmentOperation assignment => assignment.Value,
+        ICoalesceAssignmentOperation assignment => assignment.Value,
+        _ => operation
+    };
 
     private static bool ReadsProperty(IPropertyReferenceOperation property)
     {
