@@ -30,24 +30,22 @@ internal sealed partial class HttpRegistrations
             return alternatives.SelectMany(value => ObservedTaskFaultTypes(origin.With(value)));
         }
 
-        if (origin.Operation is not IInvocationOperation invocation)
+        if (origin.Operation is IInvocationOperation invocation)
         {
-            return [];
+            if (HttpOperations.FrameworkTaskFault(invocation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
+            {
+                return [fault];
+            }
+
+            if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
+            {
+                return HttpOperations.ObservedAggregateTaskMembers(invocation, symbols.Compilation, origin.Scope, MappingTaskCollectionSources,
+                        (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
+                    .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation)));
+            }
         }
 
-        if (HttpOperations.FrameworkTaskFault(invocation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
-        {
-            return [fault];
-        }
-
-        if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
-        {
-            return HttpOperations.ObservedAggregateTaskMembers(invocation, symbols.Compilation, origin.Scope, MappingTaskCollectionSources,
-                    (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
-                .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation)));
-        }
-
-        return ResultScopes(FaultSources(origin.Scope, invocation)).SelectMany(ObservedMethodFaultTypes);
+        return ObservedMappingSources(origin.Operation, origin.Scope).SelectMany(ObservedMethodFaultTypes);
     }
 
     private IEnumerable<HttpOperations.FaultType> ObservedMethodFaultTypes(MappingScope scope) => HttpSymbols.MethodImplementation(scope.Method).IsAsync
@@ -61,8 +59,14 @@ internal sealed partial class HttpRegistrations
             return ParameterSource(scope, parameter) is { } source ? [(source.Operation, source.Scope)] : [];
         }
 
-        var factories = operation is IInvocationOperation call ? FaultSources(scope, call)
-            : InspectFaultSource(scope, operation, ((IPropertyReferenceOperation)operation).Property.GetMethod!);
-        return ResultScopes(factories).SelectMany(ReachableReturnedValues).Select(value => (value.Operation, value.Scope));
+        return ObservedMappingSources(operation, scope).SelectMany(ReachableReturnedValues).Select(value => (value.Operation, value.Scope));
     }
+
+    private IEnumerable<MappingScope> ObservedMappingSources(IOperation operation, MappingScope scope) => operation switch
+    {
+        IInvocationOperation call => ResultScopes(FaultSources(scope, call)),
+        IPropertyReferenceOperation property => HttpOperations.PropertyGetters(property)
+            .SelectMany(getter => ResultScopes(InspectFaultSource(scope, property, getter))),
+        _ => []
+    };
 }

@@ -26,26 +26,24 @@ internal sealed partial class HttpResultPayloads
             return alternatives.Any(value => ObservedResponseTaskCanFault(value, origin, inspected, escapes));
         }
 
-        if (operation is not IInvocationOperation call)
+        if (operation is IInvocationOperation call)
         {
-            return false;
+            if (HttpOperations.FrameworkTaskFault(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } fault)
+            {
+                return escapes(fault);
+            }
+
+            if (HttpOperations.IsTaskAggregate(call, symbols.Compilation))
+            {
+                return HttpOperations.ObservedAggregateTaskMembers(call, symbols.Compilation, origin,
+                        (source, memberScope) => ResponseTaskCollectionSources(source, memberScope, inspected),
+                        ResponseArgumentOrigin, cancellationToken)
+                    .Any(member => HttpOperations.AwaitedValue(member.Operation, symbols.Compilation, cancellationToken) is { } value
+                        && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
+            }
         }
 
-        if (HttpOperations.FrameworkTaskFault(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } fault)
-        {
-            return escapes(fault);
-        }
-
-        if (HttpOperations.IsTaskAggregate(call, symbols.Compilation))
-        {
-            return HttpOperations.ObservedAggregateTaskMembers(call, symbols.Compilation, origin,
-                    (source, memberScope) => ResponseTaskCollectionSources(source, memberScope, inspected),
-                    ResponseArgumentOrigin, cancellationToken)
-                .Any(member => HttpOperations.AwaitedValue(member.Operation, symbols.Compilation, cancellationToken) is { } value
-                    && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
-        }
-
-        return InspectResponseInvocation(new ResponseInvocation(call, origin, readsReturnValue: true, matchesAnyTarget: true), inspected,
+        return InspectObservedResponseSource(operation, origin, inspected,
             target => InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes)));
     }
 

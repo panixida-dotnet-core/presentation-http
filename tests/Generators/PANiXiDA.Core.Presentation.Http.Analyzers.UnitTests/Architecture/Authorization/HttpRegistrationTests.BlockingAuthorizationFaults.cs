@@ -57,6 +57,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("ValueTask.CompletedTask.AsTask().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("new FakeAwaitable().AsTask().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("var pending = new Task(() => { }); pending.RunSynchronously(); pending.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("FailedObservation.GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CompletedObservation.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new TaskObservation()[fail: true].GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new TaskObservation()[fail: false].GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("RecursiveObservation.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -129,6 +134,19 @@ public sealed partial class HttpRegistrationTests
                 1 => new[] { FailAsync() },
                 _ => Array.Empty<Task>()
             });
+
+            private static Task FailedObservation => Choose(true);
+
+            private static Task CompletedObservation => Task.CompletedTask;
+
+            private static Task RecursiveObservation => ForwardedObservation;
+
+            private static Task ForwardedObservation => RecursiveObservation;
+
+            private sealed class TaskObservation
+            {
+                public Task this[bool fail] => Choose(fail);
+            }
 
             private static Task[] CreateFaultedTasks() => [Task.FromException(new InvalidOperationException())];
 

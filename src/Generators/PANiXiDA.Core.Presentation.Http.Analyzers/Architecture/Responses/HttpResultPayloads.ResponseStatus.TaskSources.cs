@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
@@ -14,10 +16,7 @@ internal sealed partial class HttpResultPayloads
         }
 
         var values = new List<(IOperation Operation, ResponseScope Scope)>();
-        var invocation = operation is IPropertyReferenceOperation property
-            ? new ResponseInvocation(property, scope, property.Property.GetMethod!)
-            : new ResponseInvocation(operation, scope, readsReturnValue: true, matchesAnyTarget: true);
-        _ = InspectResponseInvocation(invocation, inspected, target => !IsActiveResponseTaskCollection(target)
+        _ = InspectObservedResponseSource(operation, scope, inspected, target => !IsActiveResponseTaskCollection(target)
             && InspectResponseMethod(target, inspected, declaration =>
             {
                 values.AddRange(ReturnedResponseValues(declaration, target).Select(value => (value, target)));
@@ -25,6 +24,16 @@ internal sealed partial class HttpResultPayloads
             }));
         return values;
     }
+
+    private bool InspectObservedResponseSource(IOperation operation, ResponseScope scope, List<ResponseScope> inspected,
+        Func<ResponseScope, bool> inspect) => operation switch
+        {
+            IInvocationOperation call =>
+                InspectResponseInvocation(new ResponseInvocation(call, scope, readsReturnValue: true, matchesAnyTarget: true), inspected, inspect),
+            IPropertyReferenceOperation property => HttpOperations.PropertyGetters(property)
+                .Any(getter => InspectResponseInvocation(new ResponseInvocation(property, scope, getter), inspected, inspect)),
+            _ => false
+        };
 
     private bool IsActiveResponseTaskCollection(ResponseScope target)
     {

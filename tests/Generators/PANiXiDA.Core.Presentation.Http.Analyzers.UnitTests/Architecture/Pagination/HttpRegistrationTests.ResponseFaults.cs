@@ -62,6 +62,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("FailedObservation.GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("CompletedObservation.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("OpaqueObservation.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("new TaskObservation()[fail: true].GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("new TaskObservation()[fail: false].GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("RecursiveObservation.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(FaultedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("Task.WhenAll(CompletedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(new TaskCollection()[fail: true]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -190,6 +196,21 @@ public sealed partial class HttpRegistrationTests
             private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task FailedObservation => Choose(true);
+
+            private static Task CompletedObservation => Task.CompletedTask;
+
+            private static Task OpaqueObservation = Task.CompletedTask;
+
+            private static Task RecursiveObservation => ForwardedObservation;
+
+            private static Task ForwardedObservation => RecursiveObservation;
+
+            private sealed class TaskObservation
+            {
+                public Task this[bool fail] => Choose(fail);
+            }
 
             private static Task[] FaultedTasks => [Task.FromException(new InvalidOperationException())];
 

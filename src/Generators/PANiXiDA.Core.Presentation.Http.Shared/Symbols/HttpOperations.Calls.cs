@@ -70,6 +70,9 @@ internal static partial class HttpOperations
         _ => WrittenProperty(call)?.Property.SetMethod
     };
 
+    internal static IEnumerable<IMethodSymbol> PropertyGetters(IPropertyReferenceOperation property) =>
+        new[] { property.Property.GetMethod }.OfType<IMethodSymbol>();
+
     internal static SyntaxNode SourceCallSite(IOperation call) => call switch
     {
         IPropertyReferenceOperation property when !ReadsProperty(property) => DeconstructionWrite(property)!.Syntax,
