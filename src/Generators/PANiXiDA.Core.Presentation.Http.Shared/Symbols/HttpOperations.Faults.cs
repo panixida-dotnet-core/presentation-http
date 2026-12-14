@@ -6,6 +6,10 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    internal static bool IsFilterEvaluation(SyntaxNode site) => site.Ancestors()
+        .TakeWhile(ancestor => ancestor is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
+        .Any(ancestor => ancestor is CatchFilterClauseSyntax);
+
     internal static FaultType ThrownType(IThrowOperation thrown, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
         if (Unwrap(thrown.Exception) is not { } exception)

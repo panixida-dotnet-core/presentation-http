@@ -6,7 +6,7 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    private bool RunsWith(SyntaxNode convention, SyntaxNode registration)
+    private bool RunsWith(SyntaxNode convention, SyntaxNode registration, MappingScope? scope = null)
     {
         var declaration = convention.FirstAncestorOrSelf<StatementSyntax>();
         var mapping = registration.FirstAncestorOrSelf<StatementSyntax>();
@@ -17,7 +17,16 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        return declaration == mapping || StatementsRunWith(declaration!, mapping!);
+        return declaration == mapping || StatementsRunWith(declaration!, mapping!)
+            || scope is not null && BoundStatementsRunWith(declaration!, mapping!, scope);
+    }
+
+    private bool BoundStatementsRunWith(StatementSyntax declaration, StatementSyntax mapping, MappingScope scope)
+    {
+        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+        var boundDeclaration = OutermostSelectedStatement(declaration, scope, model);
+        var boundMapping = OutermostSelectedStatement(mapping, scope, model);
+        return boundDeclaration == boundMapping || StatementsRunWith(boundDeclaration, boundMapping);
     }
 
     private bool StatementsRunWith(StatementSyntax declaration, StatementSyntax mapping)

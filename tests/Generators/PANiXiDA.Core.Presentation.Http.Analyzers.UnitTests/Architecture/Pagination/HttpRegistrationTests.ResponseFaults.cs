@@ -38,6 +38,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("foreach (bool item in new StatusToken[] { new() }) { } " + RejectResponse, "", true)]
     [InlineData("foreach (bool item in new StatusToken[0]) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
+    [InlineData("try { Fail(); } catch when (FailFilter()) { } catch { } " + RejectResponse, "", false)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
     [InlineData("try { Check(); } finally { " + RejectResponse + " }", "Fail();", false)]
@@ -75,6 +76,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void Fail() => throw new InvalidOperationException();
+
+            private static bool FailFilter() => throw new ArgumentException();
 
             private sealed class InitializerValidator
             {

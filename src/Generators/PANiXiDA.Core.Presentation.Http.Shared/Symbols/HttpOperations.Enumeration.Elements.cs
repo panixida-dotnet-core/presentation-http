@@ -29,10 +29,6 @@ internal static partial class HttpOperations
         && loop.Locals.Any(variable => LiftsType(variable.Type, conversion.ReturnType))
         && (array.Initializer is null || array.Initializer.ElementValues.All(value => IsNullOperand(value, resolve)));
 
-    private static bool LiftsType(ITypeSymbol? nullable, ITypeSymbol underlying) =>
-        nullable is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } type
-        && HttpSymbols.Same(type.TypeArguments[0], underlying);
-
     private static IEnumerable<IOperation> EnumerationElementValues(IForEachLoopOperation loop)
     {
         if (Unwrap(loop.Collection) is not IArrayCreationOperation { Initializer.ElementValues: { IsEmpty: false } elements })

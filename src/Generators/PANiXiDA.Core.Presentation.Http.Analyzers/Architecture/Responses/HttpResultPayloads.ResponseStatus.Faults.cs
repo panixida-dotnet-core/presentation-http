@@ -45,8 +45,8 @@ internal sealed partial class HttpResultPayloads
         }
     }
 
-    private bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect, HttpOperations.FaultType type) => site.Ancestors().OfType<TryStatementSyntax>().Any(attempt =>
-        attempt.Block.Span.Contains(site.Span) && !attempt.Block.Span.Contains(effect.Span)
-        && attempt.Catches.Any(clause => clause.Filter is null && HttpOperations.CatchMatchesFault(clause,
-            symbols.Compilation.GetSemanticModel(clause.SyntaxTree), type, cancellationToken)));
+    private bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect, HttpOperations.FaultType type) => HttpOperations.IsFilterEvaluation(site)
+        || site.Ancestors().OfType<TryStatementSyntax>().Any(attempt => attempt.Block.Span.Contains(site.Span) && !attempt.Block.Span.Contains(effect.Span)
+            && attempt.Catches.Any(clause => clause.Filter is null && HttpOperations.CatchMatchesFault(clause,
+                symbols.Compilation.GetSemanticModel(clause.SyntaxTree), type, cancellationToken)));
 }

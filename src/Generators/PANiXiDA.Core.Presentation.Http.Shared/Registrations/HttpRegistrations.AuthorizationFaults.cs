@@ -32,7 +32,8 @@ internal sealed partial class HttpRegistrations
             .SelectMany(helper => MappingFaultsBefore(helper).Select(fault => (Site: HttpOperations.SourceCallSite(helper.Call!),
                 Type: HttpOperations.PropagatedFault(helper.Method, fault.Type, symbols.Compilation))));
 
-        return local.Concat(nested).Where(fault => !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, fault.Type));
+        return local.Concat(nested).Where(fault => !HttpOperations.IsFilterEvaluation(fault.Site)
+            && !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, fault.Type));
     }
 
     private static bool OccursBetween(SyntaxNode site, SyntaxNode? registration, SyntaxNode? policy) =>

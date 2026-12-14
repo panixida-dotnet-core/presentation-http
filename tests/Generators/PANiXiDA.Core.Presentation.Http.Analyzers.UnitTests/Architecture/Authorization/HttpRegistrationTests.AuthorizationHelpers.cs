@@ -142,6 +142,56 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Registrations and authorization in one helper use the same bound branches")]
+    [InlineData("true", "if (enabled) route.RequireAuthorization();", false)]
+    [InlineData("true", "if (enabled) { route.RequireAuthorization(); }", false)]
+    [InlineData("false", "if (enabled) route.RequireAuthorization();", true)]
+    [InlineData("Environment.TickCount > 0", "if (enabled) route.RequireAuthorization();", true)]
+    [InlineData("false", "if (enabled) { } else { route.RequireAuthorization(); }", false)]
+    [InlineData("true", "if (enabled) { if (Environment.TickCount > 0) return; route.RequireAuthorization(); }", true)]
+    [InlineData("true", "_ = Environment.TickCount > 0 ? route.RequireAuthorization() : route;", true)]
+    public async Task BoundAuthorizationInRegistrationHelper(string argument, string policy, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                {{policy}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Fact(DisplayName = "Registration and authorization can share an enclosing bound branch")]
+    public async Task AuthorizationInNestedBoundRegistrationBranch()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => Register(builder, true);
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                if (enabled)
+                {
+                    var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                    if (enabled) route.RequireAuthorization();
+                }
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Calling but not enumerating an iterator cannot declare authorization")]
     [InlineData("_ = Authorize(route);", true)]
     [InlineData("_ = Authorize(route); route.AllowAnonymous();", false)]

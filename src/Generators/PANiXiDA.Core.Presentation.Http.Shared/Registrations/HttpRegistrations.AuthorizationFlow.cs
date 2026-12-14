@@ -11,7 +11,7 @@ internal sealed partial class HttpRegistrations
     {
         if (ProjectSyntax(mapping, declaration.Scope) is { } projected)
         {
-            return RunsWith(declaration.Syntax, projected) && RunsBeforeMappingSuspends(declaration, projected);
+            return RunsWith(declaration.Syntax, projected, declaration.Scope) && RunsBeforeMappingSuspends(declaration, projected);
         }
 
         return !declaration.Scope.Alternative && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
@@ -41,23 +41,33 @@ internal sealed partial class HttpRegistrations
 
     private bool EntryReachesStatement(StatementSyntax statement, MappingScope scope, SemanticModel model)
     {
-        if (statement.Parent is BlockSyntax block)
-        {
-            return EntryReachesBlockStatement(block, statement, scope, model)
-                && (block.Parent is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax
-                    || EntryReachesStatement(block, scope, model));
-        }
-
-        return statement.Parent switch
-        {
-            IfStatementSyntax branch => EntryCondition(branch, scope, model) is true && EntryReachesStatement(branch, scope, model),
-            ElseClauseSyntax otherwise => EntryReachesElse((IfStatementSyntax)otherwise.Parent!, scope, model),
-            _ => false
-        };
+        var entry = OutermostSelectedStatement(statement, scope, model);
+        return entry.Parent is BlockSyntax
+        { Parent: BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax } body
+            && EntryReachesBlockStatement(body, entry, scope, model);
     }
 
-    private bool EntryReachesElse(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
-        EntryCondition(branch, scope, model) is false && EntryReachesStatement(branch, scope, model);
+    private StatementSyntax OutermostSelectedStatement(StatementSyntax statement, MappingScope scope, SemanticModel model)
+    {
+        while (SelectedStatementContainer(statement, scope, model) is { } container)
+        {
+            statement = container;
+        }
+
+        return statement;
+    }
+
+    private StatementSyntax? SelectedStatementContainer(StatementSyntax statement, MappingScope scope, SemanticModel model) => statement.Parent switch
+    {
+        BlockSyntax block when block.Parent is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
+            && EntryReachesBlockStatement(block, statement, scope, model) => block,
+        IfStatementSyntax branch => EntryCondition(branch, scope, model) is true ? branch : null,
+        ElseClauseSyntax otherwise => SelectedElseContainer((IfStatementSyntax)otherwise.Parent!, scope, model),
+        _ => null
+    };
+
+    private IfStatementSyntax? SelectedElseContainer(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
+        EntryCondition(branch, scope, model) is false ? branch : null;
 
     private bool EntryReachesBlockStatement(BlockSyntax block, StatementSyntax statement, MappingScope scope, SemanticModel model)
     {

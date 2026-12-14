@@ -9,13 +9,20 @@ internal static partial class HttpOperations
 {
     private static (IMethodSymbol? Method, IOperation? FirstOperand, IOperation? SecondOperand, bool IsLifted) SourceOperator(IOperation? operation) => operation switch
     {
-        IConversionOperation conversion => (conversion.OperatorMethod, conversion.Operand, null, false),
+        IConversionOperation conversion => (conversion.OperatorMethod, conversion.Operand, null, IsLiftedConversion(conversion)),
         IUnaryOperation unary => (unary.OperatorMethod, unary.Operand, null, unary.IsLifted),
         IBinaryOperation binary => (binary.OperatorMethod, binary.LeftOperand, binary.RightOperand, binary.IsLifted),
         ICompoundAssignmentOperation compound => (compound.OperatorMethod, compound.Target, compound.Value, compound.IsLifted),
         IIncrementOrDecrementOperation increment => (increment.OperatorMethod, increment.Target, null, increment.IsLifted),
         _ => default
     };
+
+    private static bool IsLiftedConversion(IConversionOperation conversion) => conversion.OperatorMethod is { } method
+        && LiftsType(conversion.Operand.Type, method.Parameters[0].Type) && LiftsType(conversion.Type, method.ReturnType);
+
+    private static bool LiftsType(ITypeSymbol? nullable, ITypeSymbol underlying) =>
+        nullable is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } type
+        && HttpSymbols.Same(type.TypeArguments[0], underlying);
 
     private static ImmutableArray<IOperation> OperatorOperands(IOperation? operation)
     {

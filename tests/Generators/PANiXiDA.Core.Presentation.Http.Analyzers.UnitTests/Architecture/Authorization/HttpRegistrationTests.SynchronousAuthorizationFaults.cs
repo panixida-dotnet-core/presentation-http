@@ -81,6 +81,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionConversion(route); } catch (ArgumentException) { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeBeforeDeconstructionSetter(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterImplicitConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterLiftedConversion(route, null); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterLiftedConversion(route, new ValidationToken()); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitNullableConversion(route, new ValidationToken()); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterNullableConversion(route, null); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterThrowingFilter(route, true); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterThrowingFilter(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterThrowingFilterWithoutFallback(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, true); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, Environment.TickCount > 0); } catch { }", true)]
@@ -742,6 +749,46 @@ public sealed partial class HttpRegistrationTests
             {
                 public static bool operator +(GuardedOutput token, bool fail) => fail ? throw new ArgumentException() : true;
                 public static implicit operator GuardedOutput(bool fail) => fail ? throw new InvalidOperationException() : new();
+            }
+
+            private static void AuthorizeAfterLiftedConversion(RouteHandlerBuilder route, ValidationToken? token)
+            {
+                bool? valid = token;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterNullableConversion(RouteHandlerBuilder route, NullableValidationToken? token)
+            {
+                bool? valid = token;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterExplicitNullableConversion(RouteHandlerBuilder route, ValidationToken? token)
+            {
+                _ = (bool)token;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterThrowingFilter(RouteHandlerBuilder route, bool fail)
+            {
+                try { throw new InvalidOperationException(); }
+                catch when (ThrowInFilter(fail)) { }
+                catch { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterThrowingFilterWithoutFallback(RouteHandlerBuilder route)
+            {
+                try { throw new InvalidOperationException(); }
+                catch when (ThrowInFilter(true)) { }
+                route.RequireAuthorization();
+            }
+
+            private static bool ThrowInFilter(bool fail) => fail ? throw new ArgumentException() : false;
+
+            private readonly struct NullableValidationToken
+            {
+                public static implicit operator bool(NullableValidationToken? token) => throw new InvalidOperationException();
             }
 
             private readonly struct ValidationToken
