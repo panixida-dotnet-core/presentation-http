@@ -278,7 +278,10 @@ internal sealed partial class HttpRegistrations
         internal List<ScopedOperation> Calls { get; } = [];
         internal Dictionary<TextSpan, MappingScope[]> Helpers { get; } = [];
 
-        internal IEnumerable<ScopedOperation> AllCalls() => Calls.Concat(Helpers.Values.SelectMany(helpers => helpers).SelectMany(helper => helper.AllCalls()));
+        internal IEnumerable<MappingScope> SelfAndHelpers() =>
+            Helpers.Values.SelectMany(helpers => helpers).SelectMany(helper => helper.SelfAndHelpers()).Prepend(this);
+
+        internal IEnumerable<ScopedOperation> AllCalls() => SelfAndHelpers().SelectMany(scope => scope.Calls);
 
         internal IMethodSymbol[] MethodPath() => LexicalParent is null ? [Method] : [.. LexicalParent.MethodPath(), Method];
     }

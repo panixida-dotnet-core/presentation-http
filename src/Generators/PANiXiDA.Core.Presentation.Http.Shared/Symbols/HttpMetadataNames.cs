@@ -18,6 +18,8 @@ internal static class HttpMetadataNames
     internal const string DependencyInjectionNamespace = "Microsoft.Extensions.DependencyInjection";
     private const string TasksNamespace = "System.Threading.Tasks";
 
+    internal const string NullReferenceException = "System.NullReferenceException";
+
     internal const string ActivatorUtilitiesConstructorAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ActivatorUtilitiesConstructorAttribute";
     internal const string ApiVersionSet = "Asp.Versioning.Builder.ApiVersionSet";
     internal const string AsParametersAttribute = AspNetHttpNamespace + NamespaceSeparator + "AsParametersAttribute";

@@ -8,7 +8,7 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    internal IEnumerable<PaginationRegistration> ScopedPaginationRegistrations(INamedTypeSymbol endpoint)
+    internal IEnumerable<PaginationRegistration> ScopedPaginationRegistrations(INamedTypeSymbol endpoint, Action<Location, bool> markReachability)
     {
         var map = HttpSymbols.ContractMap(endpoint, symbols.Endpoint);
         if (map is null)
@@ -16,9 +16,12 @@ internal sealed partial class HttpRegistrations
             yield break;
         }
 
-        var calls = MappingCalls(map).AllCalls().ToArray();
+        var scopes = MappingCalls(map).SelfAndHelpers().ToArray();
+        var calls = scopes.SelectMany(scope => scope.Calls).ToArray();
+        var mappings = calls.Where(site => IsRouteRegistration((IInvocationOperation)site.Operation)).ToArray();
+        MarkPaginationReachability(scopes, mappings, markReachability);
         var produces = calls.Where(site => IsMetadata((IInvocationOperation)site.Operation, HttpMemberNames.Produces)).ToArray();
-        foreach (var mapping in calls.Where(site => IsRouteRegistration((IInvocationOperation)site.Operation)))
+        foreach (var mapping in mappings)
         {
             var call = (IInvocationOperation)mapping.Operation;
             var receiver = mapping.With(HttpOperations.Receiver(call)!);
@@ -29,6 +32,18 @@ internal sealed partial class HttpRegistrations
                 var handler = ResolveHandlerValue(mapping.With(HandlerValue(call)));
                 yield return new PaginationRegistration(call, handler, [.. metadata]);
             }
+        }
+    }
+
+    private void MarkPaginationReachability(MappingScope[] scopes, ScopedOperation[] mappings, Action<Location, bool> markReachability)
+    {
+        var reachable = new HashSet<Location>(mappings.Select(mapping => mapping.Syntax.GetLocation()));
+        var candidates = scopes.SelectMany(MappingBodies).Distinct()
+            .SelectMany(body => HttpOperations.BoundInvocations(body)).Where(IsRouteRegistration)
+            .Select(call => call.Syntax.GetLocation()).Distinct();
+        foreach (var location in candidates)
+        {
+            markReachability(location, reachable.Contains(location));
         }
     }
 

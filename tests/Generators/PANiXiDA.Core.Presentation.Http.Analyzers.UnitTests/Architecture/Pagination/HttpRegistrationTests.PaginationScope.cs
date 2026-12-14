@@ -116,6 +116,66 @@ public sealed partial class HttpRegistrationTests
         diagnostic.Location.SourceTree!.FilePath.ShouldEndWith("Routes.cs");
     }
 
+    [Theory(DisplayName = "Unbound pagination checks respect registration reachability at each known mapping call")]
+    [InlineData("Register(builder, false);", false)]
+    [InlineData("Register(builder, true);", true)]
+    [InlineData("Register(builder, false); Register(builder, true);", true)]
+    [InlineData("Register(builder, true); Register(builder, false);", true)]
+    [InlineData("Register(builder, Environment.TickCount > 0);", true)]
+    [InlineData("", true)]
+    public async Task PaginationInBoundMappingBranches(string mapping, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{mapping}}
+            }
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                if (enabled) builder.MapGet(builder.Route, Handle);
+            }
+
+            private static IResult Handle([AsParameters] PaginationParameters paging) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
+    }
+
+    [Theory(DisplayName = "A registration skipped by one endpoint remains checked when another endpoint executes it")]
+    [InlineData("false", "false", false)]
+    [InlineData("false", "true", true)]
+    [InlineData("true", "false", true)]
+    [InlineData("true", "true", true)]
+    public async Task PaginationInSharedBoundMappings(string first, string second, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $"public void Map(EndpointMapBuilder builder) => Routes.Register(builder, {first});");
+        workspace.AddEndpoint("SearchEndpoint", $"public void Map(EndpointMapBuilder builder) => Routes.Register(builder, {second});", scenario: "Search");
+        workspace.Add("Routes.cs", """
+            internal static class Routes
+            {
+                internal static void Register(EndpointMapBuilder builder, bool enabled)
+                {
+                    if (enabled) builder.MapGet(builder.Route, Handle);
+                }
+
+                private static IResult Handle([AsParameters] PaginationParameters paging) =>
+                    TypedResults.Ok((PaginationResult<string>)null!);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "A known delegate factory is evaluated at its mapped handler")]
     [InlineData("TypedResults.Ok((PaginationResult<string>)null!)", false)]
     [InlineData("TypedResults.Ok(42)", true)]

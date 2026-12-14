@@ -9,8 +9,8 @@ internal static partial class HttpOperations
     internal static IEnumerable<IOperation?> BoundReturnValues(IOperation body, Compilation compilation, Func<IOperation, IOperation> resolve) =>
         ReturnValues(body, compilation, BoundResolver(body, resolve));
 
-    internal static IEnumerable<IInvocationOperation> BoundInvocations(IOperation body, Func<IOperation, IOperation> resolve) =>
-        BoundOperations(body, BoundResolver(body, resolve)).OfType<IInvocationOperation>().Where(call => !call.IsImplicit);
+    internal static IEnumerable<IInvocationOperation> BoundInvocations(IOperation body, Func<IOperation, IOperation>? resolve = null) =>
+        BoundOperations(body, resolve is not null ? BoundResolver(body, resolve) : null).OfType<IInvocationOperation>().Where(call => !call.IsImplicit);
 
     internal static IEnumerable<(IOperation Operation, IMethodSymbol Method)> BoundCalls(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).SelectMany(operation => SourceCalls(operation, resolve));

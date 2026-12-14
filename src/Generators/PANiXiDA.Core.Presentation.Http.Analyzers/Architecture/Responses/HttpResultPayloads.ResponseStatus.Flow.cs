@@ -19,10 +19,7 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        if (required && (target == declaration && scope.Invocation is not null && CanExitBefore(expression, declaration, model, scope)
-            || CanSkipLoopResponseWrite(expression, declaration, target, model, scope)
-            || CanSkipSwitchResponseWrite(expression, target, model, scope)
-            || CanJumpPastResponseWrite(expression, declaration, target, model, scope)))
+        if (required && CanSkipResponseExpression(expression, declaration, target, model, scope))
         {
             return false;
         }
@@ -43,6 +40,12 @@ internal sealed partial class HttpResultPayloads
 
         return true;
     }
+
+    private bool CanSkipResponseExpression(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope) =>
+        target == declaration && scope.Invocation is not null && CanExitBefore(expression, declaration, model, scope)
+        || CanSkipLoopResponseWrite(expression, declaration, target, model, scope)
+        || CanSkipSwitchResponseWrite(expression, target, model, scope)
+        || CanJumpPastResponseWrite(expression, declaration, target, model, scope);
 
     private bool CanReturnBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope, bool onAllPaths = false) => ResponseNodes(declaration)
         .OfType<ReturnStatementSyntax>().Any(exit => exit.Span.End < expression.SpanStart

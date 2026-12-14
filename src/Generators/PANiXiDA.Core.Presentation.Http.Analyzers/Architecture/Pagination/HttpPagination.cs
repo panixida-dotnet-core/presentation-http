@@ -16,6 +16,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private readonly HttpMappedHandlers handlers = new(symbols.Compilation, cancellationToken);
     private readonly HttpResultPayloads results = new(symbols, cancellationToken, reachableOnly: true);
     private readonly ConcurrentBag<RegistrationCheck> checks = [];
+    private readonly ConcurrentDictionary<Location, bool> reachability = [];
 
     internal void AnalyzeBlock(OperationBlockAnalysisContext context)
     {
@@ -28,7 +29,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
 
     internal void AnalyzeEndpoint(INamedTypeSymbol endpoint)
     {
-        foreach (var registration in registrations.ScopedPaginationRegistrations(endpoint))
+        foreach (var registration in registrations.ScopedPaginationRegistrations(endpoint, MarkReachability))
         {
             Check(registration, projected: true);
         }
@@ -38,6 +39,11 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     {
         foreach (var registrationsAtLocation in checks.GroupBy(check => check.Location))
         {
+            if (reachability.TryGetValue(registrationsAtLocation.Key, out var reachable) && !reachable)
+            {
+                continue;
+            }
+
             var projected = registrationsAtLocation.Any(check => check.Projected);
             var handler = registrationsAtLocation.Where(check => check.Projected == projected).Select(check => check.InvalidHandler)
                 .OfType<string>().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
@@ -47,6 +53,9 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
             }
         }
     }
+
+    private void MarkReachability(Location location, bool reachable) =>
+        reachability.AddOrUpdate(location, reachable, (_, previous) => previous || reachable);
 
     private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
     {

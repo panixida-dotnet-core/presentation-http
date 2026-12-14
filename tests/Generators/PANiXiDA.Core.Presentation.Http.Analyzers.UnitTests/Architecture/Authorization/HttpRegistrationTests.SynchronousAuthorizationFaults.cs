@@ -98,6 +98,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventRemoval(route, Fail); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventRemoval(route, Pass); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); ValidationRequested += Fail; } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterExceptionVariable(route, new InvalidOperationException(), true); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSpecificException(route, new InvalidOperationException()); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSpecificException(route, new ArgumentException()); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPossibleFault(route, CreateException()); } catch (InvalidOperationException) { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPossibleFault(route, new Exception()); } catch (InvalidOperationException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPossibleFault(route, CreateArgumentException()); } catch (InvalidOperationException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterNullException(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRethrow(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSuspension(route).Wait(); } catch (AggregateException) { }", true)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -549,6 +558,54 @@ public sealed partial class HttpRegistrationTests
             private static void Pass() { }
 
             private static void Fail() => throw new InvalidOperationException();
+
+            private static void AuthorizeAfterExceptionVariable(RouteHandlerBuilder route, Exception error, bool fail)
+            {
+                try { if (fail) throw error; }
+                catch (Exception) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterSpecificException(RouteHandlerBuilder route, Exception error)
+            {
+                try { throw error; }
+                catch (InvalidOperationException) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterPossibleFault(RouteHandlerBuilder route, Exception error)
+            {
+                if (Environment.TickCount > 0) throw error;
+                route.RequireAuthorization();
+            }
+
+            private static Exception CreateException() => new InvalidOperationException();
+
+            private static ArgumentException CreateArgumentException() => new();
+
+            private static void AuthorizeAfterNullException(RouteHandlerBuilder route)
+            {
+                try { throw null!; }
+                catch (NullReferenceException) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterRethrow(RouteHandlerBuilder route)
+            {
+                try
+                {
+                    try { throw new InvalidOperationException(); }
+                    catch { throw; }
+                }
+                catch { }
+                route.RequireAuthorization();
+            }
+
+            private static async Task AuthorizeAfterSuspension(RouteHandlerBuilder route)
+            {
+                await Task.Delay(1);
+                route.RequireAuthorization();
+            }
 
             private readonly struct ValidationToken
             {
