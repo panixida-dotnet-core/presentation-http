@@ -70,6 +70,7 @@ internal sealed partial class HttpRegistrations
         ForStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
         CommonForEachStatementSyntax loop when EntryReachesArrayLoop(loop, scope, model) => loop,
         UsingStatementSyntax resource => resource,
+        LockStatementSyntax monitor when EntryReachesLock(monitor, scope, model) => monitor,
         TryStatementSyntax protectedStatement => protectedStatement,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null
@@ -104,6 +105,10 @@ internal sealed partial class HttpRegistrations
 
     private bool EntryReachesArrayLoop(CommonForEachStatementSyntax loop, MappingScope scope, SemanticModel model) =>
         HttpOperations.IsNonEmptyArray(model.GetOperation(loop.Expression, cancellationToken), operand => BoundMappingOperand(scope, operand));
+
+    private bool EntryReachesLock(LockStatementSyntax monitor, MappingScope scope, SemanticModel model) =>
+        HttpOperations.IsKnownLockObject(model.GetOperation(monitor.Expression, cancellationToken),
+            operand => BoundMappingOperand(scope, operand), symbols.Compilation, cancellationToken);
 
     private bool? EntryCondition(ExpressionSyntax? expression, MappingScope scope, SemanticModel model) => expression is null ? true
         : HttpOperations.BoundBoolean(model.GetOperation(expression, cancellationToken), operand => BoundMappingOperand(scope, operand));

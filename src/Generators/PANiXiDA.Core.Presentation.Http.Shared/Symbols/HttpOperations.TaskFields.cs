@@ -17,11 +17,11 @@ internal static partial class HttpOperations
             return null;
         }
 
-        return StableTaskFieldInitializer(reference.Field.OriginalDefinition, compilation, cancellationToken) is { } initializer
+        return StableReadonlyFieldInitializer(reference.Field.OriginalDefinition, compilation, cancellationToken) is { } initializer
             ? (initializer, fieldObservation) : null;
     }
 
-    private static IOperation? StableTaskFieldInitializer(IFieldSymbol field, Compilation compilation, CancellationToken cancellationToken)
+    private static IOperation? StableReadonlyFieldInitializer(IFieldSymbol field, Compilation compilation, CancellationToken cancellationToken)
     {
         var declaration = HttpSymbols.SingleOrDefaultIfUnique(field.DeclaringSyntaxReferences);
         if (declaration is null || !compilation.ContainsSyntaxTree(declaration.SyntaxTree)
@@ -32,19 +32,19 @@ internal static partial class HttpOperations
 
         var initializer = compilation.GetSemanticModel(declaration.SyntaxTree).GetOperation(value, cancellationToken);
         return initializer is not null && !initializer.DescendantsAndSelf().OfType<IParameterReferenceOperation>().Any()
-            && !TaskFieldWriters(field).Where(method => !method.IsImplicitlyDeclared)
-                .SelectMany(method => ImplementationDeclarations(method)).Any(site => WritesTaskField(site, field, compilation, cancellationToken))
+            && !ReadonlyFieldWriters(field).Where(method => !method.IsImplicitlyDeclared)
+                .SelectMany(method => ImplementationDeclarations(method)).Any(site => WritesReadonlyField(site, field, compilation, cancellationToken))
             ? initializer : null;
     }
 
-    private static IEnumerable<IMethodSymbol> TaskFieldWriters(IFieldSymbol field)
+    private static IEnumerable<IMethodSymbol> ReadonlyFieldWriters(IFieldSymbol field)
     {
         var type = field.ContainingType;
         return field.IsStatic ? type.StaticConstructors : type.InstanceConstructors.Concat(type.GetMembers().OfType<IPropertySymbol>()
             .Select(property => property.SetMethod).OfType<IMethodSymbol>().Where(setter => setter.IsInitOnly));
     }
 
-    private static bool WritesTaskField(SyntaxReference declaration, IFieldSymbol field, Compilation compilation, CancellationToken cancellationToken)
+    private static bool WritesReadonlyField(SyntaxReference declaration, IFieldSymbol field, Compilation compilation, CancellationToken cancellationToken)
     {
         var body = declaration.GetSyntax(cancellationToken);
         var model = compilation.GetSemanticModel(body.SyntaxTree);

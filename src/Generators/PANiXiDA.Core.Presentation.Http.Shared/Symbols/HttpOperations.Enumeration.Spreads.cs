@@ -11,26 +11,39 @@ internal static partial class HttpOperations
     private const string InferredTypeName = "var";
     private const string SpreadIterationVariable = "_";
 
-    private static IEnumerable<IMethodSymbol> SpreadEnumerationMethods(ISpreadOperation spread, Compilation compilation, Func<IOperation, IOperation> resolve)
+    private static IEnumerable<IMethodSymbol> SpreadMethods(ISpreadOperation spread, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
+        var collection = Unwrap(resolve(spread.Operand))!;
+        var (enumeration, definitelyEmpty) = SpreadEnumerationMethods(spread, collection, compilation);
+        return spread.ElementConversion.MethodSymbol is { } conversion && !definitelyEmpty && !IsEmptyEnumeration(collection, resolve)
+            && !SpreadOnlyLiftsNullElements(spread, collection, conversion, resolve) ? enumeration.Append(conversion) : enumeration;
+    }
+
+    private static bool SpreadOnlyLiftsNullElements(ISpreadOperation spread, IOperation collection, IMethodSymbol conversion,
+        Func<IOperation, IOperation> resolve) => collection is IArrayCreationOperation array
+        && LiftsType(spread.ElementType, conversion.Parameters[0].Type) && HasOnlyNullArrayElements(array, resolve);
+
+    private static (IEnumerable<IMethodSymbol> Methods, bool DefinitelyEmpty) SpreadEnumerationMethods(ISpreadOperation spread,
+        IOperation collection, Compilation compilation)
     {
         if (spread.Operand.Type is IArrayTypeSymbol)
         {
-            return [];
+            return ([], false);
         }
 
         var operand = ((SpreadElementSyntax)spread.Syntax).Expression;
         var loop = SyntaxFactory.ForEachStatement(SyntaxFactory.IdentifierName(InferredTypeName),
             SyntaxFactory.Identifier(SpreadIterationVariable), operand, SyntaxFactory.Block());
         var info = SpreadEnumerationInfo(operand, loop, spread.SemanticModel!);
-        var collection = Unwrap(resolve(spread.Operand))!;
         var (getEnumerator, moveNext, dispose, enumeratorType) = BoundEnumerationMethods(info, collection);
         if (MayBypassSpreadEnumerator(collection, getEnumerator))
         {
-            return [];
+            return ([], false);
         }
 
-        var current = ReturnsOnlyBoolean(moveNext, compilation, value: false) ? null : EnumerationImplementation(info.CurrentProperty?.GetMethod, enumeratorType);
-        return new[] { getEnumerator, moveNext, current, dispose }.OfType<IMethodSymbol>();
+        var definitelyEmpty = ReturnsOnlyBoolean(moveNext, compilation, value: false);
+        var current = definitelyEmpty ? null : EnumerationImplementation(info.CurrentProperty?.GetMethod, enumeratorType);
+        return (new[] { getEnumerator, moveNext, current, dispose }.OfType<IMethodSymbol>(), definitelyEmpty);
     }
 
     private static ForEachStatementInfo SpreadEnumerationInfo(ExpressionSyntax operand, ForEachStatementSyntax loop, SemanticModel model)

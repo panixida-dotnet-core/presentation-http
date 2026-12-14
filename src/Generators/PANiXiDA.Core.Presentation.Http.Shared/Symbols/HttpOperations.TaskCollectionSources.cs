@@ -33,7 +33,7 @@ internal static partial class HttpOperations
             return null;
         }
 
-        var initializer = Unwrap(StableTaskFieldInitializer(field, compilation, cancellationToken));
+        var initializer = Unwrap(StableReadonlyFieldInitializer(field, compilation, cancellationToken));
         return initializer is IArrayCreationOperation or ICollectionExpressionOperation
             && OnlyAggregatesUseTaskCollectionField(field, compilation, cancellationToken) ? (initializer, fieldObservation) : null;
     }

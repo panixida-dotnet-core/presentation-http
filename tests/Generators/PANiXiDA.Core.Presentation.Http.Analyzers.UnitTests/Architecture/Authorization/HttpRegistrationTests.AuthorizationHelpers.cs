@@ -145,6 +145,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "using (var stream = new System.IO.MemoryStream()) { route.RequireAuthorization(); }", false)]
     [InlineData("true", "using (new System.IO.MemoryStream()) route.RequireAuthorization();", false)]
     [InlineData("true", "using (new System.IO.MemoryStream()) { if (enabled) return; route.RequireAuthorization(); }", true)]
+    [InlineData("true", "lock (LockGate) { route.RequireAuthorization(); }", false)]
+    [InlineData("true", "lock (LockGateAlias) route.RequireAuthorization();", false)]
+    [InlineData("true", "var gate = new object(); lock (gate) route.RequireAuthorization();", false)]
+    [InlineData("true", "lock (new object[1]) route.RequireAuthorization();", false)]
+    [InlineData("true", "lock (nameof(LockGate)) route.RequireAuthorization();", false)]
+    [InlineData("true", "lock (this) route.RequireAuthorization();", false)]
+    [InlineData("true", "lock (LockGate) { if (enabled) return; route.RequireAuthorization(); }", true)]
+    [InlineData("true", "lock (NullGate!) route.RequireAuthorization();", true)]
+    [InlineData("true", "lock (RecursiveGate!) route.RequireAuthorization();", true)]
     [InlineData("true", "try { if (enabled) return; } finally { route.RequireAuthorization(); }", false)]
     [InlineData("true", "try { } finally { if (enabled) throw new InvalidOperationException(); route.RequireAuthorization(); }", true)]
     [InlineData("false", "try { } finally { if (enabled) throw new InvalidOperationException(); route.RequireAuthorization(); }", false)]
@@ -179,7 +188,12 @@ public sealed partial class HttpRegistrationTests
                 Authorize(route, {{argument}});
             }
 
-            private static void Authorize(RouteHandlerBuilder route, bool enabled)
+            private static readonly object LockGate = new();
+            private static readonly object LockGateAlias = LockGate;
+            private static readonly object? NullGate = null;
+            private static readonly object? RecursiveGate = RecursiveGate;
+
+            private void Authorize(RouteHandlerBuilder route, bool enabled)
             {
                 {{policy}}
             }

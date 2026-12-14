@@ -27,11 +27,14 @@ internal static partial class HttpOperations
         Func<IOperation, IOperation> resolve) => Unwrap(loop.Collection) is IArrayCreationOperation array
         && LiftsType(elementType, conversion.Parameters[0].Type)
         && loop.Locals.Any(variable => LiftsType(variable.Type, conversion.ReturnType))
-        && (array.Initializer is null || array.Initializer.ElementValues.All(value => IsNullOperand(value, resolve)));
+        && HasOnlyNullArrayElements(array, resolve);
 
-    private static IEnumerable<IOperation> EnumerationElementValues(IForEachLoopOperation loop)
+    private static bool HasOnlyNullArrayElements(IArrayCreationOperation array, Func<IOperation, IOperation> resolve) =>
+        array.Initializer is null || array.Initializer.ElementValues.All(value => IsNullOperand(value, resolve));
+
+    private static IEnumerable<IOperation> EnumerationElementValues(IOperation? collection)
     {
-        if (Unwrap(loop.Collection) is not IArrayCreationOperation { Initializer.ElementValues: { IsEmpty: false } elements })
+        if (collection is not IArrayCreationOperation { Initializer.ElementValues: { IsEmpty: false } elements })
         {
             return [];
         }

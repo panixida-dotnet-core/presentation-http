@@ -22,7 +22,7 @@ internal static partial class HttpOperations
         IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         ICollectionExpressionOperation { ConstructMethod: { } constructor } => [constructor],
-        ISpreadOperation spread => SpreadEnumerationMethods(spread, compilation, resolve),
+        ISpreadOperation spread => SpreadMethods(spread, compilation, resolve),
         IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
         IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
         IListPatternOperation pattern => ListPatternMethods(pattern, compilation, resolve),
@@ -64,6 +64,7 @@ internal static partial class HttpOperations
     private static IMethodSymbol? OrdinarySourceMethod(IOperation? call) => call switch
     {
         IInvocationOperation invocation => invocation.TargetMethod,
+        IObjectCreationOperation { Parent: IInterpolatedStringHandlerCreationOperation } handler => handler.Constructor,
         { IsImplicit: true } => null,
         IObjectCreationOperation creation => creation.Constructor,
         IEventAssignmentOperation { EventReference: IEventReferenceOperation reference } assignment =>
@@ -99,7 +100,7 @@ internal static partial class HttpOperations
         IUsingOperation or IUsingDeclarationOperation => OmittedParameterValue(call, parameter, cancellationToken),
         _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => OmittedParameterValue(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
-        _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
+        _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(CallArgumentValue)
     };
 
     private static IOperation CompoundInputValue(ICompoundAssignmentOperation assignment, CancellationToken cancellationToken) =>
@@ -113,7 +114,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
-        var values = SourceOperands(call).Concat(CallArguments(call).Select(argument => argument.Value));
+        var values = SourceOperands(call).Concat(CallArguments(call).Select(CallArgumentValue));
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
 
@@ -121,7 +122,9 @@ internal static partial class HttpOperations
     {
         IEventAssignmentOperation assignment => [assignment.HandlerValue],
         IDeconstructionAssignmentOperation deconstruction => [deconstruction.Value],
-        IVariableDeclaratorOperation variable => [.. new[] { variable.Parent }.OfType<IForEachLoopOperation>().SelectMany(EnumerationElementValues)],
+        IVariableDeclaratorOperation variable => [.. new[] { variable.Parent }.OfType<IForEachLoopOperation>()
+            .SelectMany(loop => EnumerationElementValues(Unwrap(loop.Collection)))],
+        ISpreadOperation spread => [.. EnumerationElementValues(Unwrap(spread.Operand))],
         _ => OperatorOperands(operation)
     };
 
@@ -132,6 +135,18 @@ internal static partial class HttpOperations
         IPropertyReferenceOperation property => property.Arguments,
         _ => WrittenProperty(call)?.Arguments ?? []
     };
+
+    private static IOperation CallArgumentValue(IArgumentOperation argument)
+    {
+        if (argument.Value is not IInterpolatedStringHandlerArgumentPlaceholderOperation
+            { PlaceholderKind: InterpolatedStringArgumentPlaceholderKind.CallsiteArgument } placeholder)
+        {
+            return argument.Value;
+        }
+
+        var conversion = (IInterpolatedStringHandlerCreationOperation)argument.Parent!.Parent!;
+        return CallArguments(conversion.Parent!.Parent)[placeholder.ArgumentIndex].Value;
+    }
 
     private static bool MatchesCallParameter(IOperation? call, IArgumentOperation argument, IParameterSymbol parameter) =>
         call is IPropertyReferenceOperation or IAssignmentOperation or IIncrementOrDecrementOperation
