@@ -12,9 +12,14 @@ internal sealed partial class HttpRegistrations
         var scope = policy.Scope;
         var asynchronous = HttpSymbols.MethodImplementation(scope.Method).IsAsync;
         return scope.PrecedingDelegateTargets.Any(EarlierDelegateTargetCanFault)
-            || MappingFaultsBefore(scope, policy.Syntax, registration).Any(fault =>
-                FaultMayContinueMapping(fault.Site, scope, fault.Type) || asynchronous && !ObservesMappingCompletion(scope));
+            || MappingFaultsBefore(scope, policy.Syntax, registration).Any(fault => !EntersPolicyFinally(fault.Site, policy.Syntax)
+                && (FaultMayContinueMapping(fault.Site, scope, fault.Type) || asynchronous && !ObservesMappingCompletion(scope)));
     }
+
+    private static bool EntersPolicyFinally(SyntaxNode fault, SyntaxNode policy) => policy.Ancestors()
+        .TakeWhile(node => node is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
+        .OfType<FinallyClauseSyntax>()
+        .Any(clause => clause.Parent!.Span.Contains(fault.Span) && !clause.Span.Contains(fault.Span));
 
     private bool EarlierDelegateTargetCanFault(MappingScope target) => !HttpSymbols.MethodImplementation(target.Method).IsAsync
         && MappingFaultsBefore(target).Any(fault => FaultMayContinueMapping(target.Invocation!.Syntax, target.Caller!,

@@ -77,6 +77,18 @@ public sealed partial class HttpRegistrationTests
     [InlineData("FakeFactory.FromResult(FailAsync()).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("var task = new Task<Task>(() => Task.CompletedTask); task.RunSynchronously(); task.Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("new ValueTask<Task>(task: Task.FromResult(FailAsync())).AsTask().Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.FromException(new InvalidOperationException()).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = Task.FromException<int>(new InvalidOperationException()).WaitAsync(TimeSpan.Zero).Result;", "AggregateException", true)]
+    [InlineData("Task.FromException(new InvalidOperationException()).WaitAsync(new CancellationToken(true)).GetAwaiter().GetResult();", "TaskCanceledException", false)]
+    [InlineData("Task.CompletedTask.WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new TaskCompletionSource().Task.WaitAsync(new CancellationToken(true)).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("new TaskCompletionSource().Task.WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "TimeoutException", true)]
+    [InlineData("new TaskCompletionSource().Task.WaitAsync(Timeout.InfiniteTimeSpan, new CancellationToken(true)).GetAwaiter().GetResult();", "TimeoutException", false)]
+    [InlineData("FailAsync().WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("FailAsync().WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Choose(false).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken(true)).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("new FakeAwaitable().WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -243,6 +255,8 @@ public sealed partial class HttpRegistrationTests
             private sealed class FakeAwaitable
             {
                 public Task AsTask() => Task.CompletedTask;
+
+                public Task WaitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
             }
 
             private sealed class PendingFixture

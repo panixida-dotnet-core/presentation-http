@@ -132,6 +132,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeInFinally(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "FailInFinally(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "FailBeforeFinally(route); } catch { }", true)]
     public async Task SynchronousAuthorizationFaults(string mapping, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -360,6 +363,35 @@ public sealed partial class HttpRegistrationTests
             private static ref int RefValidation
             {
                 get { throw new InvalidOperationException(); }
+            }
+
+            private static void AuthorizeInFinally(RouteHandlerBuilder route)
+            {
+                try
+                {
+                    throw new InvalidOperationException();
+                }
+                finally
+                {
+                    route.RequireAuthorization();
+                }
+            }
+
+            private static void FailInFinally(RouteHandlerBuilder route)
+            {
+                try { }
+                finally
+                {
+                    if (Environment.TickCount > 0) throw new InvalidOperationException();
+                    route.RequireAuthorization();
+                }
+            }
+
+            private static void FailBeforeFinally(RouteHandlerBuilder route)
+            {
+                if (Environment.TickCount > 0) throw new InvalidOperationException();
+                try { }
+                finally { route.RequireAuthorization(); }
             }
 
             private static void AuthorizeAfterGetter(RouteHandlerBuilder route)

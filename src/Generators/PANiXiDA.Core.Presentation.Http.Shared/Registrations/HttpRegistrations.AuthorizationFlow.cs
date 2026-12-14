@@ -66,6 +66,7 @@ internal sealed partial class HttpRegistrations
         ElseClauseSyntax otherwise => SelectedElseContainer((IfStatementSyntax)otherwise.Parent!, scope, model),
         SwitchSectionSyntax section => SelectedSwitchContainer(section, statement, scope, model),
         DoStatementSyntax loop => loop,
+        FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null
     };
 

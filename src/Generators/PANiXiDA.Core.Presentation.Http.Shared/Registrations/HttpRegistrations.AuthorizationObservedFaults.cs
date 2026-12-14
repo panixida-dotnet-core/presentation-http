@@ -35,28 +35,41 @@ internal sealed partial class HttpRegistrations
             return alternatives.SelectMany(value => ObservedTaskFaultTypes(origin.With(value), resultDepth));
         }
 
-        if (origin.Operation is IInvocationOperation invocation)
+        return origin.Operation is IInvocationOperation invocation
+            ? ObservedInvocationFaultTypes(invocation, origin, resultDepth)
+            : ObservedSourceFaultTypes(origin, resultDepth);
+    }
+
+    private IEnumerable<HttpOperations.FaultType> ObservedInvocationFaultTypes(IInvocationOperation invocation, ScopedOperation origin, int resultDepth)
+    {
+        var compilation = symbols.Compilation;
+        if (HttpOperations.FrameworkUnwrappedTask(invocation, compilation) is { } outer)
         {
-            if (HttpOperations.FrameworkUnwrappedTask(invocation, symbols.Compilation) is { } outer)
-            {
-                return ObservedTaskFaultTypes(origin.With(outer), resultDepth + 1);
-            }
-
-            if (HttpOperations.FrameworkTaskFault(invocation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
-            {
-                return [fault];
-            }
-
-            if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
-            {
-                return HttpOperations.ObservedAggregateTaskMembers(invocation, symbols.Compilation, origin.Scope, MappingTaskCollectionSources,
-                        (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
-                    .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation)));
-            }
+            return ObservedTaskFaultTypes(origin.With(outer), resultDepth + 1);
         }
 
-        return ObservedMappingSources(origin.Operation, origin.Scope).SelectMany(scope => ObservedMethodFaultTypes(scope, resultDepth));
+        if (HttpOperations.ObservedAsyncWait(invocation, compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } wait)
+        {
+            return wait.Task is { } task ? wait.Faults.Concat(ObservedTaskFaultTypes(origin.With(task), resultDepth)) : wait.Faults;
+        }
+
+        if (HttpOperations.FrameworkTaskFault(invocation, compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
+        {
+            return [fault];
+        }
+
+        if (HttpOperations.IsTaskAggregate(invocation, compilation))
+        {
+            return HttpOperations.ObservedAggregateTaskMembers(invocation, compilation, origin.Scope, MappingTaskCollectionSources,
+                    (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
+                .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation)));
+        }
+
+        return ObservedSourceFaultTypes(origin, resultDepth);
     }
+
+    private IEnumerable<HttpOperations.FaultType> ObservedSourceFaultTypes(ScopedOperation origin, int resultDepth) =>
+        ObservedMappingSources(origin.Operation, origin.Scope).SelectMany(scope => ObservedMethodFaultTypes(scope, resultDepth));
 
     private IEnumerable<HttpOperations.FaultType> ObservedMethodFaultTypes(MappingScope scope, int resultDepth)
     {

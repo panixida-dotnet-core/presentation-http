@@ -25,6 +25,7 @@ internal static class HttpMetadataNames
     internal const string OperationCanceledException = "System.OperationCanceledException";
     internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";
     internal const string Timeout = "System.Threading.Timeout";
+    internal const string TimeoutException = "System.TimeoutException";
     internal const string TimeSpan = "System.TimeSpan";
     internal const string TypeInitializationException = "System.TypeInitializationException";
 
