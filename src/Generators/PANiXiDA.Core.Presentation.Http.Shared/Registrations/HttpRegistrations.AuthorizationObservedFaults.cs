@@ -95,13 +95,16 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<(IOperation Operation, MappingScope Scope)> MappingTaskCollectionSources(IOperation operation, MappingScope scope)
     {
-        if (operation is IParameterReferenceOperation parameter)
+        if (operation is IParameterReferenceOperation)
         {
-            return ParameterSource(scope, parameter) is { } source ? [(source.Operation, source.Scope)] : [];
+            return MappingTaskCollectionArguments(operation, scope);
         }
 
         return ObservedMappingSources(operation, scope).SelectMany(ReachableReturnedValues).Select(value => (value.Operation, value.Scope));
     }
+
+    private IEnumerable<(IOperation Operation, MappingScope Scope)> MappingTaskCollectionArguments(IOperation operation, MappingScope scope) =>
+        operation is IParameterReferenceOperation parameter && ParameterSource(scope, parameter) is { } source ? [(source.Operation, source.Scope)] : [];
 
     private IEnumerable<MappingScope> ObservedMappingSources(IOperation operation, MappingScope scope) => operation switch
     {

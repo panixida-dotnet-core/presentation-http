@@ -12,7 +12,10 @@ internal static partial class HttpOperations
         operation is IUsingOperation { IsAsynchronous: true } or IUsingDeclarationOperation { IsAsynchronous: true };
 
     private static IEnumerable<IMethodSymbol> DisposalMethods(IOperation resources, bool asynchronous, Compilation compilation,
-        Func<IOperation, IOperation> resolve)
+        Func<IOperation, IOperation> resolve) => DisposalTargets(resources, asynchronous, compilation, resolve).Select(target => target.Method);
+
+    internal static IEnumerable<(IOperation Resource, IMethodSymbol Method)> DisposalTargets(IOperation resources, bool asynchronous,
+        Compilation compilation, Func<IOperation, IOperation> resolve)
     {
         var values = resources is IVariableDeclarationGroupOperation declarations
             ? declarations.Declarations.SelectMany(declaration => declaration.Declarators)
@@ -20,8 +23,9 @@ internal static partial class HttpOperations
                 .Select(initializer => initializer.Value)
             : [resources];
 
-        return values.Select(value => asynchronous ? AsyncDisposeMethod(value, resolve(value), compilation)
-            : DisposeMethod(resolve(value), compilation)).OfType<IMethodSymbol>();
+        return values.Select(value => (Resource: value, Method: asynchronous ? AsyncDisposeMethod(value, resolve(value), compilation)
+                : DisposeMethod(resolve(value), compilation)))
+            .Where(target => target.Method is not null).Select(target => (target.Resource, target.Method!));
     }
 
     private static IMethodSymbol? DisposeMethod(IOperation resource, Compilation compilation)

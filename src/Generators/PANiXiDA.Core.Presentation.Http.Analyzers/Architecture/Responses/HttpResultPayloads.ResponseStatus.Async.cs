@@ -16,7 +16,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)
     {
-        if (!scope.Method.IsAsync || scope.Invocation is not { } invocation)
+        if (!scope.Method.IsAsync || scope.Invocation is not { } invocation || HttpOperations.IsObservedAsyncDisposal(invocation.Call))
         {
             return true;
         }

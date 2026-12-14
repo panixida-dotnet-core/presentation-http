@@ -2,6 +2,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
@@ -12,8 +14,8 @@ internal sealed partial class HttpResultPayloads
         var returnSite = scope.ReturnSite;
         return region.DescendantNodesAndSelf(node => !IsResponseBranch(node)
                 && (node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)))
-            .Where(node => IsResponseBranch(node) || node != declaration && node is ExpressionSyntax)
-            .OrderBy(node => node.Span.End).ThenByDescending(node => node.SpanStart)
+            .Where(node => IsResponseBranch(node) || IsDisposalSite(node) || node != declaration && node is ExpressionSyntax)
+            .OrderBy(node => HttpOperations.SuspensionSite(node).Span.End).ThenByDescending(node => node.SpanStart)
             .Aggregate(nonOk, (status, node) => ResponseStatusAfter(node, declaration, returnSite, model, scope, inspected, status));
     }
 

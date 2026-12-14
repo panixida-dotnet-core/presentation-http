@@ -58,6 +58,11 @@ internal sealed partial class HttpResultPayloads
             return ResponseStatusAfterTry(attempt, declaration, returnSite, model, scope, inspected, nonOk);
         }
 
+        if (IsDisposalSite(expression))
+        {
+            return ResponseStatusAfterDisposal(expression, declaration, returnSite, model, scope, inspected, nonOk);
+        }
+
         var operation = model.GetOperation(expression, cancellationToken);
         if (IsResponseExpression(expression, declaration, returnSite, model, scope, required: true)
             && ObservesResponseStatus(expression, scope, required: true)
@@ -79,10 +84,16 @@ internal sealed partial class HttpResultPayloads
         });
 
     private bool MayRestoreOkIn(SyntaxNode region, SyntaxNode declaration, SyntaxNode? returnSite,
-        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected) => ResponseExpressions(region)
+        SemanticModel model, ResponseScope scope, List<ResponseScope> inspected) => ResponseNodes(region).Prepend(region)
+        .Where(node => IsDisposalSite(node) || node != region && node is ExpressionSyntax)
         .Any(expression => IsResponseExpression(expression, declaration, returnSite, model, scope, required: false)
-            && ObservesResponseStatus(expression, scope, required: false)
-            && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
+            && ObservesResponseStatus(HttpOperations.SuspensionSite(expression), scope, required: false)
+            && MayResetResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected));
+
+    private bool MayResetResponseStatus(IOperation? operation, ResponseScope scope, List<ResponseScope> inspected) =>
+        operation is IUsingOperation or IUsingDeclarationOperation
+            ? DisposalResponseScopes(operation, scope).Any(target => MayRestoreOk(target.Scope, inspected))
+            : WritesResponseStatus(operation, scope, inspected, mayWriteOk: true);
 
     private bool WritesResponseStatus(IOperation? operation, ResponseScope scope, List<ResponseScope> inspected, bool mayWriteOk)
     {

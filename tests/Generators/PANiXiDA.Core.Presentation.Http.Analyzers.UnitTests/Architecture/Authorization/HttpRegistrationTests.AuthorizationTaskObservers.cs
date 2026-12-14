@@ -7,9 +7,20 @@ public sealed partial class HttpRegistrationTests
 {
     private const string CompleteTask = "private static void Complete(Task task) => task.GetAwaiter().GetResult();";
     private const string ConditionalCompletion = "private static void Complete(bool skip, Task task) { if (skip) return; task.GetAwaiter().GetResult(); }";
+    private const string CompleteTasks = "private static void Complete(Task[] tasks) => Task.WaitAll(tasks);";
 
     [Theory(DisplayName = "Authorization completion follows guaranteed blocking source helpers")]
     [InlineData("Complete(AuthorizeAsync(route));", CompleteTask, false)]
+    [InlineData("Complete(new[] { AuthorizeAsync(route) });", CompleteTasks, false)]
+    [InlineData("var pending = AuthorizeAsync(route); Complete(tasks: [pending]);", CompleteTasks, false)]
+    [InlineData("Task[] tasks = [AuthorizeAsync(route)]; Complete(tasks);", CompleteTasks, false)]
+    [InlineData("Complete(new[] { AuthorizeAsync(route) });",
+        "private static void Complete(Task[] tasks) { tasks[0] = Task.CompletedTask; Task.WaitAll(tasks); }", true)]
+    [InlineData("Complete(new[] { AuthorizeAsync(route) });",
+        "private static void Complete(Task[] tasks) { tasks = [Task.CompletedTask]; Task.WaitAll(tasks); }", true)]
+    [InlineData("_ = AuthorizeAsync(route); Complete(OtherTasks());",
+        CompleteTasks + " private static Task[] OtherTasks() => [Task.CompletedTask];", true)]
+    [InlineData("var pending = AuthorizeAsync(route); Complete(skip ? [pending] : [Task.CompletedTask]);", CompleteTasks, true)]
     [InlineData("var pending = AuthorizeAsync(route); Complete(task: pending, skip: false);", ConditionalCompletion, false)]
     [InlineData("var pending = AuthorizeAsync(route); Complete(task: pending, skip: true);", ConditionalCompletion, true)]
     [InlineData("Complete(AuthorizeAsync(route));",
@@ -30,6 +41,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder)
             {
                 var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                var skip = Environment.TickCount > 0;
                 {{observation}}
             }
 

@@ -84,8 +84,8 @@ internal sealed partial class HttpRegistrations
         }
 
         return resultDepth == 0 && HttpOperations.IsTaskAggregate(call, compilation)
-            && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), cancellationToken)
-                .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation, caller));
+            && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), caller, MappingTaskCollectionArguments, cancellationToken)
+                .Any(member => ObservesMappingTask(member.Operation, invocation, member.Scope));
     }
 
     private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)

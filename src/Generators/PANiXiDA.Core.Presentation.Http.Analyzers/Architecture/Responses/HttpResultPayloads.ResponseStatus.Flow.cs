@@ -56,7 +56,7 @@ internal sealed partial class HttpResultPayloads
         || CapturesUnobservedFaults(scope) && CanFaultBefore(expression, declaration, model, scope);
 
     private static bool CapturesUnobservedFaults(ResponseScope scope) => scope.Method.IsAsync
-        && scope.Invocation is { Completion: null } && scope.ReturnSite is null;
+        && scope.Invocation is { Completion: null } invocation && !HttpOperations.IsObservedAsyncDisposal(invocation.Call) && scope.ReturnSite is null;
 
     private bool CanJumpPastResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {

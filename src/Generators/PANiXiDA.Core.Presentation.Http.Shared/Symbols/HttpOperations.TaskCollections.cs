@@ -10,6 +10,10 @@ internal static partial class HttpOperations
     internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) =>
         [.. AggregateTaskMembers(argument, false, null, null, null, cancellationToken).Select(value => value.Operation)];
 
+    internal static ImmutableArray<(IOperation Operation, TScope Scope)> AggregateTaskValues<TScope>(IOperation? argument, TScope scope,
+        Func<IOperation, TScope, IEnumerable<(IOperation Operation, TScope Scope)>> sourceValues, CancellationToken cancellationToken) =>
+        AggregateTaskMembers(argument, scope, sourceValues, null, null, cancellationToken);
+
     internal static ImmutableArray<(IOperation Operation, TScope Scope, TaskObservation Observation)> ObservedAggregateTaskMembers<TScope>(IInvocationOperation call,
         Compilation compilation, TScope scope, Func<IOperation, TScope, IEnumerable<(IOperation Operation, TScope Scope)>> sourceValues,
         Func<IOperation, TScope, IOperation> resolve, TaskObservation observation, CancellationToken cancellationToken)
