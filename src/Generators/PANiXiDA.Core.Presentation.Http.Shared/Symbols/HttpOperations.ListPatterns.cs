@@ -35,14 +35,7 @@ internal static partial class HttpOperations
 
     private static bool ListPatternInputIsNull(IListPatternOperation pattern, Func<IOperation, IOperation> resolve)
     {
-        var input = pattern.Parent switch
-        {
-            IIsPatternOperation match => match.Value,
-            IPatternCaseClauseOperation clause => ((ISwitchOperation)clause.Parent!.Parent!).Value,
-            ISwitchExpressionArmOperation arm => ((ISwitchExpressionOperation)arm.Parent!).Value,
-            _ => null
-        };
-        return input is not null && resolve(input).ConstantValue is { HasValue: true, Value: null };
+        return PatternInput(pattern) is { } input && resolve(input).ConstantValue is { HasValue: true, Value: null };
     }
 
     private static bool ListLengthMayMatch(IListPatternOperation pattern, IMethodSymbol length, Compilation compilation)

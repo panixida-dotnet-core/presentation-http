@@ -53,6 +53,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { _ = FailValueAsync().Result; } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("_ = FailValueAsync().Result; " + RejectResponse, "", true)]
     [InlineData("Task.WaitAll([FailAsync()]); " + RejectResponse, "", true)]
+    [InlineData("Task.WaitAll((Task[])[.. new[] { FailAsync() }]); " + RejectResponse, "", true)]
+    [InlineData("try { Task.WhenAll((Task[])[.. new[] { FailAsync() }]).GetAwaiter().GetResult(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", false, "Task.CompletedTask")]
     [InlineData("ForwardFailure(includeFailure: false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]

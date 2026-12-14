@@ -36,6 +36,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = SetAfterAwait(context, new TaskCompletionSource().Task); _ = pending.Wait(0);", true)]
     [InlineData("Task.WhenAll(SetAfterAwait(context, Task.Delay(1))).Wait();", false)]
     [InlineData("var tasks = new[] { SetAfterAwait(context, Task.Delay(1)) }; Task.WaitAll(tasks);", false)]
+    [InlineData("var tasks = new[] { SetAfterAwait(context, Task.Delay(1)) }; await Task.WhenAll((Task[])[.. tasks]);", false)]
+    [InlineData("await Task.WhenAll((Task[])[.. new Task[0], SetAfterAwait(context, Task.Delay(1))]);", false)]
+    [InlineData("await Task.WhenAll((Task[])[SetAfterAwait(context, Task.Delay(1)), .. GetTasks(context)]);", true)]
+    [InlineData("await Task.WhenAll((Task[])[SetAfterAwait(context, Task.CompletedTask), .. new[] { new ConvertedTaskElement(context) }]);", true)]
     [InlineData("_ = Task.WaitAll([SetAfterAwait(context, new TaskCompletionSource().Task)], 0);", true)]
     [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task); WaitAll([Task.CompletedTask]); static void WaitAll(Task[] tasks) { }", true)]
     [InlineData("SetUnlessFaulted(context, true).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();", true)]
@@ -260,6 +264,13 @@ public sealed partial class HttpRegistrationTests
                 public static explicit operator Task[](TaskCollection collection) => collection.CreateTasks();
 
                 private Task[] CreateTasks() => GetTasks(context);
+            }
+
+            private sealed class ConvertedTaskElement(HttpContext context)
+            {
+                private Task Reset() => ResetLater(context, Task.Delay(1));
+
+                public static implicit operator Task(ConvertedTaskElement element) => element.Reset();
             }
 
             private sealed class TaskArrayConversion

@@ -20,6 +20,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("new TaskCompletionSource().Task.Wait(new CancellationToken(true));", "OperationCanceledException", true)]
     [InlineData("new TaskCompletionSource<int>().Task.Wait(new CancellationToken(true));", "OperationCanceledException", true)]
     [InlineData("var source = new TaskCompletionSource(); source.Task.Wait(new CancellationToken(true));", "OperationCanceledException", true)]
+    [InlineData("Task pending; if (Environment.TickCount > 0) pending = Task.Delay(1000); else pending = new TaskCompletionSource().Task; pending.Wait(new CancellationToken(true));", "OperationCanceledException", true)]
     [InlineData("new TaskCompletionSource().Task.Wait(0, new CancellationToken(true));", "OperationCanceledException", false)]
     [InlineData("new PendingFixture().Task.Wait(new CancellationToken(true));", "OperationCanceledException", true)]
     [InlineData("new PendingFixture().WaitingTask.Wait(new CancellationToken(true));", "OperationCanceledException", true)]

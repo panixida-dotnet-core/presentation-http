@@ -24,6 +24,7 @@ internal static partial class HttpOperations
         IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
         IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
         IListPatternOperation pattern => ListPatternMethods(pattern, compilation, resolve),
+        IRecursivePatternOperation pattern => PositionalPatternMethods(pattern, compilation, resolve),
         _ => OperatorAndOrdinaryCalls(operation, compilation, resolve)
     };
 
@@ -89,6 +90,7 @@ internal static partial class HttpOperations
         { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
             SourceOperands(call).Skip(parameter.Ordinal).Take(1),
         IDeconstructionAssignmentOperation deconstruction => DeconstructArguments(deconstruction, parameter),
+        IRecursivePatternOperation pattern => PositionalPatternArguments(pattern, parameter),
         IUsingOperation or IUsingDeclarationOperation => OmittedParameterValue(call, parameter, cancellationToken),
         _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => OmittedParameterValue(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],

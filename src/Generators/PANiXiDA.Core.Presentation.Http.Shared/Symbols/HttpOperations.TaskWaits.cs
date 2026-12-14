@@ -10,7 +10,7 @@ internal static partial class HttpOperations
         && IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.Task));
 
     private static IOperation FrameworkWaitTask(IInvocationOperation call, CancellationToken cancellationToken) =>
-        call.TargetMethod.Name == nameof(Task.WaitAll) ? call : ResolveLocalValue(call.Instance, cancellationToken)!;
+        call.TargetMethod.Name == nameof(Task.WaitAll) ? call : ResolveLocalValue(call.Instance, cancellationToken) ?? call.Instance!;
 
     private static (IOperation? Task, FaultType? WaitFault) ObserveFrameworkWait(IInvocationOperation wait, Compilation compilation,
         Func<IOperation, IOperation> resolve, CancellationToken cancellationToken)
@@ -55,7 +55,7 @@ internal static partial class HttpOperations
                 _ => WaitTaskState.Unknown
             },
             IPropertyReferenceOperation property when IsCompletedFrameworkTask(property, compilation) => WaitTaskState.Completed,
-            IPropertyReferenceOperation { Property.Name: nameof(TaskCompletionSource<object>.Task), Instance: IObjectCreationOperation source }
+            IPropertyReferenceOperation { Property.Name: nameof(TaskCompletionSource<>.Task), Instance: IObjectCreationOperation source }
                 when IsFreshTaskSource(source, compilation) => WaitTaskState.Pending,
             _ => WaitTaskState.Unknown
         };

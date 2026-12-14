@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -93,40 +91,4 @@ internal static partial class HttpOperations
 
     internal static IOperation AggregateTaskArgument(IInvocationOperation aggregate) =>
         aggregate.Arguments.First(argument => argument.Parameter!.Ordinal == 0).Value;
-
-    internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) => argument switch
-    {
-        IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues,
-        ICollectionExpressionOperation collection => collection.Elements,
-        IConversionOperation { OperatorMethod: null } conversion => AggregateTaskValues(conversion.Operand, cancellationToken),
-        ILocalReferenceOperation { Local.Type: IArrayTypeSymbol } local => AggregateTaskValues(StableTaskCollection(local, cancellationToken), cancellationToken),
-        _ => []
-    };
-
-    private static IOperation? StableTaskCollection(ILocalReferenceOperation local, CancellationToken cancellationToken)
-    {
-        if (LocalDeclaration(local, cancellationToken) is not { } declaration || declaration.Variable.Initializer is not { Value: var initializer })
-        {
-            return null;
-        }
-
-        var references = declaration.Block.DescendantNodes().OfType<IdentifierNameSyntax>()
-            .Where(identifier => identifier.Identifier.ValueText == local.Local.Name)
-            .Select(identifier => declaration.Model.GetOperation(identifier, cancellationToken)).OfType<ILocalReferenceOperation>()
-            .Where(reference => HttpSymbols.Same(reference.Local, local.Local));
-
-        return references.All(reference => IsTaskJoinArgument(reference, declaration.Model.Compilation))
-            ? declaration.Model.GetOperation(initializer, cancellationToken) : null;
-    }
-
-    private static bool IsTaskJoinArgument(ILocalReferenceOperation reference, Compilation compilation)
-    {
-        var parent = reference.Parent;
-        while (parent is IConversionOperation { OperatorMethod: null } conversion)
-        {
-            parent = conversion.Parent;
-        }
-
-        return parent is IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation call } && IsTaskAggregate(call, compilation);
-    }
 }

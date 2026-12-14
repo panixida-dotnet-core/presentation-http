@@ -53,6 +53,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "Task.WhenAll(After(route, Task.Delay(1))).ConfigureAwait(false).GetAwaiter().GetResult();", false)]
     [InlineData("void", "var tasks = new[] { After(route, Task.Delay(1)) }; Task.WaitAll(tasks);", false)]
     [InlineData("void", "Task.WaitAll(millisecondsTimeout: Timeout.Infinite, tasks: [After(route, Task.Delay(1))]);", false)]
+    [InlineData("void", "Task.WhenAll((Task[])[.. new[] { After(route, Task.Delay(1)) }]).Wait();", false)]
     [InlineData("void", "_ = Task.WaitAll([After(route, new TaskCompletionSource().Task)], 0);", true)]
     [InlineData("void", "var pending = After(route, Task.Delay(1)); var joined = Task.WhenAll(new Task[] { pending, Task.CompletedTask }); joined.Wait();", false)]
     [InlineData("void", "var pending = new[] { After(route, Task.Delay(1)) }; Task.WhenAll(pending).Wait();", false)]
