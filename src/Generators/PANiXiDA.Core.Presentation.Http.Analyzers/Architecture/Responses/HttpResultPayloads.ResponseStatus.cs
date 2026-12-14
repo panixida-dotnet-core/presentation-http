@@ -30,8 +30,8 @@ internal sealed partial class HttpResultPayloads
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         if (reachableOnly)
         {
-            var initial = scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersSetStatus(scope, inspected);
-            return declaration is TypeDeclarationSyntax ? initial : ResponseStatusIn(declaration, declaration, model, scope, inspected, initial);
+            var initial = scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersSetStatus(declaration, model, scope, inspected);
+            return ResponseBodyRegion(declaration) is { } body ? ResponseStatusIn(body, declaration, model, scope, inspected, initial) : initial;
         }
 
         return ResponseExpressions(declaration)
@@ -81,8 +81,8 @@ internal sealed partial class HttpResultPayloads
         InspectResponseMethod(scope, inspected, declaration =>
         {
             var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersMayRestoreOk(scope, inspected)
-                || declaration is not TypeDeclarationSyntax && MayRestoreOkIn(declaration, declaration, scope.ReturnSite, model, scope, inspected);
+            return scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersMayRestoreOk(declaration, model, scope, inspected)
+                || ResponseBodyRegion(declaration) is { } body && MayRestoreOkIn(body, declaration, scope.ReturnSite, model, scope, inspected);
         });
 
     private bool MayRestoreOkIn(SyntaxNode region, SyntaxNode declaration, SyntaxNode? returnSite,

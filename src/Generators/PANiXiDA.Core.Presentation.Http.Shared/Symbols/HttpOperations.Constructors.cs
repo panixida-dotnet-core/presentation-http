@@ -38,7 +38,7 @@ internal static partial class HttpOperations
         initializer.MethodKind == MethodKind.StaticConstructor && HttpSymbols.Same(initializer.ContainingType, active.ContainingType)
         && (active.MethodKind == MethodKind.StaticConstructor || !initializer.IsImplicitlyDeclared && InvokesTypeInitializer(active));
 
-    private static IMethodSymbol? ImplicitBaseConstructor(IMethodSymbol method, Compilation compilation)
+    internal static IMethodSymbol? ImplicitBaseConstructor(IMethodSymbol method, Compilation compilation)
     {
         if (!IsImplicitDefaultConstructor(method) || method.ContainingType is not { TypeKind: TypeKind.Class, BaseType: { } baseType })
         {
