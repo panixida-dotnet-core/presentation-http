@@ -18,7 +18,13 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
-        InspectResponseInvocation(invocation, inspected, target => ResponseTargetCanFault(target, invocation.Scope, inspected, escapes));
+        InspectResponseInvocation(invocation, inspected, target => HttpOperations.IsObservedAsyncDisposal(invocation.Call)
+            ? ObservedResponseDisposalCanFault(target, inspected, escapes) : ResponseTargetCanFault(target, invocation.Scope, inspected, escapes));
+
+    private bool ObservedResponseDisposalCanFault(ResponseScope target, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
+        InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes, default)
+            || !HttpSymbols.MethodImplementation(target.Method).IsAsync && ObservedResponseBodyCanFault(declaration,
+                symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, escapes));
 
     private bool DelegateFaultEscapesResponse(ResponseScope target, ResponseInvocation invocation, List<ResponseScope> inspected)
     {

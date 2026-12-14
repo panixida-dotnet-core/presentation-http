@@ -143,7 +143,7 @@ internal sealed partial class HttpResultPayloads
     private bool InspectResponseMethod(ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> inspect)
     {
         var method = scope.Method;
-        if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation)
+        if (!HttpOperations.CanInspectImplementation(method, symbols.Compilation, exactDispatch: HttpOperations.IsObservedAsyncDisposal(scope.Invocation?.Call))
             || reachableOnly && method.IsIterator
             || scope.Invocation is { } invocation && inspected.Any(active => SameResponseInvocation(active, scope, invocation)))
         {

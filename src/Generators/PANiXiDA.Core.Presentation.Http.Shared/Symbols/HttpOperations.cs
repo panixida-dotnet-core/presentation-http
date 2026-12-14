@@ -6,10 +6,10 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    internal static bool CanInspectImplementation(IMethodSymbol method, Compilation compilation)
+    internal static bool CanInspectImplementation(IMethodSymbol method, Compilation compilation, bool exactDispatch = false)
     {
         var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
-        return (!canOverride || method.IsSealed || method.ContainingType.IsSealed)
+        return (!canOverride || method.IsSealed || method.ContainingType.IsSealed || exactDispatch)
             && ImplementationDeclarations(method).Any(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
     }
 

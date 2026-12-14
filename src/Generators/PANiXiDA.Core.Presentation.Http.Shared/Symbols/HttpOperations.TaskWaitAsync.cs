@@ -12,7 +12,7 @@ internal static partial class HttpOperations
     internal static (IOperation? Task, ImmutableArray<FaultType> Faults)? ObservedAsyncWait(IInvocationOperation call, Compilation compilation,
         Func<IOperation, IOperation> resolve)
     {
-        if (call.TargetMethod.Name != WaitAsyncMethod || !IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation))
+        if (!IsFrameworkAsyncWait(call, compilation))
         {
             return null;
         }
@@ -28,6 +28,13 @@ internal static partial class HttpOperations
         var timeout = WaitTimeout(call, compilation, resolve);
         return (state == WaitTaskState.Pending ? null : task, AsyncWaitFaults(compilation, cancellation, timeout));
     }
+
+    internal static IOperation? UninterruptedWaitReceiver(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve) =>
+        IsFrameworkAsyncWait(call, compilation) && WaitCancellation(call, compilation, resolve) is false
+            && WaitTimeout(call, compilation, resolve) == Timeout.Infinite ? call.Instance : null;
+
+    private static bool IsFrameworkAsyncWait(IInvocationOperation call, Compilation compilation) =>
+        call.TargetMethod.Name == WaitAsyncMethod && IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation);
 
     private static ImmutableArray<FaultType> AsyncWaitFaults(Compilation compilation, bool? cancellation, int? timeout)
     {

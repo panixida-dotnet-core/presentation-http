@@ -61,7 +61,7 @@ internal sealed partial class HttpResultPayloads
             return escapes(fault);
         }
 
-        if (HttpOperations.IsFrameworkTaskRun(call, compilation))
+        if (HttpOperations.IsFrameworkTaskScheduling(call, compilation))
         {
             return ObservedScheduledResponseCanFault(call, origin, inspected, escapes, observation);
         }

@@ -71,6 +71,8 @@ internal sealed partial class HttpRegistrations
         CommonForEachStatementSyntax loop when EntryReachesArrayLoop(loop, scope, model) => loop,
         UsingStatementSyntax resource => resource,
         LockStatementSyntax monitor when EntryReachesLock(monitor, scope, model) => monitor,
+        CheckedStatementSyntax checkedBlock => checkedBlock,
+        LabeledStatementSyntax label => label,
         TryStatementSyntax protectedStatement => protectedStatement,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null

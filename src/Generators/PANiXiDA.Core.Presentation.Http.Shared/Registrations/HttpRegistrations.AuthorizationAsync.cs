@@ -54,16 +54,31 @@ internal sealed partial class HttpRegistrations
             .Where(node => node is InvocationExpressionSyntax or MemberAccessExpressionSyntax)
             .FirstOrDefault(node => ObservesMappingTask(
                     HttpOperations.BlockingTask(model.GetOperation(node, cancellationToken), symbols.Compilation,
-                        operand => BoundMappingOperand(caller, operand), cancellationToken), invocation)
+                        operand => BoundMappingOperand(caller, operand), cancellationToken), invocation, caller)
                 && RunsWith(node, invocation.Syntax) && !FaultMayContinueMapping(node, caller));
     }
 
-    private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation)
+    private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation, MappingScope caller)
     {
-        return HttpOperations.SameSyntax(task, invocation)
-            || task is IInvocationOperation aggregate && HttpOperations.IsTaskAggregate(aggregate, symbols.Compilation)
-            && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(aggregate), cancellationToken)
-                .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation));
+        if (HttpOperations.SameSyntax(task, invocation))
+        {
+            return true;
+        }
+
+        if (task is not IInvocationOperation call)
+        {
+            return false;
+        }
+
+        var compilation = symbols.Compilation;
+        if (HttpOperations.UninterruptedWaitReceiver(call, compilation, operand => BoundMappingOperand(caller, operand)) is { } original)
+        {
+            return ObservesMappingTask(HttpOperations.ResolveLocalValue(original, cancellationToken), invocation, caller);
+        }
+
+        return HttpOperations.IsTaskAggregate(call, compilation)
+            && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), cancellationToken)
+                .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation, caller));
     }
 
     private bool CompletesMappingInvocation(MappingScope caller, MappingScope scope)
@@ -72,14 +87,14 @@ internal sealed partial class HttpRegistrations
         if (!HttpSymbols.MethodImplementation(caller.Method).IsAsync)
         {
             var returned = HttpOperations.ResolveLocalValue(ReturnedValue(caller), cancellationToken);
-            return ObservesMappingTask(returned, invocation);
+            return ObservesMappingTask(returned, invocation, caller);
         }
 
         var declaration = MappingDeclaration(caller);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, invocation.Syntax)
             && ObservesMappingTask(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
-                symbols.Compilation, operand => BoundMappingOperand(caller, operand), requireSynchronousContinuation: false, cancellationToken), invocation)
+                symbols.Compilation, operand => BoundMappingOperand(caller, operand), requireSynchronousContinuation: false, cancellationToken), invocation, caller)
             && !FaultMayContinueMapping(wait, caller));
     }
 

@@ -37,11 +37,11 @@ internal static partial class HttpOperations
 
     private static bool? WaitCancellation(IInvocationOperation wait, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
-        if (Argument(wait, CancellationTokenParameter) is not { Value: var argument })
-        {
-            return false;
-        }
+        return Argument(wait, CancellationTokenParameter) is { Value: var argument } ? TaskCancellation(argument, compilation, resolve) : false;
+    }
 
+    private static bool? TaskCancellation(IOperation argument, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
         var token = resolve(argument);
         if (!MayBeCanceled(token, compilation, resolve))
         {

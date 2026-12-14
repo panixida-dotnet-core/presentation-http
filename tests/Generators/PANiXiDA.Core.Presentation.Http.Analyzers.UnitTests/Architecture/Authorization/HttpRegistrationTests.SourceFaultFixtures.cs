@@ -2,6 +2,117 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    private const string AsyncDisposalFixtures = """
+        private static async Task CheckDisposalAsync(bool fail)
+        {
+            var resource = new AsyncValidator();
+            if (fail)
+            {
+                await using (resource) { }
+            }
+        }
+
+        private static async Task CheckReturnedDisposalAsync()
+        {
+            {
+                await using var resource = new ReturnedDisposalFault();
+            }
+        }
+
+        private static async Task CheckDeclaredDisposalAsync()
+        {
+            await using (IAsyncDisposable resource = new ExplicitAsyncDisposal()) { }
+        }
+
+        private static async Task CheckPatternDisposalAsync()
+        {
+            await using (new ExplicitAsyncDisposal()) { }
+        }
+
+        private static async Task CheckInterfaceOnlyDisposalAsync()
+        {
+            await using (new InterfaceOnlyDisposal()) { }
+        }
+
+        private static async Task CheckNullDisposalAsync()
+        {
+            await using ((ExplicitAsyncDisposal?)null) { }
+        }
+
+        private static async Task CheckSynchronousDisposalFaultAsync()
+        {
+            await using (new SynchronousDisposalFault()) { }
+        }
+
+        private static async Task CheckSafeAsyncDisposal()
+        {
+            await using (new SafeAsyncDisposal()) { }
+        }
+
+        private static async Task CheckVirtualDisposalAsync()
+        {
+            await using (VirtualDisposal resource = new OverriddenDisposalLeaf()) { }
+        }
+
+        private static async Task CheckHiddenDisposalAsync()
+        {
+            await using (VirtualDisposal resource = new HiddenDisposal()) { }
+        }
+
+        private sealed class AsyncValidator
+        {
+            public async ValueTask DisposeAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
+        }
+
+        private sealed class ReturnedDisposalFault
+        {
+            public ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException());
+        }
+
+        private sealed class ExplicitAsyncDisposal : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+            ValueTask IAsyncDisposable.DisposeAsync() => ValueTask.FromException(new InvalidOperationException());
+        }
+
+        private sealed class InterfaceOnlyDisposal : IAsyncDisposable
+        {
+            ValueTask IAsyncDisposable.DisposeAsync() => ValueTask.FromException(new InvalidOperationException());
+        }
+
+        private sealed class SynchronousDisposalFault
+        {
+            public ValueTask DisposeAsync() => throw new InvalidOperationException();
+        }
+
+        private sealed class SafeAsyncDisposal
+        {
+            public async ValueTask DisposeAsync() => await Task.CompletedTask;
+        }
+
+        private class VirtualDisposal
+        {
+            public virtual ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+
+        private class OverriddenDisposal : VirtualDisposal
+        {
+            public override ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException());
+        }
+
+        private sealed class OverriddenDisposalLeaf : OverriddenDisposal;
+
+        private sealed class HiddenDisposal : VirtualDisposal
+        {
+            public new ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException());
+        }
+        """;
+
     private const string ObservedTaskFieldFixtures = """
         private static class StoredTasks
         {

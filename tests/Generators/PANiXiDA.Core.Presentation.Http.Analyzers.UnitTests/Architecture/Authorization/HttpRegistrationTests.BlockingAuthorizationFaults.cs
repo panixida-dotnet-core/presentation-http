@@ -95,6 +95,31 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.FromCanceled(new CancellationToken(true)).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "TaskCanceledException", true)]
     [InlineData("new FakeAwaitable().WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Task.Run((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Factory.StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task<int>.Factory.StartNew(() => throw new InvalidOperationException()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = Task.Factory.StartNew(FailAsync).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Factory.StartNew(FailAsync).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new TaskFactory(new CancellationToken(true)).StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new TaskFactory(new CancellationToken(true)).StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("Task.Factory.StartNew((Action)FailScheduled, new CancellationToken(true)).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new TaskFactory().StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new TaskFactory(TaskScheduler.Default).StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CreateFactory.StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("OtherFactory.Factory.StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("StartNew(state: null, fail: false);", "InvalidOperationException", false)]
+    [InlineData("FailByState(state: null);", "InvalidOperationException", true)]
+    [InlineData("GetFactory().StartNew((Action)FailScheduled).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("""Task.Factory.StartNew(state: "ready", action: FailByState).GetAwaiter().GetResult();""", "InvalidOperationException", false)]
+    [InlineData("Task.Factory.StartNew(state: null, action: FailByState).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckDisposalAsync(true).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckDisposalAsync(false).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("CheckReturnedDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckDeclaredDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckPatternDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("CheckInterfaceOnlyDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckNullDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("CheckVirtualDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("CheckHiddenDisposalAsync().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Task.Run(action: () => FailScheduled()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.Run(FailAsync).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.Run(() => Choose(true)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
@@ -169,6 +194,28 @@ public sealed partial class HttpRegistrationTests
             {
                 {{observation}}
                 route.RequireAuthorization();
+            }
+
+            private static extern TaskFactory GetFactory();
+
+            private static TaskFactory CreateFactory => new();
+
+            private static class OtherFactory
+            {
+                internal static TaskFactory Factory => new();
+            }
+
+            private static void StartNew(object? state, bool fail)
+            {
+                if (fail) throw new InvalidOperationException();
+            }
+
+            private static void FailByState(object? state)
+            {
+                switch (state)
+                {
+                    case null: throw new InvalidOperationException();
+                }
             }
 
             private static async Task FailAsync()
@@ -246,6 +293,7 @@ public sealed partial class HttpRegistrationTests
 
             {{ObservedTaskFieldFixtures}}
             {{ObservedTaskCollectionFieldFixtures}}
+            {{AsyncDisposalFixtures}}
 
             private static Task FailedObservation => Choose(true);
 

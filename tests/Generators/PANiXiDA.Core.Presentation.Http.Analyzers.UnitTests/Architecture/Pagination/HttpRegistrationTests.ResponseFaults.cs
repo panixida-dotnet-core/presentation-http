@@ -66,6 +66,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("StoredTasks.Alias.Wait(); " + RejectResponse, "", true)]
     [InlineData("StoredTasks.Reassigned.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("StoredTasks.Mutable.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.Factory.StartNew((Action)Fail).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = Task.Factory.StartNew(FailAsync).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("CheckDisposalAsync(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("CheckReturnedDisposalAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("CheckSynchronousDisposalFaultAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("CheckPatternDisposalAsync().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("CheckSafeAsyncDisposal().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("CheckVirtualDisposalAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("new StoredTaskInit { Replacement = Task.CompletedTask }.Failure.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -253,6 +261,7 @@ public sealed partial class HttpRegistrationTests
 
             {{ObservedTaskFieldFixtures}}
             {{ObservedTaskCollectionFieldFixtures}}
+            {{AsyncDisposalFixtures}}
 
             {{CollectionBuilderFixtures}}
 

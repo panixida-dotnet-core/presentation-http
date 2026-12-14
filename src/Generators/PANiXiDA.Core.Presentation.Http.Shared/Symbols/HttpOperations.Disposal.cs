@@ -6,7 +6,13 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IEnumerable<IMethodSymbol> DisposalMethods(IOperation resources, Compilation compilation, Func<IOperation, IOperation> resolve)
+    private const string DisposeAsyncMethodName = "DisposeAsync";
+
+    internal static bool IsObservedAsyncDisposal(IOperation? operation) =>
+        operation is IUsingOperation { IsAsynchronous: true } or IUsingDeclarationOperation { IsAsynchronous: true };
+
+    private static IEnumerable<IMethodSymbol> DisposalMethods(IOperation resources, bool asynchronous, Compilation compilation,
+        Func<IOperation, IOperation> resolve)
     {
         var values = resources is IVariableDeclarationGroupOperation declarations
             ? declarations.Declarations.SelectMany(declaration => declaration.Declarators)
@@ -14,7 +20,8 @@ internal static partial class HttpOperations
                 .Select(initializer => initializer.Value)
             : [resources];
 
-        return values.Select(value => DisposeMethod(resolve(value), compilation)).OfType<IMethodSymbol>();
+        return values.Select(value => asynchronous ? AsyncDisposeMethod(value, resolve(value), compilation)
+            : DisposeMethod(resolve(value), compilation)).OfType<IMethodSymbol>();
     }
 
     private static IMethodSymbol? DisposeMethod(IOperation resource, Compilation compilation)
@@ -25,7 +32,7 @@ internal static partial class HttpOperations
             return null;
         }
 
-        if (type.IsRefLikeType && DisposePattern(type, value) is { } pattern)
+        if (type.IsRefLikeType && DisposePattern(type, value, WellKnownMemberNames.DisposeMethodName) is { ReturnsVoid: true } pattern)
         {
             return pattern;
         }
@@ -34,13 +41,45 @@ internal static partial class HttpOperations
             .Select(type.FindImplementationForInterfaceMember).OfType<IMethodSymbol>().FirstOrDefault();
     }
 
-    private static IMethodSymbol? DisposePattern(INamedTypeSymbol type, IOperation resource)
+    private static IMethodSymbol? AsyncDisposeMethod(IOperation declaredResource, IOperation resolvedResource, Compilation compilation)
+    {
+        if (KnownReceiverType(Unwrap(resolvedResource)!) is not { } type)
+        {
+            return null;
+        }
+
+        if (DisposePattern(declaredResource.Type!, declaredResource, DisposeAsyncMethodName) is { ReturnsVoid: false } pattern)
+        {
+            return pattern.ContainingType.TypeKind == TypeKind.Interface
+                ? EnumerationImplementation(pattern, type) : DisposeImplementation(pattern, type);
+        }
+
+        return compilation.GetTypesByMetadataName(HttpMetadataNames.AsyncDisposable)
+            .SelectMany(contract => contract.GetMembers(DisposeAsyncMethodName)).Select(type.FindImplementationForInterfaceMember)
+            .OfType<IMethodSymbol>().FirstOrDefault();
+    }
+
+    private static IMethodSymbol DisposeImplementation(IMethodSymbol pattern, INamedTypeSymbol receiver) =>
+        receiver.GetMembers(pattern.Name).OfType<IMethodSymbol>().FirstOrDefault(method => UsesDisposeSlot(method, pattern))
+        ?? DisposeImplementation(pattern, receiver.BaseType!);
+
+    private static bool UsesDisposeSlot(IMethodSymbol method, IMethodSymbol pattern)
+    {
+        while (!HttpSymbols.Same(method.OriginalDefinition, pattern.OriginalDefinition) && method.OverriddenMethod is { } overridden)
+        {
+            method = overridden;
+        }
+
+        return HttpSymbols.Same(method.OriginalDefinition, pattern.OriginalDefinition);
+    }
+
+    private static IMethodSymbol? DisposePattern(ITypeSymbol type, IOperation resource, string methodName)
     {
         var receiver = SyntaxFactory.DefaultExpression(SyntaxFactory.ParseTypeName(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
         var member = SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver,
-            SyntaxFactory.IdentifierName(WellKnownMemberNames.DisposeMethodName));
+            SyntaxFactory.IdentifierName(methodName));
         var call = SyntaxFactory.InvocationExpression(member);
         var symbol = resource.SemanticModel!.GetSpeculativeSymbolInfo(resource.Syntax.SpanStart, call, SpeculativeBindingOption.BindAsExpression).Symbol;
-        return symbol is IMethodSymbol { ReturnsVoid: true, IsExtensionMethod: false } method ? method : null;
+        return symbol is IMethodSymbol { IsExtensionMethod: false } method ? method : null;
     }
 }
