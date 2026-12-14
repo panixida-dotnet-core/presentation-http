@@ -134,6 +134,17 @@ public sealed partial class HttpRegistrationTests
     [InlineData("new StoredTaskInput(false).Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("new StoredTaskReset().Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(CompletedTaskArray).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WaitAll(FailedTasks);", "AggregateException", true)]
+    [InlineData("Task.WhenAll(JoinFailedTasks()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(MutatedTasks).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(EscapedTasks).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(AccessibleTasks).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(StoredArrayAlias).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(RecursiveArray).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("NestedTaskArrays.Join().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new TaskArrayOwner().Join().GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -232,6 +243,7 @@ public sealed partial class HttpRegistrationTests
             private static async void FailScheduledAsyncVoid() => await FailAsync();
 
             {{ObservedTaskFieldFixtures}}
+            {{ObservedTaskCollectionFieldFixtures}}
 
             private static Task FailedObservation => Choose(true);
 

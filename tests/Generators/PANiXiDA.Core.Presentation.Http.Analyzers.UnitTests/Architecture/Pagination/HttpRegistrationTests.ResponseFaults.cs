@@ -67,6 +67,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("StoredTasks.Reassigned.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("StoredTasks.Mutable.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.WhenAll(CompletedTaskArray).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(MutatedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(RecursiveArray).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("FaultingCollection values = [1]; " + RejectResponse, "", true)]
     [InlineData("CompletedCollection values = [1]; " + RejectResponse, "", false)]
     [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -247,6 +251,7 @@ public sealed partial class HttpRegistrationTests
             }
 
             {{ObservedTaskFieldFixtures}}
+            {{ObservedTaskCollectionFieldFixtures}}
 
             {{CollectionBuilderFixtures}}
 

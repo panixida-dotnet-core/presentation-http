@@ -10,16 +10,32 @@ internal static partial class HttpOperations
     internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) =>
         [.. AggregateTaskMembers(argument, false, null, null, null, cancellationToken).Select(value => value.Operation)];
 
-    internal static ImmutableArray<(IOperation Operation, TScope Scope)> ObservedAggregateTaskMembers<TScope>(IInvocationOperation call,
+    internal static ImmutableArray<(IOperation Operation, TScope Scope, TaskObservation Observation)> ObservedAggregateTaskMembers<TScope>(IInvocationOperation call,
         Compilation compilation, TScope scope, Func<IOperation, TScope, IEnumerable<(IOperation Operation, TScope Scope)>> sourceValues,
-        Func<IOperation, TScope, IOperation> resolve, CancellationToken cancellationToken)
+        Func<IOperation, TScope, IOperation> resolve, TaskObservation observation, CancellationToken cancellationToken)
     {
         var finiteWait = call.TargetMethod.Name == nameof(Task.WaitAll)
             && WaitTimeout(call, compilation, operand => resolve(operand, scope)) != Timeout.Infinite;
-        return AggregateTaskMembers(AggregateTaskArgument(call), scope, sourceValues, resolve, finiteWait ? CanComplete : null, cancellationToken);
+        var origin = (Scope: scope, Observation: observation.WithResultDepth(0));
+        return [.. AggregateTaskMembers(AggregateTaskArgument(call), origin, Sources, Resolve, finiteWait ? CanComplete : null, cancellationToken)
+            .Select(member => (member.Operation, member.Scope.Scope, member.Scope.Observation))];
 
-        bool CanComplete(IOperation value, TScope origin) =>
-            WaitedTaskState(value, compilation, operand => resolve(operand, origin)) != WaitTaskState.Pending;
+        IEnumerable<(IOperation Operation, (TScope Scope, TaskObservation Observation) Scope)> Sources(IOperation value,
+            (TScope Scope, TaskObservation Observation) memberOrigin)
+        {
+            if (value is IFieldReferenceOperation field)
+            {
+                return ObservedTaskCollectionField(field, compilation, memberOrigin.Observation, cancellationToken) is { } contents
+                    ? [(contents.Value, (memberOrigin.Scope, contents.Observation))] : [];
+            }
+
+            return sourceValues(value, memberOrigin.Scope).Select(source => (source.Operation, (source.Scope, memberOrigin.Observation)));
+        }
+
+        IOperation Resolve(IOperation operand, (TScope Scope, TaskObservation Observation) memberOrigin) => resolve(operand, memberOrigin.Scope);
+
+        bool CanComplete(IOperation value, (TScope Scope, TaskObservation Observation) memberOrigin) =>
+            WaitedTaskState(value, compilation, operand => Resolve(operand, memberOrigin)) != WaitTaskState.Pending;
     }
 
     private static ImmutableArray<(IOperation Operation, TScope Scope)> AggregateTaskMembers<TScope>(IOperation? argument, TScope scope,
@@ -51,7 +67,7 @@ internal static partial class HttpOperations
                 ReadTaskCollection(conversion.Operand, scope, sourceValues, resolve, canComplete, cancellationToken),
             ILocalReferenceOperation { Local.Type: IArrayTypeSymbol } local =>
                 ReadTaskCollection(StableTaskCollection(local, cancellationToken), scope, sourceValues, resolve, canComplete, cancellationToken),
-            IParameterReferenceOperation or IInvocationOperation or IPropertyReferenceOperation { Property.GetMethod: not null }
+            IFieldReferenceOperation or IParameterReferenceOperation or IInvocationOperation or IPropertyReferenceOperation { Property.GetMethod: not null }
                 when sourceValues is not null => ReadTaskCollectionSources(argument, scope, sourceValues, resolve, canComplete, cancellationToken),
             _ => default(ImmutableArray<(IOperation Operation, TScope Scope)>)
         };

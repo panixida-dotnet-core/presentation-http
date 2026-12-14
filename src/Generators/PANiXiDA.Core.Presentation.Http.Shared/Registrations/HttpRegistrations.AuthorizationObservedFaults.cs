@@ -71,8 +71,8 @@ internal sealed partial class HttpRegistrations
         if (HttpOperations.IsTaskAggregate(invocation, compilation))
         {
             return HttpOperations.ObservedAggregateTaskMembers(invocation, compilation, origin.Scope, MappingTaskCollectionSources,
-                    (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
-                .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation), observation.WithResultDepth(0)));
+                    (operand, scope) => BoundMappingOperand(scope, operand), observation, cancellationToken)
+                .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation), member.Observation));
         }
 
         return ObservedSourceFaultTypes(origin, observation);
