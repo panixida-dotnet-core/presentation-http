@@ -42,7 +42,23 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
     [InlineData("try { Check(); } finally { " + RejectResponse + " }", "Fail();", false)]
-    public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic)
+    [InlineData("FailAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = FailAsync(); " + RejectResponse, "", false)]
+    [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("try { FailAsync().Wait(); } catch (InvalidOperationException) { } " + RejectResponse, "", true)]
+    [InlineData("try { FailAsync().Wait(); } catch (AggregateException) { } " + RejectResponse, "", false)]
+    [InlineData("try { _ = FailValueAsync().Result; } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("_ = FailValueAsync().Result; " + RejectResponse, "", true)]
+    [InlineData("Task.WaitAll([FailAsync()]); " + RejectResponse, "", true)]
+    [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", false, "Task.CompletedTask")]
+    [InlineData("ForwardFailure(includeFailure: false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("AwaitFailure().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("RecoverAsync().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("OpaqueTask().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("FailPartialAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = FailPartialAsync(); " + RejectResponse, "", false)]
+    public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic, string forwardedTask = "FailAsync()")
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
@@ -78,6 +94,40 @@ public sealed partial class HttpRegistrationTests
             private static void Fail() => throw new InvalidOperationException();
 
             private static bool FailFilter() => throw new ArgumentException();
+
+            private static async Task FailAsync()
+            {
+                await Task.CompletedTask;
+                Fail();
+            }
+
+            private static Task ForwardFailure(bool includeFailure = true)
+            {
+                if (!includeFailure) return Task.CompletedTask;
+                return {{forwardedTask}};
+            }
+
+            private static async Task AwaitFailure() => await FailAsync();
+
+            private static Task RecoverAsync() => RecoveryImplementation();
+
+            private static async Task RecoveryImplementation()
+            {
+                try { await FailAsync(); }
+                catch (InvalidOperationException) { }
+            }
+
+            private static extern Task OpaqueTask();
+
+            private static partial Task FailPartialAsync();
+
+            private static async partial Task FailPartialAsync() => await FailAsync();
+
+            private static async ValueTask<int> FailValueAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
 
             private sealed class InitializerValidator
             {
@@ -129,7 +179,7 @@ public sealed partial class HttpRegistrationTests
                     count = 0;
                 }
             }
-            """);
+            """, modifiers: "internal sealed partial");
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
             internal sealed record ItemResponse(string Name);

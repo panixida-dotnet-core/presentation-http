@@ -94,7 +94,9 @@ internal sealed partial class HttpResultPayloads
     private bool InspectResponseChoice(IConditionalOperation choice, ResponseScope scope, ResponseInvocation invocation,
         List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
-        if (ResponseArgumentOrigin(choice.Condition, scope).ConstantValue is { HasValue: true, Value: bool selected })
+        var condition = reachableOnly ? HttpOperations.BoundBoolean(choice.Condition, operand => ResponseArgumentOrigin(operand, scope))
+            : ResponseArgumentOrigin(choice.Condition, scope).ConstantValue.Value as bool?;
+        if (condition is { } selected)
         {
             return InspectResponseDelegate(selected ? choice.WhenTrue : choice.WhenFalse, scope, invocation, inspected, inspect);
         }

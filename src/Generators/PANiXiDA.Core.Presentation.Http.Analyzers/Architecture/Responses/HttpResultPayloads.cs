@@ -91,7 +91,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ConditionalPayloads(IConditionalOperation conditional, ResultPath visited)
     {
-        if (reachableOnly && BoundPayloadOperand(conditional.Condition).ConstantValue is { HasValue: true, Value: bool condition })
+        if (reachableOnly && HttpOperations.BoundBoolean(conditional.Condition, BoundPayloadOperand) is { } condition)
         {
             return ReadBranchPayloads(conditional, condition ? conditional.WhenTrue : conditional.WhenFalse!, visited);
         }

@@ -10,6 +10,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = FailAsync(); pending.ConfigureAwait(false).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("_ = FailAsync();", "InvalidOperationException", false)]
     [InlineData("_ = FailWithResultAsync().Result;", "AggregateException", true)]
+    [InlineData("_ = FailValueAsync().Result;", "InvalidOperationException", true)]
+    [InlineData("_ = FailValueAsync().Result;", "AggregateException", false)]
     [InlineData("FailAsync().Wait();", "AggregateException", true)]
     [InlineData("FailAsync().Wait();", "InvalidOperationException", false)]
     [InlineData("Task.WaitAll([FailAsync()]);", "AggregateException", true)]
@@ -53,6 +55,12 @@ public sealed partial class HttpRegistrationTests
             private static Task ForwardFailure() => FailAsync();
 
             private static async Task AwaitFailure() => await FailAsync();
+
+            private static async ValueTask<int> FailValueAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

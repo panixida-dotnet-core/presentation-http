@@ -7,17 +7,30 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    internal static IOperation? ObservedTask(IOperation operation, Compilation compilation, CancellationToken cancellationToken) =>
+        operation is IAwaitOperation awaited ? AwaitedValue(awaited.Operation, compilation, cancellationToken)
+            : BlockingTask(operation, compilation, cancellationToken);
+
+    internal static FaultType TaskObservationFault(IOperation observation, FaultType fault, Compilation compilation) =>
+        observation is IInvocationOperation { TargetMethod.Name: nameof(Task.Wait) or nameof(Task.WaitAll) }
+        || observation is IPropertyReferenceOperation property && IsTaskResultProperty(property, compilation)
+            ? new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.AggregateException), isExact: true) : fault;
+
     internal static IOperation? BlockingTask(IOperation? observation, Compilation compilation, CancellationToken cancellationToken) => observation switch
     {
         IInvocationOperation call => BlockingInvocationTask(call, compilation, cancellationToken),
-        IPropertyReferenceOperation property when IsTaskResultRead(property, compilation) => ResolveLocalValue(property.Instance, cancellationToken),
+        IPropertyReferenceOperation property when IsAwaitableResultRead(property, compilation) => ResolveLocalValue(property.Instance, cancellationToken),
         _ => null
     };
 
-    private static bool IsTaskResultRead(IPropertyReferenceOperation access, Compilation compilation) =>
+    private static bool IsAwaitableResultRead(IPropertyReferenceOperation access, Compilation compilation) =>
         access.Property.Name == nameof(Task<>.Result)
-        && HttpSymbols.Same(access.Property.ContainingType.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue))
+        && (IsTaskResultProperty(access, compilation)
+            || HttpSymbols.Same(access.Property.ContainingType.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.ValueTaskOfValue)))
         && !IsNameOfArgument(access);
+
+    private static bool IsTaskResultProperty(IPropertyReferenceOperation access, Compilation compilation) =>
+        HttpSymbols.Same(access.Property.ContainingType.OriginalDefinition, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskOfValue));
 
     private static bool IsNameOfArgument(IOperation operation)
     {

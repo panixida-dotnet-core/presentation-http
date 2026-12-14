@@ -26,6 +26,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Apply(context, flag);", "choice ? 404 : throw new InvalidOperationException()", false)]
     [InlineData("context.Response.StatusCode = 404; if (Environment.TickCount > 0) Apply(context, flag);", "choice ? 404 : 400", false)]
     [InlineData("context.Response.StatusCode = 404; if (Environment.TickCount > 0) Apply(context, flag);", "choice ? 404 : 200", true)]
+    [InlineData("WriteCode(context, (short)404);", "200", false)]
+    [InlineData("WriteCode(context, (short)200);", "404", true)]
+    [InlineData("WriteCode(context, (short)Environment.TickCount);", "404", true)]
     public async Task PaginationFromAssignedStatusAlternatives(string call, string value, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
@@ -41,6 +44,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void Apply(HttpContext context, bool choice) => context.Response.StatusCode = {{value}};
+
+            private static void WriteCode(HttpContext context, short code) => context.Response.StatusCode = code;
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

@@ -18,7 +18,7 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
-        InspectResponseInvocation(invocation, inspected, target => !target.Method.IsAsync
+        InspectResponseInvocation(invocation, inspected, target => !HttpSymbols.MethodImplementation(target.Method).IsAsync
             && !inspected.Append(invocation.Scope).Any(active => HttpOperations.SuppressesTypeInitializer(target.Method, active.Method))
             && InspectResponseMethod(target, inspected, declaration => HasResponseFault(declaration,
                 symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, _ => true,
@@ -35,7 +35,9 @@ internal sealed partial class HttpResultPayloads
 
         bool ContainsFault(IOperation operation) => HttpOperations.BoundThrows(operation, Resolve).Any(fault => reachesFault(fault.Syntax)
                 && escapes(fault.Syntax, HttpOperations.ThrownType(fault, symbols.Compilation, Resolve)))
-            || HttpOperations.BoundCalls(operation, symbols.Compilation, Resolve).Any(CallCanFault);
+            || HttpOperations.BoundCalls(operation, symbols.Compilation, Resolve).Any(CallCanFault)
+            || HttpOperations.BoundTaskObservations(operation, Resolve).Any(observation => reachesFault(observation.Syntax)
+                && ResponseObservationCanFault(observation, scope, inspected, type => escapes(observation.Syntax, type)));
 
         bool CallCanFault((IOperation Operation, IMethodSymbol Method) call)
         {

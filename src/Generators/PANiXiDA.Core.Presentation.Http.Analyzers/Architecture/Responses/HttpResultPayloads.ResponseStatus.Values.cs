@@ -28,11 +28,17 @@ internal sealed partial class HttpResultPayloads
 
     private bool MayAssignOkStatus(IOperation operation, ResponseScope scope)
     {
-        return ResponseArgumentOrigin(operation, scope) switch
+        IOperation Resolve(IOperation operand) => ResponseArgumentOrigin(operand, scope);
+
+        if (HttpOperations.BoundConstant(operation, Resolve) is { HasValue: true, Value: int code })
         {
-            { ConstantValue: { HasValue: true, Value: int code } } => code == HttpConventions.OkStatusCode,
+            return code == HttpConventions.OkStatusCode;
+        }
+
+        return Resolve(operation) switch
+        {
             IConditionalOperation conditional => ConditionalStatusCanBeOk(conditional, scope),
-            ISwitchExpressionOperation selection => HttpOperations.ReachableSwitchArms(selection, operand => ResponseArgumentOrigin(operand, scope))
+            ISwitchExpressionOperation selection => HttpOperations.ReachableSwitchArms(selection, Resolve)
                 .Any(arm => MayAssignOkStatus(arm.Value, scope)),
             IThrowOperation => false,
             _ => true

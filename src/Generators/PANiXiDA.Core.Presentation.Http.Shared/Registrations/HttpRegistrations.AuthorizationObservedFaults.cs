@@ -15,17 +15,14 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<(SyntaxNode Site, HttpOperations.FaultType Type)> FaultsAtObservation(MappingScope scope, IOperation observation)
     {
         var compilation = symbols.Compilation;
-        var task = observation is IAwaitOperation awaited
-            ? HttpOperations.AwaitedValue(awaited.Operation, compilation, cancellationToken)
-            : HttpOperations.BlockingTask(observation, compilation, cancellationToken);
+        var task = HttpOperations.ObservedTask(observation, compilation, cancellationToken);
         if (task is null)
         {
             return [];
         }
 
-        var aggregatesFaults = observation is IPropertyReferenceOperation or IInvocationOperation { TargetMethod.Name: nameof(Task.Wait) or nameof(Task.WaitAll) };
-        return ObservedTaskFaultTypes(new ScopedOperation(scope, task)).Select(fault => (observation.Syntax, aggregatesFaults
-            ? new HttpOperations.FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.AggregateException), isExact: true) : fault));
+        return ObservedTaskFaultTypes(new ScopedOperation(scope, task)).Select(fault =>
+            (observation.Syntax, HttpOperations.TaskObservationFault(observation, fault, compilation)));
     }
 
     private IEnumerable<HttpOperations.FaultType> ObservedTaskFaultTypes(ScopedOperation task)

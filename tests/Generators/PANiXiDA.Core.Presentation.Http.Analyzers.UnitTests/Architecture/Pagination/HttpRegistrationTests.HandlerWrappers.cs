@@ -128,6 +128,33 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
     }
 
+    [Theory(DisplayName = "Bound Boolean expressions select typed payloads and success callbacks")]
+    [InlineData("false", "!select ? " + PageOk + " : " + OtherOk, false)]
+    [InlineData("true", "!select ? " + PageOk + " : " + OtherOk, true)]
+    [InlineData("Enabled", "!select ? " + PageOk + " : " + OtherOk, true)]
+    [InlineData("false", "Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: !select ? Page : Other)", false)]
+    [InlineData("true", "Result.Success((PaginationResult<string>)null!).ToHttpResult(onSuccess: !select ? Page : Other)", true)]
+    public async Task PaginationInConditionalHandlerResults(string argument, string result, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, CreateHandler({{argument}})).Produces<PaginationResult<string>>();
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static Func<PaginationParameters, IResult> CreateHandler(bool select) => paging => {{result}};
+
+            private static IResult Page(PaginationResult<string> page) => TypedResults.Ok(page);
+            private static IResult Other(PaginationResult<string> page) => {{OtherOk}};
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+    }
+
     [Theory(DisplayName = "Pagination follows the fallback of a coalesced route or callback delegate")]
     [InlineData("optional ?? Handle", PageOk, false)]
     [InlineData("optional ?? Handle", OtherOk, true)]

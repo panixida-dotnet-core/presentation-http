@@ -83,7 +83,9 @@ internal sealed partial class HttpResultPayloads
 
     private IEnumerable<Payload> ConditionalCallbackPayloads(IConditionalOperation choice, ResultPath visited)
     {
-        if (BoundPayloadOperand(choice.Condition).ConstantValue is { HasValue: true, Value: bool selected })
+        var condition = reachableOnly ? HttpOperations.BoundBoolean(choice.Condition, BoundPayloadOperand)
+            : BoundPayloadOperand(choice.Condition).ConstantValue.Value as bool?;
+        if (condition is { } selected)
         {
             return SuccessPayloads(selected ? choice.WhenTrue : choice.WhenFalse!, visited);
         }

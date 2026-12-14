@@ -106,6 +106,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Ok(new Payload())")]
     [InlineData("Read().ToHttpResult(onSuccess: _ => TypedResults.CreatedAtRoute(routeName: new ListEndpoint().Name, value: new Payload()))")]
     [InlineData("Read().ToHttpResult(onSuccess: CreateResult)")]
+    [InlineData("Read().ToHttpResult(onSuccess: true ? CreateResult : _ => TypedResults.Ok(0))")]
     public async Task ResponsePayloadFromMappedHandler(string result)
     {
         using var workspace = new HttpWorkspace();
