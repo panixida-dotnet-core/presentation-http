@@ -10,13 +10,19 @@ internal static partial class HttpOperations
 
     internal static Optional<ISwitchCaseOperation?> SelectedConstantSwitchSection(ISwitchOperation selection, Func<IOperation, IOperation> resolve)
     {
-        var value = BoundConstant(selection.Value, resolve);
-        if (!value.HasValue && BoundBoolean(selection.Value, resolve) is { } boolean)
+        var value = BoundSwitchSelector(selection.Value, resolve);
+        return value.HasValue ? new Optional<ISwitchCaseOperation?>(ReachableSwitchLabels(selection, value, resolve).First().Section) : default;
+    }
+
+    private static Optional<object?> BoundSwitchSelector(IOperation selector, Func<IOperation, IOperation> resolve)
+    {
+        var value = BoundConstant(selector, resolve);
+        if (!value.HasValue && BoundBoolean(selector, resolve) is { } boolean)
         {
             value = new Optional<object?>(boolean);
         }
 
-        return value.HasValue ? new Optional<ISwitchCaseOperation?>(ReachableSwitchLabels(selection, value, resolve).First().Section) : default;
+        return value;
     }
 
     private static IEnumerable<IOperation> BoundSwitchExpressionChildren(ISwitchExpressionOperation selection,
@@ -24,7 +30,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> ReachableSwitchExpressionParts(ISwitchExpressionOperation selection, Func<IOperation, IOperation> resolve)
     {
-        var selected = BoundConstant(selection.Value, resolve);
+        var selected = BoundSwitchSelector(selection.Value, resolve);
         foreach (var arm in selection.Arms)
         {
             var match = SwitchPatternMatches(arm.Pattern, selected);
@@ -57,7 +63,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> BoundSwitchChildren(ISwitchOperation selection, Func<IOperation, IOperation> resolve)
     {
-        var selected = BoundConstant(selection.Value, resolve);
+        var selected = BoundSwitchSelector(selection.Value, resolve);
         return selected.HasValue ? BoundSwitchStatements(selection, selected, resolve).Prepend(selection.Value) : selection.ChildOperations;
     }
 
@@ -114,5 +120,5 @@ internal static partial class HttpOperations
 
     private static (bool? Match, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected) =>
         clause is IPatternCaseClauseOperation pattern ? (SwitchPatternMatches(pattern.Pattern, selected), pattern.Guard)
-            : (Equals(((ISingleValueCaseClauseOperation)clause).Value.ConstantValue.Value, selected.Value), null);
+            : (selected.HasValue ? Equals(((ISingleValueCaseClauseOperation)clause).Value.ConstantValue.Value, selected.Value) : null, null);
 }

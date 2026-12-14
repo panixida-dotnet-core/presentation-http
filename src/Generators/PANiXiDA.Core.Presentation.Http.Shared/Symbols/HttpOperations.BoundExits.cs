@@ -49,12 +49,7 @@ internal static partial class HttpOperations
 
     private static BlockExits FindSwitchExits(ISwitchOperation selection, Func<IOperation, IOperation> resolve)
     {
-        var selected = resolve(selection.Value).ConstantValue;
-        if (!selected.HasValue)
-        {
-            return BlockExits.FallThrough;
-        }
-
+        var selected = BoundSwitchSelector(selection.Value, resolve);
         var exits = ReachableSwitchLabels(selection, selected, resolve)
             .Where(label => label.Section is not null || label.Guard is null).Select(label => label.Section).Distinct()
             .Aggregate(BlockExits.None, (current, section) => current | (section is null ? BlockExits.FallThrough

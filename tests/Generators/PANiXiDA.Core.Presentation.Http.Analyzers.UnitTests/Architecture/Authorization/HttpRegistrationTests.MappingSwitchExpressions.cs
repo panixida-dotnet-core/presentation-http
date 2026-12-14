@@ -81,6 +81,36 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe([HttpDiagnosticIds.Authorization]);
     }
 
+    [Theory(DisplayName = "Bound switch selectors control whether statements after the switch can execute")]
+    [InlineData("1", "int", "long", "code", "case 1: return;", false)]
+    [InlineData("2", "int", "long", "code", "case 1: return;", true)]
+    [InlineData("1", "int", "long", "code", "case 1: break;", true)]
+    [InlineData("true", "bool", "bool", "!code", "case false: return;", false)]
+    [InlineData("false", "bool", "bool", "!code", "case false: return;", true)]
+    [InlineData("Environment.TickCount", "int", "long", "code", "case 1: return; default: return;", false)]
+    [InlineData("Environment.TickCount", "int", "long", "code", "case 1: break; default: return;", true)]
+    [InlineData("Environment.TickCount", "int", "long", "code", "case 1: return;", true)]
+    public async Task RegistrationAfterBoundSwitchExit(string argument, string inputType, string selectorType, string selector, string sections, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Forward(builder, {{argument}});
+
+            private static void Forward(EndpointMapBuilder builder, {{inputType}} code) => Register(builder, code);
+
+            private static void Register(EndpointMapBuilder builder, {{selectorType}} code)
+            {
+                switch ({{selector}}) { {{sections}} }
+                builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "A bound switch expression checks reachable registrations in the selector, guards and arms")]
     [InlineData("false", "enabled", "true", false)]
     [InlineData("true", "enabled", "true", true)]
