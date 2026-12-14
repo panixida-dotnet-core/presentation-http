@@ -72,6 +72,7 @@ internal sealed partial class HttpRegistrations
         UsingStatementSyntax resource => resource,
         LockStatementSyntax monitor when EntryReachesLock(monitor, scope, model) => monitor,
         CheckedStatementSyntax checkedBlock => checkedBlock,
+        UnsafeStatementSyntax unsafeBlock => unsafeBlock,
         LabeledStatementSyntax label => label,
         TryStatementSyntax protectedStatement => protectedStatement,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
