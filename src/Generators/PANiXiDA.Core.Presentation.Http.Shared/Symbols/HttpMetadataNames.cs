@@ -18,9 +18,21 @@ internal static class HttpMetadataNames
     internal const string DependencyInjectionNamespace = "Microsoft.Extensions.DependencyInjection";
     private const string TasksNamespace = "System.Threading.Tasks";
 
+    internal const string AggregateException = "System.AggregateException";
+    internal const string ArgumentOutOfRangeException = "System.ArgumentOutOfRangeException";
+    internal const string CancellationToken = "System.Threading.CancellationToken";
+    internal const string NullReferenceException = "System.NullReferenceException";
+    internal const string OperationCanceledException = "System.OperationCanceledException";
+    internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";
+    internal const string Timeout = "System.Threading.Timeout";
+    internal const string TimeoutException = "System.TimeoutException";
+    internal const string TimeSpan = "System.TimeSpan";
+    internal const string TypeInitializationException = "System.TypeInitializationException";
+
     internal const string ActivatorUtilitiesConstructorAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ActivatorUtilitiesConstructorAttribute";
     internal const string ApiVersionSet = "Asp.Versioning.Builder.ApiVersionSet";
     internal const string AsParametersAttribute = AspNetHttpNamespace + NamespaceSeparator + "AsParametersAttribute";
+    internal const string DefaultHttpContext = AspNetHttpNamespace + NamespaceSeparator + "DefaultHttpContext";
     internal const string AuthorizationEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "AuthorizationEndpointConventionBuilderExtensions";
     internal const string AuthorizeAttribute = "Microsoft.AspNetCore.Authorization.AuthorizeAttribute";
     internal const string CookieRedirectEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CookieRedirectEndpointConventionBuilderExtensions";
@@ -44,6 +56,7 @@ internal static class HttpMetadataNames
     internal const string GenericLogger = "Microsoft.Extensions.Logging.ILogger`1";
     internal const string HttpLoggingEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "HttpLoggingEndpointConventionBuilderExtensions";
     internal const string HttpMetricsEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "HttpMetricsEndpointConventionBuilderExtensions";
+    internal const string HttpContext = AspNetHttpNamespace + NamespaceSeparator + "HttpContext";
     internal const string HttpResponse = AspNetHttpNamespace + NamespaceSeparator + "HttpResponse";
     internal const string HttpResult = AspNetHttpNamespace + NamespaceSeparator + "IResult";
     internal const string IEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "IEndpointConventionBuilderExtensions";
@@ -59,6 +72,7 @@ internal static class HttpMetadataNames
     internal const string RateLimiterEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RateLimiterEndpointConventionBuilderExtensions";
     internal const string RequestTimeoutsIEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RequestTimeoutsIEndpointConventionBuilderExtensions";
     internal const string ResultHttpMapper = PresentationHttpNamespace + NamespaceSeparator + "Helpers.ResultHttpMapper";
+    internal const string ResponseExtensions = AspNetHttpNamespace + NamespaceSeparator + "ResponseExtensions";
     internal const string Results = AspNetHttpNamespace + NamespaceSeparator + "Results";
     internal const string RouteShortCircuitEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RouteShortCircuitEndpointConventionBuilderExtensions";
     internal const string RoutingEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RoutingEndpointConventionBuilderExtensions";
@@ -67,7 +81,13 @@ internal static class HttpMetadataNames
     internal const string ServiceKeyAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ServiceKeyAttribute";
     internal const string SetsRequiredMembersAttribute = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
     internal const string Task = TasksNamespace + NamespaceSeparator + "Task";
+    internal const string TaskCompletionSource = TasksNamespace + NamespaceSeparator + "TaskCompletionSource";
+    internal const string TaskCompletionSourceOfValue = TasksNamespace + NamespaceSeparator + "TaskCompletionSource`1";
+    internal const string TaskExtensions = TasksNamespace + NamespaceSeparator + "TaskExtensions";
+    internal const string TaskFactory = TasksNamespace + NamespaceSeparator + "TaskFactory";
+    internal const string TaskFactoryOfValue = TasksNamespace + NamespaceSeparator + "TaskFactory`1";
     internal const string TaskOfValue = TasksNamespace + NamespaceSeparator + "Task`1";
+    internal const string AsyncDisposable = "System.IAsyncDisposable";
     internal const string TypedOk = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok";
     internal const string TypedOkOfValue = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok`1";
     internal const string TypedResults = AspNetHttpNamespace + NamespaceSeparator + "TypedResults";

@@ -32,7 +32,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool IsResultHelper(IMethodSymbol method)
     {
-        return CanInspectImplementation(method) && ResultType(method.ReturnType) is INamedTypeSymbol result
+        return HttpOperations.CanInspectImplementation(method, symbols.Compilation) && ResultType(method.ReturnType) is INamedTypeSymbol result
             && (HttpSymbols.Same(result, httpResult) || HttpSymbols.Implements(result, httpResult));
     }
 
@@ -41,7 +41,7 @@ internal sealed partial class HttpResultPayloads
         return HttpSymbols.Same(method.ContainingType, symbols.TypedResults) || HttpSymbols.Same(method.ContainingType, symbols.Results);
     }
 
-    private IEnumerable<Payload> FactoryPayloads(IMethodSymbol method, IInvocationOperation? call, IReadOnlyList<IMethodSymbol> path)
+    private IEnumerable<Payload> FactoryPayloads(IMethodSymbol method, IInvocationOperation? call, ResultPath path)
     {
         var isTyped = HttpSymbols.Same(method.ContainingType, symbols.TypedResults);
         var type = isTyped ? ResultValueType(method.ReturnType) : method.TypeArguments.FirstOrDefault();

@@ -17,16 +17,10 @@ public sealed partial class HttpArchitectureAnalyzer
 {
     private const string FixAvailable = "true";
 
-    private static void AnalyzeAuthorization(SymbolAnalysisContext context, HttpRegistrations registrations,
+    private static void AnalyzeDuplicateAuthorization(SymbolAnalysisContext context, HttpRegistrations registrations,
         HttpRegistrations.Registration registration, IInvocationOperation[][] groupAuthorization, HashSet<TextSpan> reportedDuplicates)
     {
         var local = registration.Conventions.Where(registrations.IsAuthorization).OrderBy(call => call.Syntax.Span.End).ToArray();
-        if (local.Length == 0 && registration.GroupAuthorization.Any(calls => calls.Length == 0)
-            && (groupAuthorization.Length == 0 || groupAuthorization.Any(calls => calls.Length == 0)))
-        {
-            context.ReportDiagnostic(Diagnostic.Create(HttpRules.Authorization, registration.Call.Syntax.GetLocation()));
-        }
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var call in local)
         {

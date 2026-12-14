@@ -8,6 +8,64 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Boolean comparisons bind the helper argument used to authorize a route")]
+    [InlineData("true", "enabled == true", false)]
+    [InlineData("false", "enabled != true", false)]
+    [InlineData("true", "enabled != true", true)]
+    [InlineData("false", "enabled == true", true)]
+    [InlineData("false", "enabled == false", false)]
+    [InlineData("true", "enabled == Enabled", true)]
+    [InlineData("Enabled", "enabled == true", true)]
+    [InlineData("true", "(object)enabled == (object)true", true)]
+    [InlineData("true", "enabled && DateTime.UtcNow == DateTime.UnixEpoch", true)]
+    public async Task AuthorizationWithBoundBooleanComparison(string argument, string condition, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Authorize(route, {{argument}});
+            }
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static void Authorize(RouteHandlerBuilder route, bool enabled)
+            {
+                if ({{condition}}) route.RequireAuthorization();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
+    [Theory(DisplayName = "Bound exits between registration and authorization must be reachable to bypass policy")]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    [InlineData("Environment.TickCount > 0", true)]
+    public async Task AuthorizationBetweenBoundExits(string argument, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                if (!enabled) return;
+                route.RequireAuthorization();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
     [Fact(DisplayName = "Calls in invalid attributes do not register routes or supply an authorization decision")]
     public async Task AttributeCallsDoNotRunWithMap()
     {
@@ -26,7 +84,7 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Control flow prevents a different statement from supplying authorization")]
-    [InlineData("if (Environment.TickCount > 0) { branch.MapGet(builder.Route, TypedResults.NoContent); } branch.RequireAuthorization();")]
+    [InlineData("if (Environment.TickCount > 0) { branch.MapGet(builder.Route, TypedResults.NoContent); return; } branch.RequireAuthorization();")]
     [InlineData("var mapped = builder.MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) goto Done; mapped.RequireAuthorization(); Done: return;")]
     [InlineData("if (Environment.TickCount > 0) goto Policy; var mapped = builder.MapGet(builder.Route, TypedResults.NoContent); Policy: branch.RequireAuthorization();")]
     [InlineData("if (Environment.TickCount > 0) goto Map; builder.Group.RequireAuthorization(); Map: builder.MapGet(builder.Route, TypedResults.NoContent);")]
@@ -45,6 +103,47 @@ public sealed partial class HttpRegistrationTests
             """);
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
+    }
+
+    [Fact(DisplayName = "A later unconditional group policy applies to a route on the same group in a conditional block")]
+    public async Task GroupPolicyAfterConditionalMapping()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.MapGroup("/widgets");
+                if (Environment.TickCount > 0)
+                {
+                    group.MapGet(builder.Route, TypedResults.NoContent);
+                }
+
+                group.RequireAuthorization();
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
+    }
+
+    [Fact(DisplayName = "A branch can authorize its route on a parent group created outside the branch")]
+    public async Task GroupPolicyInMappingBranch()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                var group = builder.MapGroup("/widgets");
+                if (Environment.TickCount > 0)
+                {
+                    group.RequireAuthorization();
+                    group.MapGet(builder.Route, TypedResults.NoContent);
+                }
+            }
+            """);
+
+        (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "Authorization in an unconditional operand runs with its registration")]

@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Layout;
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -36,12 +37,22 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var projectDirectory = options.GlobalOptions.TryGetValue(HttpConventions.ProjectDirectoryOption, out var directory) ? directory : null;
             var conventions = new HttpConventions(start.Compilation.AssemblyName, projectDirectory);
             var sources = new HttpSliceSources(conventions, options, start.CancellationToken);
-            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources), SymbolKind.NamedType);
+            var registrations = new HttpRegistrations(symbols, start.CancellationToken);
+            HttpPagination? pagination = null;
+            if (symbols.MapBuilder is not null && symbols.PageParameters is not null && symbols.PageResult is not null)
+            {
+                pagination = new HttpPagination(symbols, registrations, start.CancellationToken);
+                start.RegisterOperationBlockAction(pagination.AnalyzeBlock);
+                start.RegisterCompilationEndAction(pagination.Report);
+            }
+
+            start.RegisterSymbolStartAction(symbol => RegisterEndpoint(symbol, symbols, services, conventions, sources, registrations, pagination),
+                SymbolKind.NamedType);
         });
     }
 
     private static void RegisterEndpoint(SymbolStartAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services, HttpConventions conventions,
-        HttpSliceSources sources)
+        HttpSliceSources sources, HttpRegistrations registrations, HttpPagination? pagination)
     {
         var type = (INamedTypeSymbol)context.Symbol;
         if (!HttpSymbols.IsConcrete(type) || !HttpSymbols.Implements(type, symbols.Endpoint))
@@ -51,7 +62,6 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
 
         var components = new SliceComponents();
         var authoredDeclarations = new HashSet<Location>();
-        var registrations = new HttpRegistrations(symbols, context.CancellationToken);
         context.RegisterSyntaxNodeAction(node =>
         {
             var declaration = (TypeDeclarationSyntax)node.Node;
@@ -71,6 +81,7 @@ public sealed partial class HttpArchitectureAnalyzer : DiagnosticAnalyzer
             var group = symbols.EndpointGroup(type);
             AnalyzeEndpointLayout(end, conventions, type, group, authored);
             AnalyzeRegistrations(end, symbols, services, type, group, registrations, components);
+            pagination?.AnalyzeEndpoint(type);
             ReportContractDiagnostics(end, type, sources, authored, components);
         });
     }

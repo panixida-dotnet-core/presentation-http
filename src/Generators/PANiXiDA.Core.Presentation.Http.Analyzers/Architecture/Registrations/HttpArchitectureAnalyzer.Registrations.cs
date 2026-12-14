@@ -2,8 +2,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
+using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Contracts;
-using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 using PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 using PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -15,6 +15,11 @@ public sealed partial class HttpArchitectureAnalyzer
     private static void AnalyzeRegistrations(SymbolAnalysisContext context, HttpSymbols symbols, HttpHandlerServices services,
         INamedTypeSymbol endpoint, INamedTypeSymbol? group, HttpRegistrations registrations, SliceComponents components)
     {
+        foreach (var location in registrations.MissingAuthorization(endpoint, group))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(HttpRules.Authorization, location));
+        }
+
         var resultPayloads = new HttpResultPayloads(symbols, context.CancellationToken);
         var groupAuthorization = context.IsGeneratedCode || group is null ? [] : registrations.GroupAuthorization(group).ToArray();
         var externalHandlers = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
@@ -24,7 +29,7 @@ public sealed partial class HttpArchitectureAnalyzer
         {
             if (!context.IsGeneratedCode)
             {
-                AnalyzeAuthorization(context, registrations, registration, groupAuthorization, reportedDuplicates);
+                AnalyzeDuplicateAuthorization(context, registrations, registration, groupAuthorization, reportedDuplicates);
             }
 
             foreach (var call in registration.Conventions)
@@ -42,7 +47,6 @@ public sealed partial class HttpArchitectureAnalyzer
                 AddContracts(handler.Parameters.Where(parameter => !services.IsService(parameter)).Select(parameter => parameter.Type), components.Inputs, endpoint);
                 var payloads = resultPayloads.ForHandler(handler, registration.Handler).ToArray();
                 AddContracts(payloads.Select(payload => payload.Type).OfType<ITypeSymbol>().Prepend(handler.ReturnType), components.Outputs, endpoint);
-                AnalyzeRegistrationPagination(context, symbols, registrations, registration, handler, payloads);
             }
         }
 
@@ -53,13 +57,4 @@ public sealed partial class HttpArchitectureAnalyzer
         }
     }
 
-    private static void AnalyzeRegistrationPagination(SymbolAnalysisContext context, HttpSymbols symbols, HttpRegistrations registrations,
-        HttpRegistrations.Registration registration, IMethodSymbol handler, HttpResultPayloads.Payload[] payloads)
-    {
-        if (!context.IsGeneratedCode)
-        {
-            var produces = registration.Conventions.Where(call => registrations.IsMetadata(call, HttpMemberNames.Produces));
-            HttpPagination.Analyze(context, symbols, registration, handler, produces, payloads);
-        }
-    }
 }

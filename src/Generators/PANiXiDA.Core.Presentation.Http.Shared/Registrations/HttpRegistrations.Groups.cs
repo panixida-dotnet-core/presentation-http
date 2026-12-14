@@ -21,9 +21,7 @@ internal sealed partial class HttpRegistrations
 
         var calls = HttpOperations.Invocations(map, symbols.Compilation, cancellationToken).ToArray();
         var authorization = calls.Where(IsAuthorization).ToArray();
-        foreach (var call in calls.Where(invocation =>
-            HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == MapGroupEndpoints
-            && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group)))
+        foreach (var call in calls.Where(invocation => IsGroupMapping(invocation, group)))
         {
             var groupArgument = HttpOperations.Argument(call, GroupArgument);
             var receiver = groupArgument?.Value ?? HttpOperations.Argument(call, EndpointsArgument)!.Value;
@@ -33,6 +31,10 @@ internal sealed partial class HttpRegistrations
             }
         }
     }
+
+    private bool IsGroupMapping(IInvocationOperation invocation, INamedTypeSymbol group) =>
+        HttpOperations.IsDeclaredBy(invocation, symbols.EndpointMapper) && invocation.TargetMethod.Name == MapGroupEndpoints
+        && HttpSymbols.Same(invocation.TargetMethod.TypeArguments[0], group);
 
     private IEnumerable<(IOperation Root, IOperation[] Targets)> GroupPaths(IOperation receiver, IOperation[] targets)
     {
