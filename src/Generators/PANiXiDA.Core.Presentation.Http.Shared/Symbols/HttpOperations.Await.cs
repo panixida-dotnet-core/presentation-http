@@ -19,6 +19,15 @@ internal static partial class HttpOperations
 
     internal static bool IsSuspension(SyntaxNode node) => node.ChildTokens().Any(token => token.IsKind(SyntaxKind.AwaitKeyword));
 
+    internal static SyntaxNode SuspensionSite(SyntaxNode node) =>
+        node is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: (int)SyntaxKind.UsingKeyword } declaration ? declaration.Parent! : node;
+
+    internal static int SuspensionStart(SyntaxNode node)
+    {
+        var site = SuspensionSite(node);
+        return site != node || node is UsingStatementSyntax ? site.Span.End : site.SpanStart;
+    }
+
     internal static bool CanSuspend(SyntaxNode node, SemanticModel model, Func<IOperation, IOperation> resolve, CancellationToken cancellationToken)
     {
         if (!IsSuspension(node))

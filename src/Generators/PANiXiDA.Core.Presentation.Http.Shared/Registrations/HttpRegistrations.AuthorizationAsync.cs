@@ -24,7 +24,8 @@ internal sealed partial class HttpRegistrations
         var declaration = MappingDeclaration(scope);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return MappingBodies(scope).SelectMany(body => HttpOperations.BoundSuspensions(body, Resolve))
-            .Any(node => OccursBetween(node, registration, point) && HttpOperations.CanSuspend(node, model, Resolve, cancellationToken));
+            .Any(node => OccursBetween(HttpOperations.SuspensionSite(node), registration, point)
+                && HttpOperations.CanSuspend(node, model, Resolve, cancellationToken));
 
         IOperation Resolve(IOperation operation) => BoundMappingOperand(scope, operation);
     }
@@ -58,11 +59,17 @@ internal sealed partial class HttpRegistrations
                 && RunsWith(node, invocation.Syntax) && !FaultMayContinueMapping(node, caller));
     }
 
-    private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation, MappingScope caller)
+    private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation, MappingScope caller, int resultDepth = 0)
     {
         if (HttpOperations.SameSyntax(task, invocation))
         {
             return true;
+        }
+
+        var compilation = symbols.Compilation;
+        if (resultDepth > 0 && task is not null && HttpOperations.FrameworkTaskResult(task, compilation) is { } result)
+        {
+            return ObservesMappingTask(HttpOperations.ResolveLocalValue(result, cancellationToken), invocation, caller, resultDepth - 1);
         }
 
         if (task is not IInvocationOperation call)
@@ -70,15 +77,19 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        var compilation = symbols.Compilation;
+        if (HttpOperations.FrameworkUnwrappedTask(call, compilation) is { } outer)
+        {
+            return ObservesMappingTask(HttpOperations.ResolveLocalValue(outer, cancellationToken), invocation, caller, resultDepth + 1);
+        }
+
         var original = HttpOperations.ValueTaskAsTaskReceiver(call, compilation)
             ?? HttpOperations.UninterruptedWaitReceiver(call, compilation, operand => BoundMappingOperand(caller, operand));
         if (original is not null)
         {
-            return ObservesMappingTask(HttpOperations.ResolveLocalValue(original, cancellationToken), invocation, caller);
+            return ObservesMappingTask(HttpOperations.ResolveLocalValue(original, cancellationToken), invocation, caller, resultDepth);
         }
 
-        return HttpOperations.IsTaskAggregate(call, compilation)
+        return resultDepth == 0 && HttpOperations.IsTaskAggregate(call, compilation)
             && HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), cancellationToken)
                 .Any(member => ObservesMappingTask(HttpOperations.ResolveLocalValue(member, cancellationToken), invocation, caller));
     }

@@ -23,7 +23,7 @@ internal sealed partial class HttpResultPayloads
 
         var declaration = HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        var suspends = HttpOperations.ExecutableNodes(declaration).Any(node => node.SpanStart <= expression.Span.End
+        var suspends = HttpOperations.ExecutableNodes(declaration).Any(node => HttpOperations.SuspensionStart(node) <= expression.Span.End
             && CanSuspendResponse(node, model, scope, invocation)
             && IsResponseExpression(node, declaration, expression, model, scope, required: false));
         if (invocation.DeferredEffectsOnly)

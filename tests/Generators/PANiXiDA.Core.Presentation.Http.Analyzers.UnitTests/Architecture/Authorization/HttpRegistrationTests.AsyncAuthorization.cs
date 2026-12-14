@@ -52,6 +52,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "ValueTaskResultPolicy(route).AsTask().Wait();", false)]
     [InlineData("void", "Task.WhenAll(ValueTaskPolicy(route).AsTask()).Wait();", false)]
     [InlineData("void", "ValueTaskPolicy(route).AsTask().WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", true)]
+    [InlineData("void", "Task.FromResult(After(route, Task.Delay(1))).Unwrap().GetAwaiter().GetResult();", false)]
+    [InlineData("void", "var outer = Task.FromResult(After(route, Task.Delay(1))); outer.Unwrap().Wait();", false)]
+    [InlineData("void", "Task.FromResult(Task.FromResult(After(route, Task.Delay(1)))).Unwrap().Unwrap().Wait();", false)]
+    [InlineData("void", "Task.FromResult(After(route, Task.Delay(1))).WaitAsync(CancellationToken.None).Unwrap().Wait();", false)]
+    [InlineData("void", "_ = Task.FromResult(After(route, Task.Delay(1))).GetAwaiter().GetResult();", true)]
+    [InlineData("void", "Task.FromResult(After(route, Task.Delay(1))).Unwrap().WaitAsync(TimeSpan.Zero).Wait();", true)]
+    [InlineData("void", "UnrelatedTask(After(route, Task.Delay(1))).Unwrap().Wait();", true)]
+    [InlineData("void", "var outer = Task.FromResult(After(route, Task.Delay(1))); outer = UnrelatedTask(Task.CompletedTask); outer.Unwrap().Wait();", true)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait();", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait(Timeout.Infinite);", false)]
     [InlineData("void", "After(route, Task.Delay(1)).Wait(CancellationToken.None);", false)]
@@ -98,6 +106,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "await using (new OpaqueMapping()) { } route.RequireAuthorization();", true)]
     [InlineData("void", "_ = AuthorizeWhileUsing(route, Task.CompletedTask);", false)]
     [InlineData("void", "_ = AuthorizeWhileUsing(route, new TaskCompletionSource().Task);", true)]
+    [InlineData("void", "_ = PolicyBeforeDisposal(route);", false)]
+    [InlineData("void", "_ = PolicyAfterDisposal(route);", true)]
+    [InlineData("void", "_ = PolicyAfterInitialization(route, new TaskCompletionSource().Task);", true)]
     [InlineData("async void", "route.RequireAuthorization(); await using var resource = new OpaqueMapping();", false)]
     [InlineData("async void", "route.RequireAuthorization(); await foreach (var item in OpaqueItems()) { }", false)]
     [InlineData("async void", "var gate = Task.CompletedTask; gate = Task.Delay(1); await gate; route.RequireAuthorization();", true)]
@@ -150,6 +161,35 @@ public sealed partial class HttpRegistrationTests
                     await ready;
                     route.RequireAuthorization();
                 }
+            }
+
+            private static async Task PolicyBeforeDisposal(RouteHandlerBuilder route)
+            {
+                await using var resource = new OpaqueMapping();
+                route.RequireAuthorization();
+            }
+
+            private static async Task PolicyAfterDisposal(RouteHandlerBuilder route)
+            {
+                {
+                    await using var resource = new OpaqueMapping();
+                }
+
+                route.RequireAuthorization();
+            }
+
+            private static async Task PolicyAfterInitialization(RouteHandlerBuilder route, Task ready)
+            {
+                await using var resource = await OpenAsync(ready);
+                route.RequireAuthorization();
+            }
+
+            private static Task<Task> UnrelatedTask(Task started) => Task.FromResult(Task.CompletedTask);
+
+            private static async Task<OpaqueMapping> OpenAsync(Task ready)
+            {
+                await ready;
+                return new OpaqueMapping();
             }
 
             private static async Task AfterConfiguredCompletion(RouteHandlerBuilder route, ConfigureAwaitOptions options)

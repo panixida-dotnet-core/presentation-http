@@ -19,6 +19,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var gate = new TaskCompletionSource(); var done = new TaskCompletionSource(); _ = ResetAndSignal(new DefaultHttpContext(), gate.Task, done); context.Response.StatusCode = 404; gate.SetResult(); await done.Task;", false)]
     [InlineData("await Task.CompletedTask; _ = SetAfterAwait(context, new TaskCompletionSource().Task);", true)]
     [InlineData("_ = SetBeforeAwait(context, new TaskCompletionSource().Task);", false)]
+    [InlineData("_ = SetBeforeDisposal(context);", false)]
+    [InlineData("_ = SetInsideUsing(context);", false)]
+    [InlineData("_ = SetAfterDisposal(context);", true)]
+    [InlineData("_ = SetAfterResourceInitialization(context, new TaskCompletionSource().Task);", true)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).GetAwaiter().GetResult();", false)]
@@ -200,6 +204,46 @@ public sealed partial class HttpRegistrationTests
             {
                 context.Response.StatusCode = 404;
                 await ready;
+            }
+
+            private static async Task SetBeforeDisposal(HttpContext context)
+            {
+                await using var resource = new DeferredDisposal();
+                context.Response.StatusCode = 404;
+            }
+
+            private static async Task SetInsideUsing(HttpContext context)
+            {
+                await using (new DeferredDisposal())
+                {
+                    context.Response.StatusCode = 404;
+                }
+            }
+
+            private static async Task SetAfterDisposal(HttpContext context)
+            {
+                {
+                    await using var resource = new DeferredDisposal();
+                }
+
+                context.Response.StatusCode = 404;
+            }
+
+            private static async Task SetAfterResourceInitialization(HttpContext context, Task ready)
+            {
+                await using var resource = await OpenResourceAsync(ready);
+                context.Response.StatusCode = 404;
+            }
+
+            private static async Task<DeferredDisposal> OpenResourceAsync(Task ready)
+            {
+                await ready;
+                return new DeferredDisposal();
+            }
+
+            private sealed class DeferredDisposal : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync() => new(new TaskCompletionSource().Task);
             }
 
             private static Task Forward(HttpContext context, Task ready) => SetAfterAwait(context, ready);
