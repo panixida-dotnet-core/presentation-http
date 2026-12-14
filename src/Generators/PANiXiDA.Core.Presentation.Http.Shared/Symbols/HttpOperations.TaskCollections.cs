@@ -1,94 +1,98 @@
 using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken)
-        => [.. AggregateTaskValues(argument, false, static (_, _) => null, cancellationToken).Select(value => value.Operation)];
+    internal static ImmutableArray<IOperation> AggregateTaskValues(IOperation? argument, CancellationToken cancellationToken) =>
+        [.. AggregateTaskMembers(argument, false, static (_, _) => null, null, null, cancellationToken).Select(value => value.Operation)];
 
-    internal static ImmutableArray<(IOperation Operation, TScope Scope)> AggregateTaskValues<TScope>(IOperation? argument, TScope scope,
-        Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource, CancellationToken cancellationToken)
+    internal static ImmutableArray<(IOperation Operation, TScope Scope)> ObservedAggregateTaskMembers<TScope>(IInvocationOperation call,
+        Compilation compilation, TScope scope, Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource,
+        Func<IOperation, TScope, IOperation> resolve, CancellationToken cancellationToken)
     {
-        var values = KnownAggregateTaskValues(argument, scope, parameterSource, cancellationToken);
-        return values.IsDefault ? [] : values;
+        var finiteWait = call.TargetMethod.Name == nameof(Task.WaitAll)
+            && WaitTimeout(call, compilation, operand => resolve(operand, scope)) != Timeout.Infinite;
+        return AggregateTaskMembers(AggregateTaskArgument(call), scope, parameterSource, resolve, finiteWait ? CanComplete : null, cancellationToken);
+
+        bool CanComplete(IOperation value, TScope origin) =>
+            WaitedTaskState(value, compilation, operand => resolve(operand, origin)) != WaitTaskState.Pending;
     }
 
-    private static ImmutableArray<(IOperation Operation, TScope Scope)> KnownAggregateTaskValues<TScope>(IOperation? argument, TScope scope,
-        Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource, CancellationToken cancellationToken) => argument switch
+    private static ImmutableArray<(IOperation Operation, TScope Scope)> AggregateTaskMembers<TScope>(IOperation? argument, TScope scope,
+        Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource, Func<IOperation, TScope, IOperation>? resolve,
+        Func<IOperation, TScope, bool>? canComplete, CancellationToken cancellationToken)
+    {
+        var members = ReadTaskCollection(argument, scope, parameterSource, resolve, canComplete, cancellationToken);
+        return members is { IsDefault: false } known ? known : [];
+    }
+
+    private static ImmutableArray<(IOperation Operation, TScope Scope)>? ReadTaskCollection<TScope>(IOperation? argument, TScope scope,
+        Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource, Func<IOperation, TScope, IOperation>? resolve,
+        Func<IOperation, TScope, bool>? canComplete, CancellationToken cancellationToken)
+    {
+        if (argument is not null && resolve is not null && TaskValueBranches(argument, value => resolve(value, scope)) is { } branches)
         {
-            IArrayCreationOperation { Initializer: { } initializer } => [.. initializer.ElementValues.Select(value => (value, scope))],
+            return MergeTaskCollectionBranches(branches.Select(branch =>
+                ReadTaskCollection(branch, scope, parameterSource, resolve, canComplete, cancellationToken)));
+        }
+
+        return argument switch
+        {
+            IArrayCreationOperation { Initializer: { } initializer } =>
+                ReadTaskCollectionElements(initializer.ElementValues, scope, parameterSource, resolve, canComplete, cancellationToken),
             IArrayCreationOperation array when array.DimensionSizes.Any(size => size.ConstantValue.Value is 0) => [],
-            ICollectionExpressionOperation collection => [.. collection.Elements.SelectMany(element => ExpandTaskSpread(element, scope, parameterSource, cancellationToken))],
-            IConversionOperation { OperatorMethod: null } conversion => KnownAggregateTaskValues(conversion.Operand, scope, parameterSource, cancellationToken),
+            ICollectionExpressionOperation collection =>
+                ReadTaskCollectionElements(collection.Elements, scope, parameterSource, resolve, canComplete, cancellationToken),
+            IConversionOperation { OperatorMethod: null } conversion =>
+                ReadTaskCollection(conversion.Operand, scope, parameterSource, resolve, canComplete, cancellationToken),
             ILocalReferenceOperation { Local.Type: IArrayTypeSymbol } local =>
-                KnownAggregateTaskValues(StableTaskCollection(local, cancellationToken), scope, parameterSource, cancellationToken),
+                ReadTaskCollection(StableTaskCollection(local, cancellationToken), scope, parameterSource, resolve, canComplete, cancellationToken),
             IParameterReferenceOperation parameter when parameterSource(parameter, scope) is { } source
                 && !SameSyntax(source.Operation, parameter) && IsStableTaskCollectionParameter(parameter, cancellationToken) =>
-                KnownAggregateTaskValues(source.Operation, source.Scope, parameterSource, cancellationToken),
-            _ => default
+                ReadTaskCollection(source.Operation, source.Scope, parameterSource, resolve, canComplete, cancellationToken),
+            _ => default(ImmutableArray<(IOperation Operation, TScope Scope)>)
         };
-
-    private static ImmutableArray<(IOperation Operation, TScope Scope)> ExpandTaskSpread<TScope>(IOperation element, TScope scope,
-        Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource, CancellationToken cancellationToken)
-    {
-        if (element is not ISpreadOperation spread)
-        {
-            return [(element, scope)];
-        }
-
-        if (spread.ElementConversion.MethodSymbol is not null)
-        {
-            return [(spread, scope)];
-        }
-
-        var values = KnownAggregateTaskValues(spread.Operand, scope, parameterSource, cancellationToken);
-        return values.IsDefault ? [(spread, scope)] : values;
     }
 
-    private static IOperation? StableTaskCollection(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    private static ImmutableArray<(IOperation Operation, TScope Scope)>? ReadTaskCollectionElements<TScope>(ImmutableArray<IOperation> elements,
+        TScope scope, Func<IParameterReferenceOperation, TScope, (IOperation Operation, TScope Scope)?> parameterSource,
+        Func<IOperation, TScope, IOperation>? resolve, Func<IOperation, TScope, bool>? canComplete, CancellationToken cancellationToken)
     {
-        if (LocalDeclaration(local, cancellationToken) is not { } declaration || declaration.Variable.Initializer is not { Value: var initializer })
+        var members = ImmutableArray.CreateBuilder<(IOperation Operation, TScope Scope)>(elements.Length);
+        foreach (var element in elements)
         {
-            return null;
+            var additions = element is ISpreadOperation { ElementConversion.MethodSymbol: null } spread
+                ? ReadTaskCollection(spread.Operand, scope, parameterSource, resolve, canComplete, cancellationToken)
+                : ReadTaskMember(element, scope, canComplete);
+            if (additions is not { } possible)
+            {
+                return null;
+            }
+
+            if (possible.IsDefault)
+            {
+                members.Add((element, scope));
+            }
+            else
+            {
+                members.AddRange(possible);
+            }
         }
 
-        return OnlyReadsTaskCollection(declaration.Block, declaration.Model, local.Local, local, cancellationToken)
-            ? declaration.Model.GetOperation(initializer, cancellationToken) : null;
+        return members.ToImmutable();
     }
 
-    private static bool IsStableTaskCollectionParameter(IParameterReferenceOperation reference, CancellationToken cancellationToken)
+    private static ImmutableArray<(IOperation Operation, TScope Scope)>? ReadTaskMember<TScope>(IOperation element, TScope scope,
+        Func<IOperation, TScope, bool>? canComplete) => canComplete?.Invoke(element, scope) is false ? null : [(element, scope)];
+
+    private static ImmutableArray<(IOperation Operation, TScope Scope)>? MergeTaskCollectionBranches<TScope>(
+        IEnumerable<ImmutableArray<(IOperation Operation, TScope Scope)>?> alternatives)
     {
-        var model = reference.SemanticModel!;
-        return OnlyReadsTaskCollection(model.SyntaxTree.GetRoot(cancellationToken), model, reference.Parameter, reference, cancellationToken);
-    }
-
-    private static bool OnlyReadsTaskCollection(SyntaxNode declaration, SemanticModel model, ISymbol symbol, IOperation consumed,
-        CancellationToken cancellationToken) => declaration.DescendantNodes().OfType<IdentifierNameSyntax>()
-        .Where(identifier => identifier.Identifier.ValueText == symbol.Name)
-        .Select(identifier => model.GetOperation(identifier, cancellationToken)).OfType<IOperation>()
-        .Where(reference => HttpSymbols.Same(TaskCollectionReference(reference), symbol))
-        .All(reference => SameSyntax(reference, consumed) || IsTaskJoinArgument(reference, model.Compilation));
-
-    private static ISymbol? TaskCollectionReference(IOperation reference) => reference switch
-    {
-        ILocalReferenceOperation local => local.Local,
-        IParameterReferenceOperation parameter => parameter.Parameter,
-        _ => null
-    };
-
-    private static bool IsTaskJoinArgument(IOperation reference, Compilation compilation)
-    {
-        var parent = reference.Parent;
-        while (parent is IConversionOperation { OperatorMethod: null } or ISpreadOperation or ICollectionExpressionOperation)
-        {
-            parent = parent.Parent;
-        }
-
-        return parent is IArgumentOperation { Parameter.Ordinal: 0, Parent: IInvocationOperation call } && IsTaskAggregate(call, compilation);
+        var possible = alternatives.OfType<ImmutableArray<(IOperation Operation, TScope Scope)>>().ToArray();
+        return possible.Length == 0 ? null : [.. possible.Where(members => !members.IsDefault).SelectMany(members => members)];
     }
 }

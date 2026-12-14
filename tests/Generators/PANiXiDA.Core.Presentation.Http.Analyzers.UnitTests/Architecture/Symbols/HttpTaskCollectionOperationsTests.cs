@@ -23,10 +23,10 @@ public sealed class HttpTaskCollectionOperationsTests
         var invocation = root.DescendantNodes().OfType<InvocationExpressionSyntax>().ShouldHaveSingleItem();
         var call = model.GetOperation(invocation, HttpWorkspace.Token).ShouldBeAssignableTo<IInvocationOperation>().ShouldNotBeNull();
 
-        var values = HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), false,
-            static (parameter, scope) => (parameter, scope), HttpWorkspace.Token);
+        var members = HttpOperations.ObservedAggregateTaskMembers(call, model.Compilation, false,
+            static (parameter, scope) => (parameter, scope), static (value, _) => value, HttpWorkspace.Token);
 
-        values.ShouldBeEmpty();
+        members.ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "An uninitialized array spread is opaque unless its length is zero")]

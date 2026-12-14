@@ -21,6 +21,19 @@ public sealed partial class HttpRegistrationTests
     [InlineData("JoinReassignedTasks([FailAsync()]).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("PollBoundTasks([FailAsync()]);", "AggregateException", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]);", "AggregateException", false)]
+    [InlineData("JoinConditionalTasks(true).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("JoinConditionalTasks(false).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("JoinConditionalTasks(Environment.TickCount > 0).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("JoinSwitchTasks(1).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("JoinSwitchTasks(2).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("JoinCoalescedTasks(null).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("JoinCoalescedTasks([Task.CompletedTask]).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("JoinCoalescedTasks(new[] { Task.CompletedTask }).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("JoinConditionalSpread(true).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("JoinConditionalSpread(false).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("PollConditionalTasks(true);", "AggregateException", false)]
+    [InlineData("PollConditionalTasks(false);", "AggregateException", true)]
+    [InlineData("PollConditionalTasks(Environment.TickCount > 0);", "AggregateException", true)]
     public Task AuthorizationAfterTaskCollectionSpread(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 }

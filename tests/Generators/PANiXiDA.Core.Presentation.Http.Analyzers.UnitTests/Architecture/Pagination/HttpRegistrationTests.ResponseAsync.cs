@@ -39,6 +39,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var tasks = new[] { SetAfterAwait(context, Task.Delay(1)) }; await Task.WhenAll((Task[])[.. tasks]);", false)]
     [InlineData("await Task.WhenAll((Task[])[.. new Task[0], SetAfterAwait(context, Task.Delay(1))]);", false)]
     [InlineData("await Task.WhenAll((Task[])[SetAfterAwait(context, Task.Delay(1)), .. GetTasks(context)]);", true)]
+    [InlineData("await Task.WhenAll(IndeterminateTask.IsCompleted ? new[] { SetAfterAwait(context, Task.Delay(1)) } : new Task[0]);", true)]
     [InlineData("await Task.WhenAll((Task[])[SetAfterAwait(context, Task.CompletedTask), .. new[] { new ConvertedTaskElement(context) }]);", true)]
     [InlineData("_ = Task.WaitAll([SetAfterAwait(context, new TaskCompletionSource().Task)], 0);", true)]
     [InlineData("_ = SetAfterAwait(context, new TaskCompletionSource().Task); WaitAll([Task.CompletedTask]); static void WaitAll(Task[] tasks) { }", true)]

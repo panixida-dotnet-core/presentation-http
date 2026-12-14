@@ -62,6 +62,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("JoinConditionalTasks(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("JoinConditionalTasks(false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("JoinConditionalSpread(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("JoinConditionalSpread(false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", false, "Task.CompletedTask")]
     [InlineData("ForwardFailure(includeFailure: false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
@@ -174,6 +178,10 @@ public sealed partial class HttpRegistrationTests
             private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task JoinConditionalTasks(bool fail) => Task.WhenAll(fail ? new[] { FailAsync() } : Array.Empty<Task>());
+
+            private static Task JoinConditionalSpread(bool fail) => Task.WhenAll((Task[])[.. (fail ? new[] { FailAsync() } : Array.Empty<Task>())]);
 
             private static Task JoinChangedTasks(Task[] tasks)
             {

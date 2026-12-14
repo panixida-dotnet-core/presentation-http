@@ -116,6 +116,22 @@ public sealed partial class HttpRegistrationTests
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
 
+            private static Task JoinConditionalTasks(bool fail) => Task.WhenAll(
+                fail ? new[] { Task.FromException(new InvalidOperationException()) } : Array.Empty<Task>());
+
+            private static Task JoinSwitchTasks(int code) => Task.WhenAll(code switch
+            {
+                1 => new[] { FailAsync() },
+                _ => Array.Empty<Task>()
+            });
+
+            private static Task JoinCoalescedTasks(Task[]? tasks) => Task.WhenAll(tasks ?? new[] { FailAsync() });
+
+            private static Task JoinConditionalSpread(bool fail) => Task.WhenAll((Task[])[.. (fail ? new[] { FailAsync() } : Array.Empty<Task>())]);
+
+            private static void PollConditionalTasks(bool pending) =>
+                Task.WaitAll(pending ? [FailAsync(), new TaskCompletionSource().Task] : [FailAsync()], millisecondsTimeout: 0);
+
             private static Task JoinChangedTasks(Task[] tasks)
             {
                 tasks[0] = Task.CompletedTask;

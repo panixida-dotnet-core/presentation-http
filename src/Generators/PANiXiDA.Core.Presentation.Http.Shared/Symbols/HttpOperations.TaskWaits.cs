@@ -39,11 +39,6 @@ internal static partial class HttpOperations
         return (cancelRequested is true && (joinsTasks || state == WaitTaskState.Canceled) ? null : task, cancellation);
     }
 
-    internal static bool CanObserveAggregateTaskFaults<TScope>(IInvocationOperation call, Compilation compilation,
-        IEnumerable<(IOperation Operation, TScope Scope)> members, TScope scope, Func<IOperation, TScope, IOperation> resolve) =>
-        call.TargetMethod.Name != nameof(Task.WaitAll) || WaitTimeout(call, compilation, operation => resolve(operation, scope)) == Timeout.Infinite
-        || !members.Any(member => WaitedTaskState(member.Operation, compilation, operation => resolve(operation, member.Scope)) == WaitTaskState.Pending);
-
     private static bool MayCancelWait(int? timeout, WaitTaskState state) =>
         state is WaitTaskState.Canceled or WaitTaskState.Unknown
         || state == WaitTaskState.Pending && timeout != 0;

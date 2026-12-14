@@ -38,10 +38,10 @@ internal sealed partial class HttpResultPayloads
 
         if (HttpOperations.IsTaskAggregate(call, symbols.Compilation))
         {
-            var members = HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), origin,
-                (parameter, parameterScope) => ResolveResponseParameter(parameter, parameterScope, resolveArgument: false), cancellationToken);
-            return HttpOperations.CanObserveAggregateTaskFaults(call, symbols.Compilation, members, origin, ResponseArgumentOrigin)
-                && members.Any(member => HttpOperations.AwaitedValue(member.Operation, symbols.Compilation, cancellationToken) is { } value
+            return HttpOperations.ObservedAggregateTaskMembers(call, symbols.Compilation, origin,
+                    (parameter, parameterScope) => ResolveResponseParameter(parameter, parameterScope, resolveArgument: false),
+                    ResponseArgumentOrigin, cancellationToken)
+                .Any(member => HttpOperations.AwaitedValue(member.Operation, symbols.Compilation, cancellationToken) is { } value
                     && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
         }
 
