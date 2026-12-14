@@ -54,8 +54,12 @@ public sealed partial class HttpRegistrationTests
             private struct MoveValidator
             {
                 public int Current => 0;
-                public bool MoveNext() => throw new InvalidOperationException();
                 public MoveValidator GetEnumerator() => this;
+
+                public bool MoveNext()
+                {
+                    throw new InvalidOperationException();
+                }
             }
 
             private struct CurrentValidator
