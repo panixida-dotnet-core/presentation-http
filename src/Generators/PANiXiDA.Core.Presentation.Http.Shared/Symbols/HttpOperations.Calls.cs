@@ -112,7 +112,7 @@ internal static partial class HttpOperations
         IRecursivePatternOperation pattern => PositionalPatternArguments(pattern, parameter),
         IInvocationOperation factory when TaskFactoryCallbackState(factory) is { } state => [state],
         IUsingOperation or IUsingDeclarationOperation => OmittedParameterValue(call, parameter, cancellationToken),
-        IVariableDeclaratorOperation { Syntax.Parent.Parent: FixedStatementSyntax } variable => [PinnedValue(variable)!],
+        IVariableDeclaratorOperation variable => [PinnedValue(variable)!],
         _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => OmittedParameterValue(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(CallArgumentValue)

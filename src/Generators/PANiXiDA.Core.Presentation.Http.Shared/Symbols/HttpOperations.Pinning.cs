@@ -23,8 +23,9 @@ internal static partial class HttpOperations
             SyntaxFactory.ParenthesizedExpression(receiver), SyntaxFactory.IdentifierName(GetPinnableReferenceMethod));
         var invocation = SyntaxFactory.InvocationExpression(member);
         var method = variable.SemanticModel!.GetSpeculativeSymbolInfo(receiver.SpanStart, invocation, SpeculativeBindingOption.BindAsExpression).Symbol;
-        return method is IMethodSymbol pinnable ? [pinnable.ReducedFrom ?? pinnable] : [];
+        return new[] { method }.OfType<IMethodSymbol>().Select(pinnable => pinnable.ReducedFrom ?? pinnable);
     }
 
-    private static IOperation? PinnedValue(IVariableDeclaratorOperation variable) => variable.Initializer?.Value.ChildOperations.FirstOrDefault();
+    private static IOperation? PinnedValue(IVariableDeclaratorOperation variable) => variable.Initializer?.Value is { Kind: OperationKind.None } initializer
+        ? initializer.ChildOperations.FirstOrDefault() : null;
 }

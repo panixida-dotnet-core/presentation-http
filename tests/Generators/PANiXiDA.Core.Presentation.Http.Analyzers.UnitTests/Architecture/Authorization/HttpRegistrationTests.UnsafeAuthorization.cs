@@ -22,6 +22,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("fixed (byte* value = true) { route.RequireAuthorization(); }", true)]
     [InlineData("fixed (byte* value = false) { route.RequireAuthorization(); }", false)]
     [InlineData("fixed (byte* value = 1) { route.RequireAuthorization(); }", false, "CS1929", "CS8385")]
+    [InlineData("fixed (byte* value = new NoPinnableReference(1)) { route.RequireAuthorization(); }", false, "CS1929", "CS8385")]
     [InlineData("fixed (byte* value) { route.RequireAuthorization(); }", false, "CS0210")]
     public async Task AuthorizationInsideUnsafeBlock(string policy, bool missing, params string[] compilationErrors)
     {
@@ -77,6 +78,11 @@ public sealed partial class HttpRegistrationTests
                 {
                     throw new InvalidOperationException();
                 }
+            }
+
+            private sealed class NoPinnableReference(int capacity)
+            {
+                public int Capacity => capacity;
             }
             """);
         var project = workspace.Project;
