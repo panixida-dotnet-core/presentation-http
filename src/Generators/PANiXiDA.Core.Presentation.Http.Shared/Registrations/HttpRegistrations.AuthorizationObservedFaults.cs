@@ -22,16 +22,26 @@ internal sealed partial class HttpRegistrations
         return waitFault is { } failure ? atObservation.Prepend((observation.Syntax, failure)) : atObservation;
     }
 
-    private IEnumerable<HttpOperations.FaultType> ObservedTaskFaultTypes(ScopedOperation task)
+    private IEnumerable<HttpOperations.FaultType> ObservedTaskFaultTypes(ScopedOperation task, int resultDepth = 0)
     {
         var origin = ScopedOrigin(task, expandFactories: false);
+        if (resultDepth > 0 && HttpOperations.FrameworkTaskResult(origin.Operation, symbols.Compilation) is { } result)
+        {
+            return ObservedTaskFaultTypes(origin.With(result), resultDepth - 1);
+        }
+
         if (HttpOperations.TaskValueAlternatives(origin.Operation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } alternatives)
         {
-            return alternatives.SelectMany(value => ObservedTaskFaultTypes(origin.With(value)));
+            return alternatives.SelectMany(value => ObservedTaskFaultTypes(origin.With(value), resultDepth));
         }
 
         if (origin.Operation is IInvocationOperation invocation)
         {
+            if (HttpOperations.FrameworkUnwrappedTask(invocation, symbols.Compilation) is { } outer)
+            {
+                return ObservedTaskFaultTypes(origin.With(outer), resultDepth + 1);
+            }
+
             if (HttpOperations.FrameworkTaskFault(invocation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
             {
                 return [fault];
@@ -45,12 +55,20 @@ internal sealed partial class HttpRegistrations
             }
         }
 
-        return ObservedMappingSources(origin.Operation, origin.Scope).SelectMany(ObservedMethodFaultTypes);
+        return ObservedMappingSources(origin.Operation, origin.Scope).SelectMany(scope => ObservedMethodFaultTypes(scope, resultDepth));
     }
 
-    private IEnumerable<HttpOperations.FaultType> ObservedMethodFaultTypes(MappingScope scope) => HttpSymbols.MethodImplementation(scope.Method).IsAsync
-        ? MappingFaultsBefore(scope).Select(fault => fault.Type)
-        : ReachableReturnedValues(scope).SelectMany(ObservedTaskFaultTypes);
+    private IEnumerable<HttpOperations.FaultType> ObservedMethodFaultTypes(MappingScope scope, int resultDepth)
+    {
+        if (!HttpSymbols.MethodImplementation(scope.Method).IsAsync)
+        {
+            return ReachableReturnedValues(scope).SelectMany(value => ObservedTaskFaultTypes(value, resultDepth));
+        }
+
+        var faults = MappingFaultsBefore(scope).Select(fault => fault.Type);
+        return resultDepth == 0 ? faults : faults.Concat(ReachableReturnedValues(scope)
+            .SelectMany(value => ObservedTaskFaultTypes(value, resultDepth - 1)));
+    }
 
     private IEnumerable<(IOperation Operation, MappingScope Scope)> MappingTaskCollectionSources(IOperation operation, MappingScope scope)
     {

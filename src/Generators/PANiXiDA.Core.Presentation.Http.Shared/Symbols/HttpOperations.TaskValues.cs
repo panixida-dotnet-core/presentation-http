@@ -14,6 +14,19 @@ internal static partial class HttpOperations
             _ => TaskValueBranches(value, resolve)
         };
 
+    internal static IOperation? FrameworkUnwrappedTask(IInvocationOperation call, Compilation compilation) =>
+        call.TargetMethod.Name == nameof(TaskExtensions.Unwrap) && IsDeclaredBy(call, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskExtensions))
+            ? Receiver(call) : null;
+
+    internal static IOperation? FrameworkTaskResult(IOperation value, Compilation compilation) => value switch
+    {
+        IInvocationOperation { TargetMethod: { IsStatic: true, Name: nameof(Task.FromResult) } method } call
+            when IsFrameworkAwaitable(method.ContainingType, compilation) => call.Arguments[0].Value,
+        IObjectCreationOperation creation when IsFrameworkValueTask(creation.Type!, compilation) =>
+            creation.Arguments.FirstOrDefault(argument => argument.Parameter!.Name == HttpMemberNames.TaskResultParameter)?.Value,
+        _ => null
+    };
+
     private static IEnumerable<IOperation>? TaskValueBranches(IOperation value, Func<IOperation, IOperation> resolve) => value switch
     {
         IConditionalOperation choice => ConditionalTaskValues(choice, resolve),

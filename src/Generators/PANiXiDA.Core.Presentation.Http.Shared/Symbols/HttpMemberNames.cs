@@ -24,4 +24,5 @@ internal static class HttpMemberNames
     internal const string ResponseTypeParameter = "responseType";
     internal const string StatusCodeParameter = "statusCode";
     internal const string TaskParameter = "task";
+    internal const string TaskResultParameter = "result";
 }

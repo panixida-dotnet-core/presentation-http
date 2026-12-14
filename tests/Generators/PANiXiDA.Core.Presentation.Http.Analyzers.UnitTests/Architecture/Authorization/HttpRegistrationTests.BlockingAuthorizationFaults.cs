@@ -62,6 +62,21 @@ public sealed partial class HttpRegistrationTests
     [InlineData("new TaskObservation()[fail: true].GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("new TaskObservation()[fail: false].GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("RecursiveObservation.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.FromResult(Task.FromException(new InvalidOperationException())).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("TaskExtensions.Unwrap(Task.FromResult(Task.FromException<int>(new InvalidOperationException()))).Wait();", "AggregateException", true)]
+    [InlineData("Task.FromException<Task>(new InvalidOperationException()).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = Task.FromResult(Task.FromException(new InvalidOperationException())).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.FromResult(Task.FromResult(Task.FromException(new InvalidOperationException()))).Unwrap().Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new ValueTask<Task>(result: FailAsync()).AsTask().Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("ValueTask.FromResult(FailAsync()).AsTask().Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("NestedTask(true).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("NestedTask(false).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("NestedTaskAsync(true).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("NestedTaskAsync(false).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("FakeFactory.Unwrap(Task.FromResult(FailAsync())).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("FakeFactory.FromResult(FailAsync()).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("var task = new Task<Task>(() => Task.CompletedTask); task.RunSynchronously(); task.Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new ValueTask<Task>(task: Task.FromResult(FailAsync())).AsTask().Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -134,6 +149,14 @@ public sealed partial class HttpRegistrationTests
                 1 => new[] { FailAsync() },
                 _ => Array.Empty<Task>()
             });
+
+            private static Task<Task> NestedTask(bool fail) => Task.FromResult(Choose(fail));
+
+            private static async Task<Task> NestedTaskAsync(bool fail)
+            {
+                await Task.CompletedTask;
+                return Choose(fail);
+            }
 
             private static Task FailedObservation => Choose(true);
 
@@ -213,6 +236,8 @@ public sealed partial class HttpRegistrationTests
 
                 internal static CancellationToken GetCanceledToken() => new(true);
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
+                internal static Task Unwrap(Task<Task> task) => Task.CompletedTask;
+                internal static Task<Task> FromResult(Task task) => Task.FromResult(Task.CompletedTask);
             }
 
             private sealed class FakeAwaitable

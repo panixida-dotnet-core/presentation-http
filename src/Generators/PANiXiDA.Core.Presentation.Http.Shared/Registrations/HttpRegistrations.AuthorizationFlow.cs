@@ -65,6 +65,7 @@ internal sealed partial class HttpRegistrations
         IfStatementSyntax branch => EntryCondition(branch, scope, model) is true ? branch : null,
         ElseClauseSyntax otherwise => SelectedElseContainer((IfStatementSyntax)otherwise.Parent!, scope, model),
         SwitchSectionSyntax section => SelectedSwitchContainer(section, statement, scope, model),
+        DoStatementSyntax loop => loop,
         _ => null
     };
 

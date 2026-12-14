@@ -82,6 +82,7 @@ internal static class HttpMetadataNames
     internal const string Task = TasksNamespace + NamespaceSeparator + "Task";
     internal const string TaskCompletionSource = TasksNamespace + NamespaceSeparator + "TaskCompletionSource";
     internal const string TaskCompletionSourceOfValue = TasksNamespace + NamespaceSeparator + "TaskCompletionSource`1";
+    internal const string TaskExtensions = TasksNamespace + NamespaceSeparator + "TaskExtensions";
     internal const string TaskOfValue = TasksNamespace + NamespaceSeparator + "Task`1";
     internal const string TypedOk = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok";
     internal const string TypedOkOfValue = AspNetHttpResultsNamespace + NamespaceSeparator + "Ok`1";

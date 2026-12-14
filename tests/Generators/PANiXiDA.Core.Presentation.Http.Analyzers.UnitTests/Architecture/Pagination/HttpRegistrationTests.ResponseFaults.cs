@@ -62,6 +62,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("Task.FromResult(FailAsync()).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = Task.FromResult(FailAsync()).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.FromException<Task>(new InvalidOperationException()).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("NestedTask(true).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("NestedTask(false).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("NestedTaskAsync(true).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("NestedTaskAsync(false).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("FailedObservation.GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("CompletedObservation.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("OpaqueObservation.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
@@ -196,6 +203,14 @@ public sealed partial class HttpRegistrationTests
             private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task<Task> NestedTask(bool fail) => Task.FromResult(Choose(fail));
+
+            private static async Task<Task> NestedTaskAsync(bool fail)
+            {
+                await Task.CompletedTask;
+                return Choose(fail);
+            }
 
             private static Task FailedObservation => Choose(true);
 

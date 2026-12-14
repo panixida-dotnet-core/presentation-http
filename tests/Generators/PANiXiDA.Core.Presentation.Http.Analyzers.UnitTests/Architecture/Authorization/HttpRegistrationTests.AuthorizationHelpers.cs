@@ -131,6 +131,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "switch (enabled) { case true when Environment.TickCount > 0: case true: route.RequireAuthorization(); break; }", false)]
     [InlineData("true", "switch (enabled) { case true: if (enabled) break; route.RequireAuthorization(); break; }", true)]
     [InlineData("true", "switch (enabled) { case true: if (!enabled) return; route.RequireAuthorization(); break; }", false)]
+    [InlineData("true", "do { route.RequireAuthorization(); } while (false);", false)]
+    [InlineData("true", "do route.RequireAuthorization(); while (false);", false)]
+    [InlineData("true", "do { if (enabled) break; route.RequireAuthorization(); } while (false);", true)]
+    [InlineData("true", "do { if (!enabled) continue; route.RequireAuthorization(); } while (false);", false)]
+    [InlineData("Environment.TickCount > 0", "do { if (enabled) continue; route.RequireAuthorization(); } while (false);", true)]
     public async Task BoundAuthorizationHelperEntry(string argument, string policy, bool missing)
     {
         using var workspace = new HttpWorkspace();
