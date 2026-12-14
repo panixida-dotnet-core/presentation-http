@@ -12,6 +12,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Action<RouteHandlerBuilder> apply = Recover; apply += Authorize; apply(route);", false)]
     [InlineData("Action<RouteHandlerBuilder> apply = FailAsync; apply += Authorize; apply(route);", false)]
     [InlineData("Action apply = FailWithoutArguments; apply += () => route.RequireAuthorization(); apply();", true)]
+    [InlineData("Action<RouteHandlerBuilder> apply = new SealedValidator().Fail; apply += Authorize; apply(route);", true)]
+    [InlineData("Func<RouteHandlerBuilder, System.Collections.Generic.IEnumerable<int>> apply = Enumerate; _ = apply(route); Authorize(route);", false)]
     [InlineData("Action<RouteHandlerBuilder> apply = Environment.TickCount > 0 ? Fail : Pass; apply += Authorize; apply(route);", true)]
     [InlineData("Action<RouteHandlerBuilder> apply = Environment.TickCount > 0 ? Fail : Authorize; apply(route);", true)]
     public async Task AuthorizationAfterMulticastTarget(string useDelegate, bool missing)
@@ -48,6 +50,22 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void Authorize(RouteHandlerBuilder route) => route.RequireAuthorization();
+
+            private static System.Collections.Generic.IEnumerable<int> Enumerate(RouteHandlerBuilder route)
+            {
+                yield return 0;
+                throw new InvalidOperationException();
+            }
+
+            private abstract class Validator
+            {
+                public abstract void Fail(RouteHandlerBuilder route);
+            }
+
+            private sealed class SealedValidator : Validator
+            {
+                public override void Fail(RouteHandlerBuilder route) => throw new InvalidOperationException();
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

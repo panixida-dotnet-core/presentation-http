@@ -158,10 +158,11 @@ internal sealed partial class HttpRegistrations
                 operand => ScopedOrigin(new ScopedOperation(current.Caller!, operand), expandFactories: false).Operation);
     }
 
-    private bool CanInspectHelper(IMethodSymbol method, bool invokedAsDelegate) =>
-        method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
+    private bool CanInspectHelper(IMethodSymbol method, bool invokedAsDelegate) => invokedAsDelegate
+        ? !HttpSymbols.MethodImplementation(method).IsIterator && HttpOperations.CanInspectImplementation(method, symbols.Compilation)
+        : method.DeclaringSyntaxReferences.Any(reference => symbols.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
         && !method.IsVirtual && !method.IsOverride && !method.IsAbstract && !HttpSymbols.MethodImplementation(method).IsIterator
-        && (invokedAsDelegate || method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
+        && (method.MethodKind == MethodKind.LocalFunction || method.ReturnType.TypeKind == TypeKind.Delegate || method.Parameters.Any(parameter =>
             parameter.Type.TypeKind == TypeKind.Delegate || IsBuilderType(parameter.Type, routeBuilder) || IsBuilderType(parameter.Type, conventionBuilder)));
 
     private static bool IsBuilderType(ITypeSymbol type, INamedTypeSymbol? contract) =>

@@ -14,7 +14,7 @@ internal sealed partial class HttpRegistrations
         MappingFaultBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, symbols.Compilation, operand => BoundMappingOperand(scope, operand)))
             .Where(call => OccursBetween(HttpOperations.SourceCallSite(call.Operation), registration, policy))
             .SelectMany(call => call.Operation is IInvocationOperation invocation && HttpSymbols.Same(invocation.TargetMethod, call.Method)
-                ? FaultSources(scope, invocation) : InspectFaultSource(scope, call.Operation, call.Method, scope))
+                ? FaultSources(scope, invocation) : InspectFaultSource(scope, call.Operation, call.Method))
             .Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync);
 
     private IEnumerable<MappingScope> FaultSources(MappingScope scope, IInvocationOperation call)
@@ -24,27 +24,13 @@ internal sealed partial class HttpRegistrations
             return helpers;
         }
 
-        var method = call.TargetMethod;
-        var lexicalParent = scope;
-        if (method.MethodKind == MethodKind.DelegateInvoke)
-        {
-            var origin = ScopedOrigin(new ScopedOperation(scope, HttpOperations.DelegateReceiver(call)));
-            if (origin.Operation is not IMethodReferenceOperation reference)
-            {
-                return [];
-            }
-
-            method = reference.Method;
-            lexicalParent = origin.Scope;
-        }
-
-        return InspectFaultSource(scope, call, method, lexicalParent);
+        return call.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? [] : InspectFaultSource(scope, call, call.TargetMethod);
     }
 
-    private IEnumerable<MappingScope> InspectFaultSource(MappingScope scope, IOperation call, IMethodSymbol method, MappingScope lexicalParent)
+    private IEnumerable<MappingScope> InspectFaultSource(MappingScope scope, IOperation call, IMethodSymbol method)
     {
         return !HttpSymbols.MethodImplementation(method).IsIterator && HttpOperations.CanInspectImplementation(method, symbols.Compilation)
-            && !IsActiveMappingCall(method, scope, call, lexicalParent)
-            ? [MappingCalls(method, scope, call, lexicalParent: lexicalParent)] : [];
+            && !IsActiveMappingCall(method, scope, call, scope)
+            ? [MappingCalls(method, scope, call)] : [];
     }
 }
