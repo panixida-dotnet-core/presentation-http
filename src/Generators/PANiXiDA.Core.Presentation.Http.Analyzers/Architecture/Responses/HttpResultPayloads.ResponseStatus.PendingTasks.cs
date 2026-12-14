@@ -17,11 +17,11 @@ internal sealed partial class HttpResultPayloads
             .Select(operation => CompletedResponseCall(operation, scope)).OfType<IInvocationOperation>().ToArray();
 
         return candidates.OfType<IInvocationOperation>().Any(call => call.Syntax.Span.End < expression.Span.End
-            && !observed.Any(completed => CompletesResponseCall(completed, call))
+            && !observed.Any(completed => CompletesResponseCall(completed, call, scope))
             && InvocationWritesResponseStatus(new ResponseInvocation(call, scope, matchesAnyTarget: true, deferredEffectsOnly: true), inspected));
     }
 
-    private bool CompletesResponseCall(IInvocationOperation observation, IInvocationOperation call) => HttpOperations.SameSyntax(observation, call)
-        || HttpOperations.IsTaskAggregate(observation, symbols.Compilation) && AggregateTaskMembers(observation).OfType<IInvocationOperation>()
-            .Any(member => CompletesResponseCall(member, call));
+    private bool CompletesResponseCall(IInvocationOperation observation, IInvocationOperation call, ResponseScope scope) => HttpOperations.SameSyntax(observation, call)
+        || HttpOperations.IsTaskAggregate(observation, symbols.Compilation) && AggregateTaskMembers(observation, scope).OfType<IInvocationOperation>()
+            .Any(member => CompletesResponseCall(member, call, scope));
 }

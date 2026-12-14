@@ -15,9 +15,12 @@ internal sealed partial class HttpResultPayloads
         return region.DescendantNodesAndSelf(node => !IsResponseBranch(node)
                 && (node == declaration || node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)))
             .Where(node => IsResponseBranch(node) || IsDisposalSite(node) || node != declaration && node is ExpressionSyntax)
-            .OrderBy(node => HttpOperations.SuspensionSite(node).Span.End).ThenByDescending(node => node.SpanStart)
+            .OrderBy(ResponseEffectOrder).ThenByDescending(node => node.SpanStart)
             .Aggregate(nonOk, (status, node) => ResponseStatusAfter(node, declaration, returnSite, model, scope, inspected, status));
     }
+
+    private static int ResponseEffectOrder(SyntaxNode node) => node is BaseObjectCreationExpressionSyntax { Initializer: { } initializer }
+        ? initializer.SpanStart : HttpOperations.SuspensionSite(node).Span.End;
 
     private static bool IsResponseBranch(SyntaxNode node) => node is IfStatementSyntax or SwitchStatementSyntax or TryStatementSyntax;
 

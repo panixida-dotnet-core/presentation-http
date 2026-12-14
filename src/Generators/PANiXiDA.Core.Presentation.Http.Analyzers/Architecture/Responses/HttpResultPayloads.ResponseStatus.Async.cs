@@ -7,12 +7,31 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private IInvocationOperation? CompletedResponseCall(IOperation? operation, ResponseScope scope) => operation switch
+    private IInvocationOperation? CompletedResponseCall(IOperation? operation, ResponseScope scope)
     {
-        IAwaitOperation awaited => HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation,
-            operand => ResponseArgumentOrigin(operand, scope), requireSynchronousContinuation: false, cancellationToken) as IInvocationOperation,
-        _ => HttpOperations.BlockingTask(operation, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope), cancellationToken) as IInvocationOperation
-    };
+        var value = operation is IAwaitOperation awaited
+            ? HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, Resolve, requireSynchronousContinuation: false, cancellationToken)
+            : HttpOperations.BlockingTask(operation, symbols.Compilation, Resolve, cancellationToken);
+        return UnwrapResponseWait(value, scope);
+
+        IOperation Resolve(IOperation operand) => ResponseArgumentOrigin(operand, scope);
+    }
+
+    private IInvocationOperation? UnwrapResponseWait(IOperation? task, ResponseScope scope)
+    {
+        while (HttpOperations.ResolveLocalValue(task, cancellationToken) is IInvocationOperation call)
+        {
+            var receiver = HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope));
+            if (receiver is null)
+            {
+                return call;
+            }
+
+            task = receiver;
+        }
+
+        return null;
+    }
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)
     {
@@ -60,7 +79,7 @@ internal sealed partial class HttpResultPayloads
         var model = symbols.Compilation.GetSemanticModel(caller.SyntaxTree);
         var wait = observed.Completion!.Syntax;
         var completed = CompletedResponseCall(observed.Completion, observed.Scope)!;
-        var aggregateMembers = HttpOperations.IsTaskAggregate(completed, symbols.Compilation) ? AggregateTaskMembers(completed) : [];
+        var aggregateMembers = HttpOperations.IsTaskAggregate(completed, symbols.Compilation) ? AggregateTaskMembers(completed, observed.Scope) : [];
         var resets = ResponseExpressions(caller).Where(node => node.Span.End > observed.Call.Syntax.Span.End
                 && node.Span.End < wait.Span.End && !node.Span.Contains(wait.Span))
             .Where(node => IsResponseExpression(node, caller, wait, model, observed.Scope, required: false))
@@ -78,7 +97,7 @@ internal sealed partial class HttpResultPayloads
         return InspectResponseMethod(scope, inspected, declaration =>
         {
             var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration, scope));
-            if (HttpOperations.ResolveLocalValue(returned, cancellationToken) is not IInvocationOperation forwarded)
+            if (UnwrapResponseWait(returned, scope) is not { } forwarded)
             {
                 return false;
             }

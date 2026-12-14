@@ -123,7 +123,8 @@ internal sealed partial class HttpResultPayloads
     {
         private readonly IMethodSymbol? sourceMethod;
 
-        internal ResponseInvocation(IOperation call, ResponseScope scope, IMethodSymbol method) : this(call, scope, matchesAnyTarget: true)
+        internal ResponseInvocation(IOperation call, ResponseScope scope, IMethodSymbol method, bool matchesAnyTarget = true)
+            : this(call, scope, matchesAnyTarget: matchesAnyTarget)
         {
             sourceMethod = method;
         }

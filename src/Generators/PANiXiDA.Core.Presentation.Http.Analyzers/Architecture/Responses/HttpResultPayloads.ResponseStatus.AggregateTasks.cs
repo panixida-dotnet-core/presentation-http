@@ -11,7 +11,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool AggregateTasksWriteResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        var members = AggregateTaskMembers(invocation.Invocation);
+        var members = AggregateTaskMembers(invocation.Invocation, invocation.Scope);
         var calls = members.OfType<IInvocationOperation>().Select(invocation.AggregateTask).ToArray();
         if (invocation.MatchesAnyTarget)
         {
@@ -21,11 +21,12 @@ internal sealed partial class HttpResultPayloads
         return members.All(IsKnownAggregateTask) && AggregateTasksLeaveNonOk(calls, inspected);
     }
 
-    private IOperation?[] AggregateTaskMembers(IInvocationOperation aggregate)
+    private IOperation?[] AggregateTaskMembers(IInvocationOperation aggregate, ResponseScope scope)
     {
         var argument = HttpOperations.AggregateTaskArgument(aggregate);
         return [.. HttpOperations.AggregateTaskValues(argument, cancellationToken)
-            .Select(value => HttpOperations.ResolveLocalValue(value, cancellationToken))];
+            .Select(value => HttpOperations.ResolveLocalValue(value, cancellationToken))
+            .Select(value => UnwrapResponseWait(value, scope) ?? value)];
     }
 
     private bool AggregateTasksLeaveNonOk(ResponseInvocation[] calls, List<ResponseScope> inspected)

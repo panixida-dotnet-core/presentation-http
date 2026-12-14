@@ -30,7 +30,8 @@ internal sealed partial class HttpResultPayloads
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         if (reachableOnly)
         {
-            return ResponseStatusIn(declaration, declaration, model, scope, inspected, nonOk: false);
+            var initial = scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersSetStatus(scope, inspected);
+            return declaration is TypeDeclarationSyntax ? initial : ResponseStatusIn(declaration, declaration, model, scope, inspected, initial);
         }
 
         return ResponseExpressions(declaration)
@@ -80,7 +81,8 @@ internal sealed partial class HttpResultPayloads
         InspectResponseMethod(scope, inspected, declaration =>
         {
             var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return MayRestoreOkIn(declaration, declaration, scope.ReturnSite, model, scope, inspected);
+            return scope.Method.MethodKind == MethodKind.Constructor && ConstructorInitializersMayRestoreOk(scope, inspected)
+                || declaration is not TypeDeclarationSyntax && MayRestoreOkIn(declaration, declaration, scope.ReturnSite, model, scope, inspected);
         });
 
     private bool MayRestoreOkIn(SyntaxNode region, SyntaxNode declaration, SyntaxNode? returnSite,
@@ -118,6 +120,11 @@ internal sealed partial class HttpResultPayloads
         if (operation is IInvocationOperation clear && clear.TargetMethod.Name == ClearMethod && HttpOperations.IsDeclaredBy(clear, responseExtensions))
         {
             return mayWriteOk && TargetsHandlerResponse(HttpOperations.Receiver(clear)!, scope) is not false;
+        }
+
+        if (operation is IObjectCreationOperation { Constructor: { } method } creation)
+        {
+            return InvocationWritesResponseStatus(new ResponseInvocation(creation, scope, method, mayWriteOk), inspected);
         }
 
         return operation is IInvocationOperation call && (IsFrameworkRedirect(call)

@@ -25,6 +25,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = SetAfterResourceInitialization(context, new TaskCompletionSource().Task);", true)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
+    [InlineData("await SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None);", false)]
+    [InlineData("await SetAfterAwait(context, Task.Delay(1)).WaitAsync(Timeout.InfiniteTimeSpan).WaitAsync(CancellationToken.None).ConfigureAwait(false);", false)]
+    [InlineData("var pending = SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None); pending.GetAwaiter().GetResult();", false)]
+    [InlineData("await ForwardWait(context, CancellationToken.None);", false)]
+    [InlineData("await Task.WhenAll(SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None), Task.CompletedTask);", false)]
+    [InlineData("var pending = ResetLater(context, Task.Delay(1)); await Task.WhenAll(pending.WaitAsync(CancellationToken.None)); context.Response.StatusCode = 404;", false)]
+    [InlineData("var source = new CancellationTokenSource(); source.Cancel(); try { await SetAfterAwait(context, new TaskCompletionSource().Task).WaitAsync(source.Token); } catch (OperationCanceledException) { }", true)]
+    [InlineData("try { await SetAfterAwait(context, new TaskCompletionSource().Task).WaitAsync(TimeSpan.Zero); } catch (TimeoutException) { }", true)]
     [InlineData("SetAfterAwait(context, Task.Delay(1)).GetAwaiter().GetResult();", false)]
     [InlineData("_ = SetAfterAwaitWithResult(context, Task.Delay(1)).Result;", false)]
     [InlineData("var pending = SetAfterAwaitWithResult(context, new TaskCompletionSource().Task); _ = nameof(pending.Result);", true)]
@@ -247,6 +255,8 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static Task Forward(HttpContext context, Task ready) => SetAfterAwait(context, ready);
+
+            private static Task ForwardWait(HttpContext context, CancellationToken token) => SetAfterAwait(context, Task.Delay(1)).WaitAsync(token);
 
             private static Task ForwardLocal(HttpContext context, Task ready)
             {
