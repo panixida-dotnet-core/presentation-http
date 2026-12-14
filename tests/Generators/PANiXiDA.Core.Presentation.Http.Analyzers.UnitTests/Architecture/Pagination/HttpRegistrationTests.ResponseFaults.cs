@@ -27,6 +27,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { _ = new TypeInitializingValidator(); } catch (InvalidOperationException) { } " + RejectResponse, "", true)]
     [InlineData("try { TypeInitializingValidator.Validate(); } catch (TypeInitializationException) { } " + RejectResponse, "", false)]
     [InlineData("try { TypeInitializingValidator.Validate(); } catch (InvalidOperationException) { } " + RejectResponse, "", true)]
+    [InlineData("var (allowed, reason) = new Deconstructor(); " + RejectResponse, "", true)]
+    [InlineData("try { var (allowed, reason) = new Deconstructor(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
@@ -84,6 +86,11 @@ public sealed partial class HttpRegistrationTests
                 static TypeInitializingValidator() => throw new InvalidOperationException();
                 public TypeInitializingValidator() { }
                 public static void Validate() { }
+            }
+
+            private sealed class Deconstructor
+            {
+                public void Deconstruct(out bool allowed, out int reason) => throw new InvalidOperationException();
             }
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

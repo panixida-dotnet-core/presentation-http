@@ -8,31 +8,27 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 internal static partial class HttpOperations
 {
     private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Compilation compilation,
-        Func<IOperation, IOperation> resolve)
+        Func<IOperation, IOperation> resolve) =>
+        InvokedMethods(operation, resolve).SelectMany(method => ExecutedMethods(method, compilation)).Select(method => (operation, method));
+
+    private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Func<IOperation, IOperation> resolve) => operation switch
+    {
+        IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
+        IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
+        _ => OperatorAndOrdinaryCalls(operation, resolve)
+    };
+
+    private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Func<IOperation, IOperation> resolve)
     {
         var (sourceOperator, first, second, lifted) = SourceOperator(operation);
         if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve)))
         {
-            foreach (var target in ExecutedMethods(sourceOperator, compilation))
-            {
-                yield return (operation, target);
-            }
-        }
-
-        if (operation is IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field })
-        {
-            foreach (var initializer in field.ContainingType.StaticConstructors)
-            {
-                yield return (operation, initializer);
-            }
+            yield return sourceOperator;
         }
 
         if (OrdinarySourceMethod(operation) is { } method)
         {
-            foreach (var target in ExecutedMethods(method, compilation))
-            {
-                yield return (operation, target);
-            }
+            yield return method;
         }
     }
 
@@ -62,6 +58,7 @@ internal static partial class HttpOperations
         _ when parameter.ContainingSymbol is IMethodSymbol
         { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
             SourceOperands(call).Skip(parameter.Ordinal).Take(1),
+        IDeconstructionAssignmentOperation deconstruction => DeconstructArguments(deconstruction, parameter),
         _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => BaseConstructorDefault(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
@@ -77,8 +74,12 @@ internal static partial class HttpOperations
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
 
-    private static ImmutableArray<IOperation> SourceOperands(IOperation? operation) => operation is IEventAssignmentOperation assignment
-        ? [assignment.HandlerValue] : OperatorOperands(operation);
+    private static ImmutableArray<IOperation> SourceOperands(IOperation? operation) => operation switch
+    {
+        IEventAssignmentOperation assignment => [assignment.HandlerValue],
+        IDeconstructionAssignmentOperation deconstruction => [deconstruction.Value],
+        _ => OperatorOperands(operation)
+    };
 
     private static ImmutableArray<IArgumentOperation> CallArguments(IOperation? call) => call switch
     {

@@ -43,8 +43,7 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
 
     private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
     {
-        var decision = BoundOperand(argument, condition.Condition);
-        if (decision.ConstantValue is { HasValue: true, Value: bool value })
+        if (HttpOperations.BoundBoolean(condition.Condition, operation => BoundOperand(argument, operation)) is { } value)
         {
             return ResolveOperand(argument, value ? condition.WhenTrue : condition.WhenFalse!, factories);
         }

@@ -176,6 +176,28 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasDiagnostic ? ["PHTTP017"] : []);
     }
 
+    [Theory(DisplayName = "A bound negated condition selects the actual handler returned by its factory")]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData("Environment.TickCount > 0", true)]
+    public async Task PaginationFromNegatedHandlerCondition(string selection, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Choose({{selection}}))
+                .Produces<PaginationResult<string>>();
+
+            private static Func<PaginationParameters, IResult> Choose(bool select) => !select ? Good : Wrong;
+            private static IResult Good(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "A runtime delegate reports mismatches proven by its signature and metadata")]
     [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()", false)]
     [InlineData("PaginationParameters", "IResult", "", true)]

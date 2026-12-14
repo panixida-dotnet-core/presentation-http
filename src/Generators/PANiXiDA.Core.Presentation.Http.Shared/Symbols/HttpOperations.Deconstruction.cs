@@ -1,10 +1,24 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    private static IEnumerable<IMethodSymbol> DeconstructMethods(DeconstructionInfo info) =>
+        new[] { info.Method }.OfType<IMethodSymbol>().Concat(info.Nested.IsDefaultOrEmpty ? [] : info.Nested.SelectMany(DeconstructMethods));
+
+    private static DeconstructionInfo DeconstructInfo(IDeconstructionAssignmentOperation operation) =>
+        operation.SemanticModel!.GetDeconstructionInfo((AssignmentExpressionSyntax)operation.Syntax);
+
+    private static IEnumerable<IOperation> DeconstructArguments(IDeconstructionAssignmentOperation operation, IParameterSymbol parameter)
+    {
+        var receiver = DeconstructInfo(operation).Method?.Parameters.FirstOrDefault(candidate => candidate.RefKind == RefKind.None);
+        return HttpSymbols.Same(receiver?.OriginalDefinition, parameter.OriginalDefinition) ? [operation.Value] : [];
+    }
+
     private static IDeconstructionAssignmentOperation? DeconstructionWrite(IOperation operation)
     {
         var target = operation;
