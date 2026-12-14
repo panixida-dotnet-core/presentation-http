@@ -63,7 +63,8 @@ internal static partial class HttpOperations
 
     internal static IEnumerable<IOperation> ConstructorInitializers(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
     {
-        if (method.MethodKind is not (MethodKind.Constructor or MethodKind.StaticConstructor) || method.DeclaringSyntaxReferences.Any(reference =>
+        if (method.MethodKind is not (MethodKind.Constructor or MethodKind.StaticConstructor) || IsRecordCopyConstructor(method)
+            || method.DeclaringSyntaxReferences.Any(reference =>
             reference.GetSyntax(cancellationToken) is ConstructorDeclarationSyntax { Initializer.ThisOrBaseKeyword.RawKind: (int)SyntaxKind.ThisKeyword }))
         {
             return [];

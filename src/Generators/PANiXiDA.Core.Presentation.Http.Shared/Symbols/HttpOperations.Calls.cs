@@ -23,6 +23,7 @@ internal static partial class HttpOperations
     private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve) => operation switch
     {
         IAwaitOperation awaited => AwaitPatternMethods(awaited),
+        IWithOperation { CloneMethod.ContainingType: { } recordType } copy => RecordCopyMethods(copy, recordType, resolve),
         IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         ICollectionExpressionOperation { ConstructMethod: { } constructor } => [constructor],
@@ -92,6 +93,7 @@ internal static partial class HttpOperations
     {
         IPropertyReferenceOperation property when !ReadsProperty(property) => DeconstructionWrite(property)!.Syntax,
         IFieldReferenceOperation field => FieldAccessSite(field),
+        IWithOperation copy => copy.Operand.Syntax,
         IUsingDeclarationOperation declaration => declaration.Syntax.Parent!,
         _ => call.Syntax
     };
@@ -102,6 +104,7 @@ internal static partial class HttpOperations
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter, CancellationToken cancellationToken) => call switch
     {
         IAwaitOperation awaited => [awaited.Operation],
+        IWithOperation copy => [copy.Operand],
         ICompoundAssignmentOperation assignment when parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Conversion } conversion =>
             HttpSymbols.Same(assignment.InConversion.MethodSymbol?.OriginalDefinition, conversion.OriginalDefinition)
                 ? [CompoundInputValue(assignment, cancellationToken)] : [],
