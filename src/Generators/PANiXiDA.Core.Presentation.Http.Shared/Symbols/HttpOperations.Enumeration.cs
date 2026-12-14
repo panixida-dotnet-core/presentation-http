@@ -12,11 +12,7 @@ internal static partial class HttpOperations
     {
         var info = EnumerationInfo(loop);
         var collection = Unwrap(resolve(loop.Collection))!;
-        var collectionType = KnownReceiverType(collection);
-        var getEnumerator = EnumerationImplementation(info.GetEnumeratorMethod, collectionType);
-        var exactEnumeratorType = getEnumerator?.ReturnType is INamedTypeSymbol { IsSealed: true } enumeratorType ? enumeratorType : null;
-        var moveNext = EnumerationImplementation(info.MoveNextMethod, exactEnumeratorType);
-        var dispose = EnumerationImplementation(info.DisposeMethod, exactEnumeratorType);
+        var (getEnumerator, moveNext, dispose, exactEnumeratorType) = BoundEnumerationMethods(info, collection);
         var elementCalls = IsEmptyEnumeration(collection, resolve) || ReturnsOnlyBoolean(moveNext, compilation, value: false)
             ? [] : EnumerationElementCalls(loop, info, exactEnumeratorType, resolve);
 
@@ -26,6 +22,15 @@ internal static partial class HttpOperations
 
     private static ForEachStatementInfo EnumerationInfo(IForEachLoopOperation loop) =>
         loop.SemanticModel!.GetForEachStatementInfo((CommonForEachStatementSyntax)loop.Syntax);
+
+    private static (IMethodSymbol? GetEnumerator, IMethodSymbol? MoveNext, IMethodSymbol? Dispose, INamedTypeSymbol? EnumeratorType)
+        BoundEnumerationMethods(ForEachStatementInfo info, IOperation collection)
+    {
+        var getEnumerator = EnumerationImplementation(info.GetEnumeratorMethod, KnownReceiverType(collection));
+        var enumeratorType = getEnumerator?.ReturnType is INamedTypeSymbol { IsSealed: true } exactType ? exactType : null;
+        return (getEnumerator, EnumerationImplementation(info.MoveNextMethod, enumeratorType),
+            EnumerationImplementation(info.DisposeMethod, enumeratorType), enumeratorType);
+    }
 
     private static IMethodSymbol? EnumerationImplementation(IMethodSymbol? method, INamedTypeSymbol? receiverType) =>
         method?.ContainingType.TypeKind == TypeKind.Interface && receiverType is not null

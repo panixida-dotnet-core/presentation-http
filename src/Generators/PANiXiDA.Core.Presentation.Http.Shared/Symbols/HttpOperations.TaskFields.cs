@@ -30,21 +30,27 @@ internal static partial class HttpOperations
             return null;
         }
 
-        var constructors = field.IsStatic ? field.ContainingType.StaticConstructors : field.ContainingType.InstanceConstructors;
         var initializer = compilation.GetSemanticModel(declaration.SyntaxTree).GetOperation(value, cancellationToken);
         return initializer is not null && !initializer.DescendantsAndSelf().OfType<IParameterReferenceOperation>().Any()
-            && !constructors.Where(constructor => !constructor.IsImplicitlyDeclared)
-                .SelectMany(constructor => ImplementationDeclarations(constructor)).Any(site => WritesTaskField(site, field, compilation, cancellationToken))
+            && !TaskFieldWriters(field).Where(method => !method.IsImplicitlyDeclared)
+                .SelectMany(method => ImplementationDeclarations(method)).Any(site => WritesTaskField(site, field, compilation, cancellationToken))
             ? initializer : null;
+    }
+
+    private static IEnumerable<IMethodSymbol> TaskFieldWriters(IFieldSymbol field)
+    {
+        var type = field.ContainingType;
+        return field.IsStatic ? type.StaticConstructors : type.InstanceConstructors.Concat(type.GetMembers().OfType<IPropertySymbol>()
+            .Select(property => property.SetMethod).OfType<IMethodSymbol>().Where(setter => setter.IsInitOnly));
     }
 
     private static bool WritesTaskField(SyntaxReference declaration, IFieldSymbol field, Compilation compilation, CancellationToken cancellationToken)
     {
-        var constructor = declaration.GetSyntax(cancellationToken);
-        var model = compilation.GetSemanticModel(constructor.SyntaxTree);
-        return ExecutableNodes(constructor).OfType<ExpressionSyntax>()
+        var body = declaration.GetSyntax(cancellationToken);
+        var model = compilation.GetSemanticModel(body.SyntaxTree);
+        return ExecutableNodes(body).OfType<ExpressionSyntax>()
             .Select(expression => model.GetOperation(expression, cancellationToken)).OfType<IFieldReferenceOperation>()
-            .Any(reference => HttpSymbols.Same(reference.Field.OriginalDefinition, field) && IsWriteReference(reference, reference.Syntax, constructor));
+            .Any(reference => HttpSymbols.Same(reference.Field.OriginalDefinition, field) && IsWriteReference(reference, reference.Syntax, body));
     }
 
     internal readonly struct TaskObservation

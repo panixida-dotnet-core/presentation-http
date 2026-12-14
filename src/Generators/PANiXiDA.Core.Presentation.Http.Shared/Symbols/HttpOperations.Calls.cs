@@ -22,6 +22,7 @@ internal static partial class HttpOperations
         IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         ICollectionExpressionOperation { ConstructMethod: { } constructor } => [constructor],
+        ISpreadOperation spread => SpreadEnumerationMethods(spread, compilation, resolve),
         IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
         IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
         IListPatternOperation pattern => ListPatternMethods(pattern, compilation, resolve),

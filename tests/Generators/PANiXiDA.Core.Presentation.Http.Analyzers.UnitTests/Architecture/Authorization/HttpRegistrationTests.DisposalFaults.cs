@@ -23,7 +23,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("{ using var resource = new Validator(); }", true)]
     [InlineData("using var resource = new Validator();", false)]
     [InlineData("using (Validator first = new(), second = new()) { }", true)]
-    public async Task AuthorizationAfterDisposal(string disposal, bool missing)
+    [InlineData("using (new Validator()) { route.RequireAuthorization(); }", false, true)]
+    [InlineData("using (new ConstructorFaultValidator()) { route.RequireAuthorization(); }", true, true)]
+    public async Task AuthorizationAfterDisposal(string disposal, bool missing, bool policyInUsing = false)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
@@ -54,7 +56,7 @@ public sealed partial class HttpRegistrationTests
             private static void Authorize(RouteHandlerBuilder route)
             {
                 {{disposal}}
-                route.RequireAuthorization();
+                {{(policyInUsing ? "" : "route.RequireAuthorization();")}}
             }
 
             private sealed class Validator : IDisposable
@@ -107,6 +109,13 @@ public sealed partial class HttpRegistrationTests
 
             private sealed class SafeValidator : IDisposable
             {
+                public void Dispose() { }
+            }
+
+            private sealed class ConstructorFaultValidator : IDisposable
+            {
+                public ConstructorFaultValidator() => throw new InvalidOperationException();
+
                 public void Dispose() { }
             }
 

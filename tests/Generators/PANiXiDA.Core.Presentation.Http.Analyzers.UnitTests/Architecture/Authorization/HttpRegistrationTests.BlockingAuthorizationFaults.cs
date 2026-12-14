@@ -133,6 +133,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("new StoredTaskInstance().Failure.GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("new StoredTaskInput(false).Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("new StoredTaskReset().Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new StoredTaskInit { Replacement = Task.CompletedTask }.Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new StoredTaskInitRead { Control = true }.Failure.GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.WhenAll(CompletedTaskArray).GetAwaiter().GetResult();", "InvalidOperationException", false)]

@@ -35,6 +35,20 @@ public sealed partial class HttpRegistrationTests
             public StoredTaskReset() => this.Failure = Task.CompletedTask;
         }
 
+        private sealed class StoredTaskInit
+        {
+            internal readonly Task Failure = Task.FromException(new InvalidOperationException());
+
+            internal Task Replacement { init => this.Failure = value; }
+        }
+
+        private sealed class StoredTaskInitRead
+        {
+            internal readonly Task Failure = Task.FromException(new InvalidOperationException());
+
+            internal bool Control { init { _ = Failure; } }
+        }
+
         private static class RecursiveTasksFields
         {
             internal static readonly Task First = Second;

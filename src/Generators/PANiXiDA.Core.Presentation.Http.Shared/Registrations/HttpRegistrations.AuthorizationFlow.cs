@@ -69,6 +69,7 @@ internal sealed partial class HttpRegistrations
         WhileStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
         ForStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
         CommonForEachStatementSyntax loop when EntryReachesArrayLoop(loop, scope, model) => loop,
+        UsingStatementSyntax resource => resource,
         TryStatementSyntax protectedStatement => protectedStatement,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null

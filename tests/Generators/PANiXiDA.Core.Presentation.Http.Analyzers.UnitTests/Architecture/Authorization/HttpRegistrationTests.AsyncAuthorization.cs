@@ -88,6 +88,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = After(route, Task.Delay(1)); CreateAwaiter().GetResult();", true)]
     [InlineData("void", "_ = After(route, Task.Delay(1)); new OpaqueMapping().GetAwaiter().GetResult();", true)]
     [InlineData("async void", "await using (new OpaqueMapping()) { } route.RequireAuthorization();", true)]
+    [InlineData("void", "_ = AuthorizeWhileUsing(route, Task.CompletedTask);", false)]
+    [InlineData("void", "_ = AuthorizeWhileUsing(route, new TaskCompletionSource().Task);", true)]
     [InlineData("async void", "route.RequireAuthorization(); await using var resource = new OpaqueMapping();", false)]
     [InlineData("async void", "route.RequireAuthorization(); await foreach (var item in OpaqueItems()) { }", false)]
     [InlineData("async void", "var gate = Task.CompletedTask; gate = Task.Delay(1); await gate; route.RequireAuthorization();", true)]
@@ -118,6 +120,15 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 route.RequireAuthorization();
+            }
+
+            private static async Task AuthorizeWhileUsing(RouteHandlerBuilder route, Task ready)
+            {
+                await using (new OpaqueMapping())
+                {
+                    await ready;
+                    route.RequireAuthorization();
+                }
             }
 
             private static async Task AfterConfiguredCompletion(RouteHandlerBuilder route, ConfigureAwaitOptions options)

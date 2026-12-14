@@ -42,6 +42,21 @@ public sealed partial class HttpRegistrationTests
     [InlineData("foreach (RequiredToken item in new bool[1]) { }", true)]
     [InlineData("foreach (GuardedToken item in new bool[1] { }) { }", true, "CS0847")]
     [InlineData("foreach (var item in 1) { }", false, "CS1579")]
+    [InlineData("(int Item, int Count)[] values = [.. new StartValidator()];", true)]
+    [InlineData("int[] values = [.. new MoveValidator()];", true)]
+    [InlineData("var validator = new MoveValidator(); int[] values = [.. validator];", true)]
+    [InlineData("int[] values = [.. new CurrentValidator()];", true)]
+    [InlineData("int[] values = [.. new EmptyValidator()];", false)]
+    [InlineData("int[] values = [.. new DisposeValidator()];", true)]
+    [InlineData("try { int[] values = [.. new MoveValidator()]; } catch (InvalidOperationException) { }", false)]
+    [InlineData("int[] values = [.. new[] { 1, 2 }];", false)]
+    [InlineData("object[] values = [.. (System.Collections.IEnumerable)new InterfaceValidator()];", true)]
+    [InlineData("int[] values = [.. new CopyableValues()];", false)]
+    [InlineData("int[] values = [.. new DistinctEnumeration()];", false)]
+    [InlineData("int[] values = [.. new FaultingEnumerable()];", true)]
+    [InlineData("_ = new StoredEnumeration();", true)]
+    [InlineData("_ = ReadEnumeration();", true)]
+    [InlineData("int[] values = [.. 1];", false, "CS9212")]
     public async Task AuthorizationAfterEnumeration(string enumeration, bool missing, string? compilationError = null)
     {
         using var workspace = new HttpWorkspace();
@@ -120,6 +135,36 @@ public sealed partial class HttpRegistrationTests
                 System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw new InvalidOperationException();
             }
 
+            private sealed class CopyableValues : System.Collections.Generic.ICollection<int>
+            {
+                public int Count => 1;
+                public bool IsReadOnly => true;
+                public void CopyTo(int[] array, int index) => array[index] = 1;
+                public System.Collections.Generic.IEnumerator<int> GetEnumerator() => throw new InvalidOperationException();
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+                public void Add(int value) => throw new NotSupportedException();
+                public void Clear() => throw new NotSupportedException();
+                public bool Contains(int value) => false;
+                public bool Remove(int value) => false;
+            }
+
+            private sealed class DistinctEnumeration : System.Collections.Generic.IEnumerable<int>
+            {
+                public System.Collections.Generic.IEnumerator<int> GetEnumerator() => throw new InvalidOperationException();
+
+                System.Collections.Generic.IEnumerator<int> System.Collections.Generic.IEnumerable<int>.GetEnumerator() =>
+                    ((System.Collections.Generic.IEnumerable<int>)new[] { 1 }).GetEnumerator();
+
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+                    ((System.Collections.Generic.IEnumerable<int>)this).GetEnumerator();
+            }
+
+            private sealed class FaultingEnumerable : System.Collections.Generic.IEnumerable<int>
+            {
+                public System.Collections.Generic.IEnumerator<int> GetEnumerator() => throw new InvalidOperationException();
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
             private readonly struct ValidationToken
             {
                 public static explicit operator bool(ValidationToken token) => throw new InvalidOperationException();
@@ -164,6 +209,13 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static T[] Empty<T>() => new T[1];
+
+            private sealed class StoredEnumeration
+            {
+                public int[] Values { get; } = [.. new MoveValidator()];
+            }
+
+            private static int[] ReadEnumeration() => [.. new MoveValidator()];
 
             private static extern System.Collections.IEnumerable ExternalItems();
             """);

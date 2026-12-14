@@ -66,6 +66,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("StoredTasks.Alias.Wait(); " + RejectResponse, "", true)]
     [InlineData("StoredTasks.Reassigned.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("StoredTasks.Mutable.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("new StoredTaskInit { Replacement = Task.CompletedTask }.Failure.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(FailedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("Task.WhenAll(CompletedTaskArray).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
