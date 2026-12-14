@@ -9,7 +9,7 @@ internal sealed partial class HttpResultPayloads
 {
     private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope)
     {
-        return HasResponseFault(declaration, model, scope, [], PrecedesEffect, (site, type) => !HandlesResponseFault(site, expression, type));
+        return HasResponseFault(declaration, model, scope, [], PrecedesEffect, (site, type) => !HandlesResponseFault(site, expression, model, scope, type));
 
         bool PrecedesEffect(SyntaxNode site) => (site.Span.End < expression.SpanStart
                 || expression is ExpressionSyntax && expression.Span.Contains(site.Span) && expression.Span != site.Span)
@@ -20,10 +20,13 @@ internal sealed partial class HttpResultPayloads
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
         InspectResponseInvocation(invocation, inspected, target => !HttpSymbols.MethodImplementation(target.Method).IsAsync
             && !inspected.Append(invocation.Scope).Any(active => HttpOperations.SuppressesTypeInitializer(target.Method, active.Method))
-            && InspectResponseMethod(target, inspected, declaration => HasResponseFault(declaration,
-                symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, _ => true,
-                (site, type) => !HandlesResponseFault(site, declaration, type)
-                    && escapes(HttpOperations.PropagatedFault(target.Method, type, symbols.Compilation)))));
+            && InspectResponseMethod(target, inspected, declaration =>
+            {
+                var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+                return HasResponseFault(declaration, model, target, inspected, _ => true,
+                    (site, type) => !HandlesResponseFault(site, declaration, model, target, type)
+                        && escapes(HttpOperations.PropagatedFault(target.Method, type, symbols.Compilation)));
+            }));
 
     private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected,
         Func<SyntaxNode, bool> reachesFault, Func<SyntaxNode, HttpOperations.FaultType, bool> escapes)
@@ -47,8 +50,9 @@ internal sealed partial class HttpResultPayloads
         }
     }
 
-    private bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect, HttpOperations.FaultType type) => HttpOperations.IsFilterEvaluation(site)
+    private bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect, SemanticModel model, ResponseScope scope, HttpOperations.FaultType type) =>
+        HttpOperations.IsFilterEvaluation(site)
         || site.Ancestors().OfType<TryStatementSyntax>().Any(attempt => attempt.Block.Span.Contains(site.Span) && !attempt.Block.Span.Contains(effect.Span)
-            && attempt.Catches.Any(clause => clause.Filter is null && HttpOperations.CatchMatchesFault(clause,
-                symbols.Compilation.GetSemanticModel(clause.SyntaxTree), type, cancellationToken)));
+            && attempt.Catches.Any(clause => HttpOperations.CatchMatchesFault(clause, model, type, cancellationToken)
+                && HttpOperations.CatchFilterValue(clause, model, operand => ResponseArgumentOrigin(operand, scope), cancellationToken) is true));
 }

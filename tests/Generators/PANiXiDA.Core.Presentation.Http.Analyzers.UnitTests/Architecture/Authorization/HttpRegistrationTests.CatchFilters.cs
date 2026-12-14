@@ -5,6 +5,45 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "A bound catch filter establishes authorization only when it can recover to the policy")]
+    [InlineData("true", "recover", "", false)]
+    [InlineData("false", "recover", "", true)]
+    [InlineData("false", "!recover", "", false)]
+    [InlineData("true", "recover && true", "", false)]
+    [InlineData("true", "recover || FailFilter()", "", false)]
+    [InlineData("true", "FailFilter() || recover", "", true)]
+    [InlineData("true", "recover", "return;", true)]
+    [InlineData("true", "recover", "if (Environment.TickCount > 0) return;", true)]
+    public async Task AuthorizationAfterBoundRecoveryFilter(string argument, string filter, string recovery, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                try
+                {
+                    var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                    Authorize(route, {{argument}});
+                }
+                catch (InvalidOperationException) { }
+            }
+
+            private static void Authorize(RouteHandlerBuilder route, bool recover)
+            {
+                try { throw new InvalidOperationException(); }
+                catch when ({{filter}}) { {{recovery}} }
+                route.RequireAuthorization();
+            }
+
+            private static bool FailFilter() => throw new ArgumentException();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "Only reachable catch handlers and executable filters can register endpoints")]
     [InlineData("false", "enabled", 0)]
     [InlineData("true", "enabled", 1)]

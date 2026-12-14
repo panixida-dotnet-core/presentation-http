@@ -33,24 +33,25 @@ internal sealed partial class HttpRegistrations
                 Type: HttpOperations.PropagatedFault(helper.Method, fault.Type, symbols.Compilation))));
 
         return local.Concat(nested).Concat(ObservedMappingFaults(scope, registration, policy)).Where(fault => !HttpOperations.IsFilterEvaluation(fault.Site)
-            && !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, fault.Type));
+            && !CaughtBeforeMappingPolicy(fault.Site, policy, declaration, model, scope, fault.Type));
     }
 
     private static bool OccursBetween(SyntaxNode site, SyntaxNode? registration, SyntaxNode? policy) =>
         (registration is null || registration.Span.End < site.Span.End) && (policy is null || site.Span.End < policy.Span.End);
 
-    private bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode? policy, SyntaxNode declaration, SemanticModel model, HttpOperations.FaultType faultType) => thrown.Ancestors()
+    private bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode? policy, SyntaxNode declaration, SemanticModel model,
+        MappingScope scope, HttpOperations.FaultType faultType) => thrown.Ancestors()
         .TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>().Any(attempt =>
             attempt.Block.Span.Contains(thrown.Span) && (policy is null || !attempt.Block.Span.Contains(policy.Span))
-            && attempt.Catches.Any(clause => clause.Filter is null && HttpOperations.CatchMatchesFault(clause, model, faultType, cancellationToken)));
+            && RecoversMappingFault(attempt, model, scope, faultType, requireContinuation: policy is not null));
 
     private bool FaultMayContinueMapping(SyntaxNode observation, MappingScope scope, HttpOperations.FaultType faultType = default)
     {
         var declaration = MappingDeclaration(scope);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var catches = observation.Ancestors().TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>()
-            .Where(attempt => attempt.Block.Span.Contains(observation.Span)).SelectMany(attempt => PossibleCatches(attempt, model, faultType));
-        if (catches.Any(clause => CatchMayContinueMapping(clause, model, scope)))
+            .Where(attempt => attempt.Block.Span.Contains(observation.Span)).SelectMany(attempt => PossibleCatches(attempt, model, scope, faultType));
+        if (catches.Any(result => CatchMayContinueMapping(result.Clause, model)))
         {
             return true;
         }
@@ -59,14 +60,8 @@ internal sealed partial class HttpRegistrations
             && FaultMayContinueMapping(scope.Invocation!.Syntax, caller, faultType);
     }
 
-    private bool CatchMayContinueMapping(CatchClauseSyntax clause, SemanticModel model, MappingScope scope)
+    private static bool CatchMayContinueMapping(CatchClauseSyntax clause, SemanticModel model)
     {
-        if (clause.Filter is { } filter && model.GetOperation(filter.FilterExpression, cancellationToken) is { } condition
-            && ScopedOrigin(new ScopedOperation(scope, condition), expandFactories: false).Operation.ConstantValue.Value is false)
-        {
-            return false;
-        }
-
         var flow = model.AnalyzeControlFlow(clause.Block);
         return flow.EndPointIsReachable || !flow.ExitPoints.IsEmpty;
     }

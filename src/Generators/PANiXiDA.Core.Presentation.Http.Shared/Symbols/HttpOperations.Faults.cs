@@ -6,6 +6,8 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    private const string ExceptionArgument = "exception";
+
     internal static bool IsFilterEvaluation(SyntaxNode site) => site.Ancestors()
         .TakeWhile(ancestor => ancestor is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax))
         .Any(ancestor => ancestor is CatchFilterClauseSyntax);
@@ -21,6 +23,31 @@ internal static partial class HttpOperations
         return value.ConstantValue is { HasValue: true, Value: null }
             ? new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.NullReferenceException), isExact: true)
             : new FaultType(value.Type, value is IObjectCreationOperation);
+    }
+
+    internal static FaultType? FrameworkTaskFault(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
+        if (call.TargetMethod.Name != nameof(Task.FromException) || !IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation))
+        {
+            return null;
+        }
+
+        var exception = resolve(Unwrap(Argument(call, ExceptionArgument)!.Value)!);
+        return exception.ConstantValue is { HasValue: true, Value: null }
+            ? null : new FaultType(exception.Type, exception is IObjectCreationOperation);
+    }
+
+    internal static bool? CatchFilterValue(CatchClauseSyntax clause, SemanticModel model, Func<IOperation, IOperation> resolve,
+        CancellationToken cancellationToken)
+    {
+        if (clause.Filter is not { } filter)
+        {
+            return true;
+        }
+
+        var condition = model.GetOperation(filter.FilterExpression, cancellationToken);
+        var value = BoundBoolean(condition, resolve);
+        return value is true ? BoundBoolean(condition, resolve, requireKnownEvaluation: true) : value;
     }
 
     internal static bool CatchMatchesFault(CatchClauseSyntax clause, SemanticModel model, FaultType fault, CancellationToken cancellationToken,

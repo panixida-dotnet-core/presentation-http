@@ -86,7 +86,7 @@ internal static partial class HttpOperations
 
     private static IOperation? SelectedBranch(IConditionalOperation conditional, bool selected) => selected ? conditional.WhenTrue : conditional.WhenFalse;
 
-    internal static bool? BoundBoolean(IOperation? condition, Func<IOperation, IOperation> resolve)
+    internal static bool? BoundBoolean(IOperation? condition, Func<IOperation, IOperation> resolve, bool requireKnownEvaluation = false)
     {
         if (condition is null)
         {
@@ -96,24 +96,25 @@ internal static partial class HttpOperations
         return resolve(condition) switch
         {
             { ConstantValue.Value: bool value } => value,
-            IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation => !BoundBoolean(negation.Operand, resolve),
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation =>
+                !BoundBoolean(negation.Operand, resolve, requireKnownEvaluation),
             IBinaryOperation
             { OperatorMethod: null, Type.SpecialType: SpecialType.System_Boolean, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
-                binary => BoundConditionalBoolean(binary, resolve),
+                binary => BoundConditionalBoolean(binary, resolve, requireKnownEvaluation),
             _ => null
         };
     }
 
-    private static bool? BoundConditionalBoolean(IBinaryOperation binary, Func<IOperation, IOperation> resolve)
+    private static bool? BoundConditionalBoolean(IBinaryOperation binary, Func<IOperation, IOperation> resolve, bool requireKnownEvaluation)
     {
         var shortCircuit = binary.OperatorKind == BinaryOperatorKind.ConditionalOr;
-        var left = BoundBoolean(binary.LeftOperand, resolve);
-        if (left == shortCircuit)
+        var left = BoundBoolean(binary.LeftOperand, resolve, requireKnownEvaluation);
+        if (left == shortCircuit || requireKnownEvaluation && left is null)
         {
             return left;
         }
 
-        var right = BoundBoolean(binary.RightOperand, resolve);
+        var right = BoundBoolean(binary.RightOperand, resolve, requireKnownEvaluation);
         return left.HasValue || right == shortCircuit ? right : null;
     }
 

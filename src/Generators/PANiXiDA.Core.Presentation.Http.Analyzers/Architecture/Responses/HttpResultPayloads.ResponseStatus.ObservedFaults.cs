@@ -11,17 +11,22 @@ internal sealed partial class HttpResultPayloads
         Func<HttpOperations.FaultType, bool> escapes)
     {
         var compilation = symbols.Compilation;
-        return HttpOperations.ObservedTask(observation, compilation, cancellationToken) is { } task
-            && ObservedResponseTaskCanFault(task, scope, inspected, type => escapes(HttpOperations.TaskObservationFault(observation, type, compilation)));
+        return HttpOperations.ObservedTask(observation, compilation, cancellationToken) is { } observedTask
+            && ObservedResponseTaskCanFault(observedTask, scope, inspected, type => escapes(HttpOperations.TaskObservationFault(observation, type, compilation)));
     }
 
-    private bool ObservedResponseTaskCanFault(IOperation task, ResponseScope scope, List<ResponseScope> inspected,
+    private bool ObservedResponseTaskCanFault(IOperation observedTask, ResponseScope scope, List<ResponseScope> inspected,
         Func<HttpOperations.FaultType, bool> escapes)
     {
-        var (operation, origin) = ResolveResponseArgument(task, scope);
+        var (operation, origin) = ResolveResponseArgument(observedTask, scope);
         if (operation is not IInvocationOperation call)
         {
             return false;
+        }
+
+        if (HttpOperations.FrameworkTaskFault(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } fault)
+        {
+            return escapes(fault);
         }
 
         if (HttpOperations.IsTaskAggregate(call, symbols.Compilation))
@@ -40,7 +45,7 @@ internal sealed partial class HttpResultPayloads
         if (HttpSymbols.MethodImplementation(target.Method).IsAsync)
         {
             return HasResponseFault(declaration, model, target, inspected, _ => true,
-                (site, type) => !HandlesResponseFault(site, declaration, type) && escapes(type));
+                (site, type) => !HandlesResponseFault(site, declaration, model, target, type) && escapes(type));
         }
 
         return ResponseBody(declaration, model) is { } body

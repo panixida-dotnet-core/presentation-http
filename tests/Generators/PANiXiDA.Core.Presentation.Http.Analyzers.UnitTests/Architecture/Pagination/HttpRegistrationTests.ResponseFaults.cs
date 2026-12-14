@@ -58,6 +58,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("OpaqueTask().GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("FailPartialAsync().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("_ = FailPartialAsync(); " + RejectResponse, "", false)]
+    [InlineData("Task.FromException(new InvalidOperationException()).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = ValueTask.FromException<int>(new InvalidOperationException()).Result; " + RejectResponse, "", true)]
+    [InlineData("_ = Task.FromException(new InvalidOperationException()); " + RejectResponse, "", false)]
+    [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (recover) { } " + RejectResponse, "", false)]
+    [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (!recover) { } " + RejectResponse, "", true)]
+    [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (FailFilter() || recover) { } " + RejectResponse, "", true)]
     public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic, string forwardedTask = "FailAsync()")
     {
         using var workspace = new HttpWorkspace();
@@ -73,14 +79,14 @@ public sealed partial class HttpRegistrationTests
                     return TypedResults.Ok(Page());
                 }
 
-                _ = ApplyStatus(context);
+                _ = ApplyStatus(context, recover: true);
                 await Task.CompletedTask;
                 return Results.Empty;
             }
 
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
 
-            private static async Task ApplyStatus(HttpContext context)
+            private static async Task ApplyStatus(HttpContext context, bool recover)
             {
                 {{writeStatus}}
                 await Task.CompletedTask;

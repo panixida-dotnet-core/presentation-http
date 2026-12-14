@@ -33,6 +33,11 @@ internal sealed partial class HttpRegistrations
             return [];
         }
 
+        if (HttpOperations.FrameworkTaskFault(invocation, symbols.Compilation, operand => BoundMappingOperand(origin.Scope, operand)) is { } fault)
+        {
+            return [fault];
+        }
+
         if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
         {
             return HttpOperations.AggregateTaskValues(invocation.Arguments[0].Value, cancellationToken)

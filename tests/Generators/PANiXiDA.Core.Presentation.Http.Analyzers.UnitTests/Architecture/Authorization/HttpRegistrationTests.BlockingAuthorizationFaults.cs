@@ -19,6 +19,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch (InvalidOperationException) { }", "InvalidOperationException", false)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("AwaitFailure().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.FromException(new InvalidOperationException()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.FromException(exception: new InvalidOperationException()).GetAwaiter().GetResult();", "ArgumentException", false)]
+    [InlineData("Task.FromException(new InvalidOperationException()).Wait();", "AggregateException", true)]
+    [InlineData("_ = Task.FromException<int>(new InvalidOperationException()).Result;", "AggregateException", true)]
+    [InlineData("_ = ValueTask.FromException<int>(new InvalidOperationException()).Result;", "InvalidOperationException", true)]
+    [InlineData("_ = Task.FromException(new InvalidOperationException());", "InvalidOperationException", false)]
+    [InlineData("Task.FromException(null!).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("FakeFactory.FromException(new InvalidOperationException()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public async Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -60,6 +68,11 @@ public sealed partial class HttpRegistrationTests
             {
                 await Task.CompletedTask;
                 throw new InvalidOperationException();
+            }
+
+            private static class FakeFactory
+            {
+                internal static Task FromException(Exception exception) => Task.CompletedTask;
             }
             """);
 
