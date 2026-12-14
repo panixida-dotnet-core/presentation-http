@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -21,6 +22,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve) => operation switch
     {
+        IAwaitOperation awaited => AwaitPatternMethods(awaited),
         IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         ICollectionExpressionOperation { ConstructMethod: { } constructor } => [constructor],
@@ -31,6 +33,13 @@ internal static partial class HttpOperations
         IRecursivePatternOperation pattern => PositionalPatternMethods(pattern, compilation, resolve),
         _ => OperatorAndOrdinaryCalls(operation, compilation, resolve)
     };
+
+    private static IEnumerable<IMethodSymbol> AwaitPatternMethods(IAwaitOperation operation)
+    {
+        var info = operation.SemanticModel!.GetAwaitExpressionInfo((AwaitExpressionSyntax)operation.Syntax);
+        var getAwaiter = info.GetAwaiterMethod;
+        return new[] { getAwaiter?.ReducedFrom ?? getAwaiter, info.IsCompletedProperty?.GetMethod, info.GetResultMethod }.OfType<IMethodSymbol>();
+    }
 
     private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
@@ -91,6 +100,7 @@ internal static partial class HttpOperations
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter, CancellationToken cancellationToken) => call switch
     {
+        IAwaitOperation awaited => [awaited.Operation],
         ICompoundAssignmentOperation assignment when parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Conversion } conversion =>
             HttpSymbols.Same(assignment.InConversion.MethodSymbol?.OriginalDefinition, conversion.OriginalDefinition)
                 ? [CompoundInputValue(assignment, cancellationToken)] : [],
