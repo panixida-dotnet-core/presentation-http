@@ -114,7 +114,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
-        var values = SourceOperands(call).Concat(CallArguments(call).Select(CallArgumentValue));
+        var values = SourceOperands(call).Concat(CallArguments(call).Select(static argument => CallArgumentValue(argument)));
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
 
