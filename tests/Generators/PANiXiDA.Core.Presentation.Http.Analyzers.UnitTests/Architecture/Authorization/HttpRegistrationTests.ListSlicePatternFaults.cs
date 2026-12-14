@@ -1,0 +1,58 @@
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Theory(DisplayName = "A subpattern that needs the slice value uses the selected range indexer or Slice method")]
+    [InlineData("[.. var captured]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. var captured]", "0", "public Validator this[Range range]", true)]
+    [InlineData("[0, .. var captured]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. _]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. var _]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. []]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. var captured]", "0", "", false)]
+    [InlineData("[.. { IsValid: true }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. { IsValid: true }]", "0", "public Validator this[Range range]", true)]
+    [InlineData("[.. { IsValid: _ }]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. { Priority: 1 }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. { Flags: 1 }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[0, .. { IsValid: true }]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. { Length: 0 }]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public CountedView Slice(int start, int length)", true)]
+    [InlineData("[.. { Length: 0 }]", "0", "public LengthOnlyView Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public CountedListView Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public LongLengthView Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public StaticLengthView Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public WriteOnlyLengthView Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public IndexView Slice(int start, int length)", false)]
+    [InlineData("[.. { Count: 0 }]", "0", "public StringIndexerView Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public MultiIndexerView Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public WriteOnlyIndexerView Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public ICountedSlice Slice(int start, int length)", true)]
+    [InlineData("[.. { Count: 0 }]", "0", "public IIndexedCountedSlice Slice(int start, int length)", false)]
+    [InlineData("[.. { Length: 0 }]", "0", "public int[] Slice(int start, int length)", false)]
+    [InlineData("[.. { Rank: 1 }]", "0", "public int[] Slice(int start, int length)", true)]
+    [InlineData("[.. { }]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. { } captured]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. Validator]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. Validator _]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. Validator captured]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. [0]]", "1", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. [_]]", "1", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. [..]]", "1", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. [.. var captured]]", "1", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. not []]", "1", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. not null]", "1", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. {} and { Length: 0 }]", "0", "public Validator Slice(int start, int length)", false)]
+    [InlineData("[.. {} and { IsValid: true }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. { IsValid: true } and { Length: 0 }]", "0", "public Validator Slice(int start, int length)", true)]
+    [InlineData("[.. (true, true)]", "0", "public (bool, bool) Slice(int start, int length)", true)]
+    [InlineData("[.. (1, 1)]", "0", "public CountedView Slice(int start, int length)", true)]
+    [InlineData("[.. CountedView]", "0", "public object Slice(int start, int length)", true)]
+    [InlineData("[.. CountedView { Count: 1 }]", "0", "public object Slice(int start, int length)", true)]
+    public async Task AuthorizationAfterListSlicePattern(string pattern, string length, string accessor, bool missing)
+    {
+        var member = accessor.Length == 0 ? "public Validator Slice(int start, int length) => this;" : $"{accessor} => {ThrowListAccessor};";
+        await AssertListAccessAuthorization($"_ = new Validator() is {pattern};", length, $"public int this[int index] => 0;\n{member}", missing);
+    }
+}

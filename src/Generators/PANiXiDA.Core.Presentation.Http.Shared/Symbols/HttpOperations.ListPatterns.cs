@@ -24,7 +24,7 @@ internal static partial class HttpOperations
             yield return indexer;
         }
 
-        foreach (var accessor in CapturedSliceAccessors(pattern))
+        foreach (var accessor in ListSliceAccessors(pattern))
         {
             yield return accessor;
         }
@@ -63,10 +63,4 @@ internal static partial class HttpOperations
 
     private static bool ReadsListElement(IPatternOperation element) =>
         element is not (ISlicePatternOperation or IDiscardPatternOperation);
-
-    private static IEnumerable<IMethodSymbol> CapturedSliceAccessors(IListPatternOperation pattern) =>
-        pattern.Patterns.OfType<ISlicePatternOperation>()
-            .Where(slice => slice.Pattern is IDeclarationPatternOperation { DeclaredSymbol: not null })
-            .Select(slice => slice.SliceSymbol is IPropertySymbol property ? property.GetMethod : slice.SliceSymbol as IMethodSymbol)
-            .OfType<IMethodSymbol>();
 }
