@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -6,6 +8,43 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
+    internal static ImmutableArray<SyntaxReference> ImplementationDeclarations(IMethodSymbol method) => IsImplicitDefaultConstructor(method)
+        ? method.ContainingType.DeclaringSyntaxReferences : HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences;
+
+    private static bool IsImplicitDefaultConstructor(IMethodSymbol? method) =>
+        method is { MethodKind: MethodKind.Constructor, IsImplicitlyDeclared: true, Parameters.IsEmpty: true };
+
+    private static IEnumerable<IMethodSymbol> ExecutedMethods(IMethodSymbol method, Compilation compilation)
+    {
+        for (IMethodSymbol? current = method; current is not null; current = ImplicitBaseConstructor(current, compilation))
+        {
+            yield return current;
+        }
+    }
+
+    private static IMethodSymbol? ImplicitBaseConstructor(IMethodSymbol method, Compilation compilation)
+    {
+        if (!IsImplicitDefaultConstructor(method) || method.ContainingType is not { TypeKind: TypeKind.Class, BaseType: { } baseType })
+        {
+            return null;
+        }
+
+        var applicable = baseType.InstanceConstructors.Where(constructor => compilation.IsSymbolAccessibleWithin(constructor, method.ContainingType)
+            && constructor.Parameters.All(parameter => parameter.IsOptional || parameter.IsParams)).ToArray();
+        var parameterless = applicable.FirstOrDefault(constructor => constructor.Parameters.IsEmpty);
+        var normalForm = applicable.Where(constructor => constructor.Parameters.All(parameter => !parameter.IsParams)).ToArray();
+        return parameterless ?? HttpSymbols.SingleOrDefaultIfUnique(normalForm.Length > 0 ? normalForm : applicable);
+    }
+
+    private static IEnumerable<IOperation> BaseConstructorDefault(IOperation call, IParameterSymbol parameter, CancellationToken cancellationToken)
+    {
+        var compilation = call.SemanticModel!.Compilation;
+        return parameter.DeclaringSyntaxReferences.Select(reference => Initializer(reference.GetSyntax(cancellationToken)))
+            .OfType<EqualsValueClauseSyntax>()
+            .Select(initializer => compilation.GetSemanticModel(initializer.SyntaxTree).GetOperation(initializer.Value, cancellationToken))
+            .OfType<IOperation>();
+    }
+
     internal static IEnumerable<IOperation> InstanceInitializers(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
     {
         if (method.MethodKind != MethodKind.Constructor || method.DeclaringSyntaxReferences.Any(reference =>
@@ -25,6 +64,7 @@ internal static partial class HttpOperations
     {
         VariableDeclaratorSyntax variable => variable.Initializer,
         PropertyDeclarationSyntax property => property.Initializer,
+        ParameterSyntax parameter => parameter.Default,
         _ => null
     };
 }

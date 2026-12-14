@@ -153,7 +153,7 @@ internal sealed partial class HttpResultPayloads
         inspected.Add(scope);
         try
         {
-            return HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Any(reference =>
+            return HttpOperations.ImplementationDeclarations(method).Any(reference =>
                 inspect(reference.GetSyntax(cancellationToken)));
         }
         finally

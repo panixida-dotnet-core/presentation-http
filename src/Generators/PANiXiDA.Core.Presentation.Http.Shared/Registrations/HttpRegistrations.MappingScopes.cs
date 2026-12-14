@@ -199,7 +199,7 @@ internal sealed partial class HttpRegistrations
         }
 
         var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
-        var argument = HttpOperations.CallParameterValues(frame.Call, reference.Parameter).FirstOrDefault();
+        var argument = HttpOperations.CallParameterValues(frame.Call, reference.Parameter, cancellationToken).FirstOrDefault();
         if (argument is not null)
         {
             return new ScopedOperation(frame.Caller!, argument);

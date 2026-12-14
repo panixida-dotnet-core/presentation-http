@@ -7,7 +7,8 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Func<IOperation, IOperation> resolve)
+    private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Compilation compilation,
+        Func<IOperation, IOperation> resolve)
     {
         var (sourceOperator, first, second, lifted) = SourceOperator(operation);
         if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve)))
@@ -17,11 +18,14 @@ internal static partial class HttpOperations
 
         if (OrdinarySourceMethod(operation) is { } method)
         {
-            yield return (operation, method);
+            foreach (var target in ExecutedMethods(method, compilation))
+            {
+                yield return (operation, target);
+            }
         }
     }
 
-    private static IMethodSymbol? OrdinarySourceMethod(IOperation call) => call switch
+    private static IMethodSymbol? OrdinarySourceMethod(IOperation? call) => call switch
     {
         IInvocationOperation invocation => invocation.TargetMethod,
         { IsImplicit: true } => null,
@@ -35,11 +39,12 @@ internal static partial class HttpOperations
     internal static SyntaxNode SourceCallSite(IOperation call) =>
         call is IPropertyReferenceOperation property && !ReadsProperty(property) ? DeconstructionWrite(property)!.Syntax : call.Syntax;
 
-    internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) => call switch
+    internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter, CancellationToken cancellationToken) => call switch
     {
         _ when parameter.ContainingSymbol is IMethodSymbol
         { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
             SourceOperands(call).Skip(parameter.Ordinal).Take(1),
+        _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => BaseConstructorDefault(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
     };

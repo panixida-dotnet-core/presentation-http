@@ -11,9 +11,9 @@ internal sealed partial class HttpRegistrations
         HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken).Concat(MappingBodies(scope));
 
     private IEnumerable<MappingScope> SynchronousFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
-        MappingFaultBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, operand => BoundMappingOperand(scope, operand)))
+        MappingFaultBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, symbols.Compilation, operand => BoundMappingOperand(scope, operand)))
             .Where(call => OccursBetween(HttpOperations.SourceCallSite(call.Operation), registration, policy))
-            .SelectMany(call => call.Operation is IInvocationOperation invocation
+            .SelectMany(call => call.Operation is IInvocationOperation invocation && HttpSymbols.Same(invocation.TargetMethod, call.Method)
                 ? FaultSources(scope, invocation) : InspectFaultSource(scope, call.Operation, call.Method, scope))
             .Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync);
 

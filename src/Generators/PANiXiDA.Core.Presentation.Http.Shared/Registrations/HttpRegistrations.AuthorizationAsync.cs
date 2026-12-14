@@ -82,5 +82,5 @@ internal sealed partial class HttpRegistrations
     }
 
     private SyntaxNode MappingDeclaration(MappingScope scope) => scope.Lambda?.Syntax
-        ?? HttpSymbols.MethodImplementation(scope.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+        ?? HttpOperations.ImplementationDeclarations(scope.Method)[0].GetSyntax(cancellationToken);
 }

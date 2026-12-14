@@ -10,7 +10,7 @@ internal static partial class HttpOperations
     {
         var canOverride = method.IsVirtual || method.IsOverride || method.IsAbstract;
         return (!canOverride || method.IsSealed || method.ContainingType.IsSealed)
-            && HttpSymbols.MethodImplementation(method).DeclaringSyntaxReferences.Any(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
+            && ImplementationDeclarations(method).Any(reference => compilation.ContainsSyntaxTree(reference.SyntaxTree));
     }
 
     internal static IEnumerable<IOperation> MethodBodies(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)

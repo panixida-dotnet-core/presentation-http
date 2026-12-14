@@ -26,18 +26,14 @@ internal sealed partial class HttpResultPayloads
     private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected,
         Func<SyntaxNode, bool> reachesFault, Func<SyntaxNode, HttpOperations.FaultType, bool> escapes)
     {
-        if (ResponseBody(declaration, model) is not { } body)
-        {
-            return false;
-        }
-
-        return HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken).Append(body).Any(ContainsFault);
+        return HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken)
+            .Concat(new[] { ResponseBody(declaration, model) }.OfType<IOperation>()).Any(ContainsFault);
 
         IOperation Resolve(IOperation operation) => ResponseArgumentOrigin(operation, scope);
 
         bool ContainsFault(IOperation operation) => HttpOperations.BoundThrows(operation, Resolve).Any(fault => reachesFault(fault.Syntax)
                 && escapes(fault.Syntax, HttpOperations.ThrownType(fault, symbols.Compilation, Resolve)))
-            || HttpOperations.BoundCalls(operation, Resolve).Any(CallCanFault);
+            || HttpOperations.BoundCalls(operation, symbols.Compilation, Resolve).Any(CallCanFault);
 
         bool CallCanFault((IOperation Operation, IMethodSymbol Method) call)
         {

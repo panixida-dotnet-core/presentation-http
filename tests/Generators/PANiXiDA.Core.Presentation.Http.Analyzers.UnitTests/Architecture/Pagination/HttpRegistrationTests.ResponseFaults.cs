@@ -21,6 +21,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch (ArgumentException) { }", true)]
     [InlineData("_ = new InitializerValidator(); " + RejectResponse, "", true)]
     [InlineData("try { _ = new InitializerValidator(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("_ = new SynthesizedValidator(); " + RejectResponse, "", true)]
+    [InlineData("try { _ = new SynthesizedValidator(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
@@ -67,6 +69,11 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static int FailConstruction() => throw new InvalidOperationException();
+
+            private sealed class SynthesizedValidator
+            {
+                private readonly int code = FailConstruction();
+            }
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;

@@ -113,7 +113,7 @@ internal sealed partial class HttpResultPayloads
 
         if (scope.FindInvocation((IMethodSymbol)parameter.Parameter.ContainingSymbol) is { } source)
         {
-            return source.ArgumentsFor(parameter.Parameter).Any(argument =>
+            return source.ArgumentsFor(parameter.Parameter, cancellationToken).Any(argument =>
                 InspectResponseDelegate(argument, source.Scope, invocation, inspected, inspect));
         }
 

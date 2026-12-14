@@ -45,7 +45,7 @@ internal sealed partial class HttpResultPayloads
 
         if (scope.FindInvocation((IMethodSymbol)parameter.Parameter.ContainingSymbol) is { } source)
         {
-            return source.ArgumentsFor(parameter.Parameter).Select(value => ResolveResponseArgument(value, source.Scope))
+            return source.ArgumentsFor(parameter.Parameter, cancellationToken).Select(value => ResolveResponseArgument(value, source.Scope))
                 .DefaultIfEmpty((operand, scope)).First();
         }
 
@@ -146,6 +146,7 @@ internal sealed partial class HttpResultPayloads
             readsReturnValue: !DeferredEffectsOnly, matchesAnyTarget: MatchesAnyTarget, completion: Completion,
             observedInvocation: observedInvocation, deferredEffectsOnly: DeferredEffectsOnly);
 
-        internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter) => HttpOperations.CallParameterValues(Call, parameter);
+        internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter, CancellationToken cancellationToken) =>
+            HttpOperations.CallParameterValues(Call, parameter, cancellationToken);
     }
 }
