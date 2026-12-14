@@ -12,16 +12,17 @@ internal sealed partial class HttpResultPayloads
         var value = operation is IAwaitOperation awaited
             ? HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, Resolve, requireSynchronousContinuation: false, cancellationToken)
             : HttpOperations.BlockingTask(operation, symbols.Compilation, Resolve, cancellationToken);
-        return UnwrapResponseWait(value, scope);
+        return UnwrapResponseTask(value, scope);
 
         IOperation Resolve(IOperation operand) => ResponseArgumentOrigin(operand, scope);
     }
 
-    private IInvocationOperation? UnwrapResponseWait(IOperation? task, ResponseScope scope)
+    private IInvocationOperation? UnwrapResponseTask(IOperation? task, ResponseScope scope)
     {
         while (HttpOperations.ResolveLocalValue(task, cancellationToken) is IInvocationOperation call)
         {
-            var receiver = HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope));
+            var receiver = HttpOperations.ValueTaskAsTaskReceiver(call, symbols.Compilation)
+                ?? HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope));
             if (receiver is null)
             {
                 return call;
@@ -97,7 +98,7 @@ internal sealed partial class HttpResultPayloads
         return InspectResponseMethod(scope, inspected, declaration =>
         {
             var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration, scope));
-            if (UnwrapResponseWait(returned, scope) is not { } forwarded)
+            if (UnwrapResponseTask(returned, scope) is not { } forwarded)
             {
                 return false;
             }

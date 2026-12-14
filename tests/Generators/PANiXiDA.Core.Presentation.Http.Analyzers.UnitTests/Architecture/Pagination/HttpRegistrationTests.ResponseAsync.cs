@@ -26,6 +26,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("await SetAfterAwait(context, Task.CompletedTask);", false)]
     [InlineData("await SetAfterAwait(context, Task.CompletedTask).ConfigureAwait(false);", false)]
     [InlineData("await SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None);", false)]
+    [InlineData("await SetViaValueTask(context, Task.Delay(1)).AsTask();", false)]
+    [InlineData("SetViaValueTask(context, Task.Delay(1)).AsTask().GetAwaiter().GetResult();", false)]
+    [InlineData("_ = SetViaValueTaskWithResult(context, Task.Delay(1)).AsTask().Result;", false)]
+    [InlineData("await Task.WhenAll(SetViaValueTask(context, Task.Delay(1)).AsTask().WaitAsync(CancellationToken.None));", false)]
+    [InlineData("_ = SetViaValueTask(context, new TaskCompletionSource().Task); await new OtherTaskConversion().AsTask();", true)]
     [InlineData("await SetAfterAwait(context, Task.Delay(1)).WaitAsync(Timeout.InfiniteTimeSpan).WaitAsync(CancellationToken.None).ConfigureAwait(false);", false)]
     [InlineData("var pending = SetAfterAwait(context, Task.Delay(1)).WaitAsync(CancellationToken.None); pending.GetAwaiter().GetResult();", false)]
     [InlineData("await ForwardWait(context, CancellationToken.None);", false)]
@@ -193,6 +198,24 @@ public sealed partial class HttpRegistrationTests
             {
                 await ready;
                 context.Response.StatusCode = 404;
+            }
+
+            private static async ValueTask SetViaValueTask(HttpContext context, Task ready)
+            {
+                await ready;
+                context.Response.StatusCode = 404;
+            }
+
+            private static async ValueTask<int> SetViaValueTaskWithResult(HttpContext context, Task ready)
+            {
+                await ready;
+                context.Response.StatusCode = 404;
+                return 1;
+            }
+
+            private sealed class OtherTaskConversion
+            {
+                public Task AsTask() => Task.CompletedTask;
             }
 
             private static async Task SetAfterOptionalWait(HttpContext context, bool wait)

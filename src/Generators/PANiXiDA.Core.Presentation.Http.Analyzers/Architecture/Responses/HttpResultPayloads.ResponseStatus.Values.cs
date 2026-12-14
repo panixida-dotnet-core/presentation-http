@@ -15,15 +15,40 @@ internal sealed partial class HttpResultPayloads
     {
         ICompoundAssignmentOperation assignment => MutatesStatusTarget(assignment.Target, scope),
         IIncrementOrDecrementOperation update => MutatesStatusTarget(update.Target, scope),
-        IDeconstructionAssignmentOperation deconstruction => MutatesStatusTarget(deconstruction.Target, scope),
         _ => false
     };
 
-    private bool MutatesStatusTarget(IOperation target, ResponseScope scope) => target switch
+    private bool MutatesStatusTarget(IOperation target, ResponseScope scope) => target is IPropertyReferenceOperation property
+        && IsResponseStatusProperty(property) && TargetsHandlerResponse(property.Instance!, scope) is not false;
+
+    private bool DeconstructionWritesResponseStatus(IDeconstructionAssignmentOperation assignment, ResponseScope scope, bool mayWriteOk)
     {
-        ITupleOperation tuple => tuple.Elements.Any(element => MutatesStatusTarget(element, scope)),
-        IPropertyReferenceOperation property when IsResponseStatusProperty(property) => TargetsHandlerResponse(property.Instance!, scope) is not false,
-        _ => false
+        var (value, origin) = ResolveResponseArgument(assignment.Value, scope);
+        var writesStatus = false;
+        foreach (var property in DeconstructionProperties(assignment.Target).Where(IsResponseStatusProperty))
+        {
+            var target = TargetsHandlerResponse(property.Instance!, scope);
+            if (target is false)
+            {
+                continue;
+            }
+
+            var element = HttpOperations.FindDeconstructedValue(property, assignment.Target, value);
+            var canAssignOk = element is null || MayAssignOkStatus(element, origin);
+            if (target is true || canAssignOk)
+            {
+                writesStatus = canAssignOk == mayWriteOk;
+            }
+        }
+
+        return writesStatus;
+    }
+
+    private static IEnumerable<IPropertyReferenceOperation> DeconstructionProperties(IOperation target) => target switch
+    {
+        ITupleOperation tuple => tuple.Elements.SelectMany(DeconstructionProperties),
+        IPropertyReferenceOperation property => [property],
+        _ => []
     };
 
     private bool MayAssignOkStatus(IOperation operation, ResponseScope scope)

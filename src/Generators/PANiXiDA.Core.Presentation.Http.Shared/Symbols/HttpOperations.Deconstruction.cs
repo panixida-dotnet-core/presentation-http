@@ -37,7 +37,7 @@ internal static partial class HttpOperations
         return FindDeconstructedValue(property, assignment.Target, assignment.Value) ?? assignment;
     }
 
-    private static IOperation? FindDeconstructedValue(IPropertyReferenceOperation property, IOperation target, IOperation value)
+    internal static IOperation? FindDeconstructedValue(IPropertyReferenceOperation property, IOperation target, IOperation value)
     {
         if (target == property)
         {

@@ -26,7 +26,7 @@ internal sealed partial class HttpResultPayloads
         var argument = HttpOperations.AggregateTaskArgument(aggregate);
         return [.. HttpOperations.AggregateTaskValues(argument, cancellationToken)
             .Select(value => HttpOperations.ResolveLocalValue(value, cancellationToken))
-            .Select(value => UnwrapResponseWait(value, scope) ?? value)];
+            .Select(value => UnwrapResponseTask(value, scope) ?? value)];
     }
 
     private bool AggregateTasksLeaveNonOk(ResponseInvocation[] calls, List<ResponseScope> inspected)

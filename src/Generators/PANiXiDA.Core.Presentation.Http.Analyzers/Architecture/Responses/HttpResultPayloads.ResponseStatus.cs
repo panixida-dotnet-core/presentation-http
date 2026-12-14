@@ -106,6 +106,11 @@ internal sealed partial class HttpResultPayloads
                 && MayAssignOkStatus(status.Value, scope) == mayWriteOk;
         }
 
+        if (operation is IDeconstructionAssignmentOperation assignment)
+        {
+            return DeconstructionWritesResponseStatus(assignment, scope, mayWriteOk);
+        }
+
         if (mayWriteOk && MayMutateResponseStatus(operation, scope))
         {
             return true;
