@@ -80,6 +80,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = After(route, Task.Delay(1)); CreateAwaiter().GetResult();", true)]
     [InlineData("void", "_ = After(route, Task.Delay(1)); new OpaqueMapping().GetAwaiter().GetResult();", true)]
     [InlineData("async void", "await using (new OpaqueMapping()) { } route.RequireAuthorization();", true)]
+    [InlineData("async void", "route.RequireAuthorization(); await using var resource = new OpaqueMapping();", false)]
     [InlineData("async void", "var gate = Task.CompletedTask; gate = Task.Delay(1); await gate; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.CompletedTask; route.RequireAuthorization();", true)]
     [InlineData("async void", "await OpaqueMapping.FromResult(1); route.RequireAuthorization();", true)]

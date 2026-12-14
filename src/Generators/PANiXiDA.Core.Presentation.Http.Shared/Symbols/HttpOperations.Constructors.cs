@@ -52,7 +52,7 @@ internal static partial class HttpOperations
         return parameterless ?? HttpSymbols.SingleOrDefaultIfUnique(normalForm.Length > 0 ? normalForm : applicable);
     }
 
-    private static IEnumerable<IOperation> BaseConstructorDefault(IOperation call, IParameterSymbol parameter, CancellationToken cancellationToken)
+    private static IEnumerable<IOperation> OmittedParameterValue(IOperation call, IParameterSymbol parameter, CancellationToken cancellationToken)
     {
         var compilation = call.SemanticModel!.Compilation;
         return parameter.DeclaringSyntaxReferences.Select(reference => Initializer(reference.GetSyntax(cancellationToken)))

@@ -9,12 +9,14 @@ internal static partial class HttpOperations
 {
     private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Compilation compilation,
         Func<IOperation, IOperation> resolve) =>
-        InvokedMethods(operation, resolve).SelectMany(method => ExecutedMethods(method, compilation)).Select(method => (operation, method));
+        InvokedMethods(operation, compilation, resolve).SelectMany(method => ExecutedMethods(method, compilation)).Select(method => (operation, method));
 
-    private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Func<IOperation, IOperation> resolve) => operation switch
+    private static IEnumerable<IMethodSymbol> InvokedMethods(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve) => operation switch
     {
         IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field } => field.ContainingType.StaticConstructors,
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
+        IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
+        IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
         _ => OperatorAndOrdinaryCalls(operation, resolve)
     };
 
@@ -47,6 +49,7 @@ internal static partial class HttpOperations
     {
         IPropertyReferenceOperation property when !ReadsProperty(property) => DeconstructionWrite(property)!.Syntax,
         IFieldReferenceOperation field => FieldAccessSite(field),
+        IUsingDeclarationOperation declaration => declaration.Syntax.Parent!,
         _ => call.Syntax
     };
 
@@ -59,7 +62,8 @@ internal static partial class HttpOperations
         { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
             SourceOperands(call).Skip(parameter.Ordinal).Take(1),
         IDeconstructionAssignmentOperation deconstruction => DeconstructArguments(deconstruction, parameter),
-        _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => BaseConstructorDefault(call!, parameter, cancellationToken),
+        IUsingOperation or IUsingDeclarationOperation => OmittedParameterValue(call, parameter, cancellationToken),
+        _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => OmittedParameterValue(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
     };
