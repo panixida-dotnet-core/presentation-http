@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -138,7 +140,7 @@ internal sealed partial class HttpRegistrations
     private bool SameMappingCall(MappingScope previous, MappingScope caller, IOperation call)
     {
         return previous.Call is { } active && HttpOperations.SameSyntax(active, call)
-            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, CallArguments(call),
+            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, HttpOperations.CallArguments(call),
                 operand => ScopedOrigin(new ScopedOperation(previous.Caller!, operand), expandFactories: false).Operation,
                 operand => ScopedOrigin(new ScopedOperation(caller, operand), expandFactories: false).Operation);
     }
@@ -199,7 +201,7 @@ internal sealed partial class HttpRegistrations
         }
 
         var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
-        var argument = frame.CreationArguments.FirstOrDefault(candidate => MatchesParameter(frame.Invocation, candidate, reference.Parameter));
+        var argument = frame.CreationArguments.FirstOrDefault(candidate => HttpOperations.MatchesCallParameter(frame.Call, candidate, reference.Parameter));
         if (argument is not null)
         {
             return new ScopedOperation(frame.Caller!, argument.Value);
@@ -207,10 +209,6 @@ internal sealed partial class HttpRegistrations
 
         return frame == scope ? null : new ScopedOperation(frame, reference);
     }
-
-    private static bool MatchesParameter(IInvocationOperation? invocation, IArgumentOperation argument, IParameterSymbol parameter) =>
-        invocation?.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? argument.Parameter!.Ordinal == parameter.Ordinal
-            : HttpSymbols.Same(argument.Parameter!.OriginalDefinition, parameter.OriginalDefinition);
 
     private static MappingScope DeclaringScope(MappingScope frame, IMethodSymbol owner)
     {
@@ -267,13 +265,6 @@ internal sealed partial class HttpRegistrations
                 .OfType<ReturnStatementSyntax>().All(statement => statement == returned)
             ? returned.Expression : null);
 
-    private static IEnumerable<IArgumentOperation> CallArguments(IOperation? call) => call switch
-    {
-        IInvocationOperation invocation => invocation.Arguments,
-        IObjectCreationOperation creation => creation.Arguments,
-        _ => []
-    };
-
     private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IOperation? call, IAnonymousFunctionOperation? lambda,
         bool alternative, MappingScope? lexicalParent)
     {
@@ -283,7 +274,7 @@ internal sealed partial class HttpRegistrations
         internal IOperation? Call { get; } = call;
         internal IInvocationOperation? Invocation { get; } = call as IInvocationOperation;
         internal Location? CreationSite { get; } = call?.Syntax.GetLocation();
-        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = CallArguments(call);
+        internal ImmutableArray<IArgumentOperation> CreationArguments { get; } = HttpOperations.CallArguments(call);
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -20,7 +22,7 @@ internal sealed partial class HttpResultPayloads
     private bool SameResponseCall(ResponseInvocation previous, ResponseInvocation current)
     {
         return HttpOperations.SameSyntax(previous.Call, current.Call)
-            && HttpOperations.SameArgumentOrigins(previous.Call.Arguments, current.Call.Arguments,
+            && HttpOperations.SameArgumentOrigins(previous.Arguments, current.Arguments,
                 operand => ResponseArgumentOrigin(operand, previous.Scope),
                 operand => ResponseArgumentOrigin(operand, current.Scope));
     }
@@ -60,7 +62,7 @@ internal sealed partial class HttpResultPayloads
         internal ResponseScope? LexicalParent { get; } = lexicalParent;
         internal ResponseInvocation? Invocation { get; } = invocation;
         internal Location? CreationSite { get; } = invocation?.Call.Syntax.GetLocation();
-        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Call.Arguments ?? [];
+        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Arguments ?? [];
         internal Func<IOperation, HttpHandlerValue>? Resolver { get; } = resolver ?? lexicalParent?.Resolver;
         internal object? ResolverScope { get; } = resolverScope ?? lexicalParent?.ResolverScope;
         internal IReadOnlyList<ResultFrame> ResultFrames { get; } = resultFrames ?? lexicalParent!.ResultFrames;
@@ -112,10 +114,12 @@ internal sealed partial class HttpResultPayloads
         }
     }
 
-    private sealed class ResponseInvocation(IInvocationOperation call, ResponseScope scope, bool readsReturnValue = false,
+    private sealed class ResponseInvocation(IOperation call, ResponseScope scope, bool readsReturnValue = false,
         bool matchesAnyTarget = false, IOperation? completion = null, ResponseInvocation? observedInvocation = null, bool deferredEffectsOnly = false)
     {
-        internal IInvocationOperation Call { get; } = call;
+        internal IOperation Call { get; } = call;
+        internal IInvocationOperation Invocation => (IInvocationOperation)Call;
+        internal ImmutableArray<IArgumentOperation> Arguments { get; } = HttpOperations.CallArguments(call);
         internal ResponseScope Scope { get; } = scope;
         internal bool ReadsReturnValue { get; } = readsReturnValue;
         internal bool MatchesAnyTarget { get; } = matchesAnyTarget;
@@ -140,9 +144,7 @@ internal sealed partial class HttpResultPayloads
 
         internal IEnumerable<IOperation> ArgumentsFor(IParameterSymbol parameter)
         {
-            return Call.Arguments.Where(argument => Call.TargetMethod.MethodKind == MethodKind.DelegateInvoke
-                ? argument.Parameter!.Ordinal == parameter.Ordinal
-                : HttpSymbols.Same(argument.Parameter!.OriginalDefinition, parameter.OriginalDefinition))
+            return Arguments.Where(argument => HttpOperations.MatchesCallParameter(Call, argument, parameter))
                 .Select(argument => argument.Value);
         }
     }

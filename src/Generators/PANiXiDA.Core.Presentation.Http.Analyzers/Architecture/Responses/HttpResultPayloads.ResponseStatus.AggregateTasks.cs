@@ -11,7 +11,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool AggregateTasksWriteResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        var members = AggregateTaskMembers(invocation.Call);
+        var members = AggregateTaskMembers(invocation.Invocation);
         var calls = members.OfType<IInvocationOperation>().Select(invocation.AggregateTask).ToArray();
         if (invocation.MatchesAnyTarget)
         {

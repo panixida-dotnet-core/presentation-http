@@ -45,6 +45,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, true); } catch (ArgumentException) { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstructorRecovery(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveConstruction(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterGetter(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexer(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexer(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPropertyAssignment(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRefAssignment(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPropertyDeconstruction(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterTupleRead(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterWriteOnlyAssignment(route); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -240,6 +248,78 @@ public sealed partial class HttpRegistrationTests
                 {
                     if (fail) throw new InvalidOperationException();
                     _ = new RecursiveValidator(true);
+                }
+            }
+
+            private static bool Validation => throw new InvalidOperationException();
+
+            private static int Writable
+            {
+                get => throw new InvalidOperationException();
+                set { }
+            }
+
+            private static int WriteOnly
+            {
+                set { }
+            }
+
+            private static ref int RefValidation
+            {
+                get { throw new InvalidOperationException(); }
+            }
+
+            private static void AuthorizeAfterGetter(RouteHandlerBuilder route)
+            {
+                _ = Validation;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterIndexer(RouteHandlerBuilder route, bool fail)
+            {
+                _ = new ValidationOptions()[fail];
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterPropertyAssignment(RouteHandlerBuilder route)
+            {
+                Writable = 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterRefAssignment(RouteHandlerBuilder route)
+            {
+                RefValidation = 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterPropertyDeconstruction(RouteHandlerBuilder route)
+            {
+                (Writable, _) = (1, 2);
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterTupleRead(RouteHandlerBuilder route)
+            {
+                (_, _) = (Writable, 2);
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterWriteOnlyAssignment(RouteHandlerBuilder route)
+            {
+                WriteOnly = 1;
+                route.RequireAuthorization();
+            }
+
+            private sealed class ValidationOptions
+            {
+                public bool this[bool fail]
+                {
+                    get
+                    {
+                        if (fail) throw new InvalidOperationException();
+                        return false;
+                    }
                 }
             }
             """);

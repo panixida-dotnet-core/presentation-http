@@ -10,10 +10,9 @@ internal sealed partial class HttpResultPayloads
 {
     private bool InspectResponseInvocation(ResponseInvocation invocation, List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
     {
-        var call = invocation.Call;
-        return call.TargetMethod.MethodKind == MethodKind.DelegateInvoke
+        return invocation.Call is IInvocationOperation { TargetMethod.MethodKind: MethodKind.DelegateInvoke } call
             ? InspectResponseDelegate(HttpOperations.DelegateReceiver(call), invocation.Scope, invocation, inspected, inspect)
-            : inspect(new ResponseScope(call.TargetMethod, invocation.Scope, invocation));
+            : inspect(new ResponseScope(HttpOperations.SourceMethod(invocation.Call), invocation.Scope, invocation));
     }
 
     private bool InspectResponseDelegate(IOperation? operation, ResponseScope scope, ResponseInvocation invocation,

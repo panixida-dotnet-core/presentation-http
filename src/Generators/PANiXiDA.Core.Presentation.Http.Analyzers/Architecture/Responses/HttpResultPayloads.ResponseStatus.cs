@@ -116,7 +116,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool InvocationWritesResponseStatus(ResponseInvocation invocation, List<ResponseScope> inspected)
     {
-        if (invocation.IncludesDeferredEffects && HttpOperations.IsTaskAggregate(invocation.Call, symbols.Compilation))
+        if (invocation.IncludesDeferredEffects && HttpOperations.IsTaskAggregate(invocation.Invocation, symbols.Compilation))
         {
             return AggregateTasksWriteResponseStatus(invocation, inspected);
         }

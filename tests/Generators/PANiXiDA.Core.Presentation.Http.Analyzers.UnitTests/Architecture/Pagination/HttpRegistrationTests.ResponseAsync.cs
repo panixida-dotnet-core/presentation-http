@@ -87,6 +87,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAndThrowInSameHelper(context);", false)]
     [InlineData("_ = RejectAfterHandledValidation(context);", false)]
     [InlineData("_ = RejectAfterOpaqueValidation(context);", false)]
+    [InlineData("_ = RejectAfterConstruction(context, true);", true)]
+    [InlineData("_ = RejectAfterConstruction(context, false);", false)]
+    [InlineData("_ = RejectAfterConstruction(context, usePage);", true)]
+    [InlineData("_ = RejectAfterNestedConstruction(context);", true)]
+    [InlineData("_ = RejectAfterPropertyRead(context);", true)]
+    [InlineData("_ = RejectAfterPropertyWrite(context);", false)]
+    [InlineData("_ = RejectAfterPropertyName(context);", false)]
+    [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
     [InlineData("Func<Task> first = () => { context.Response.StatusCode = 200; return Task.CompletedTask; }; Func<Task> last = () => SetAfterAwait(context, Task.CompletedTask); await (first + last)();", false)]
@@ -317,6 +325,57 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static extern void OpaqueValidation();
+
+            private static async Task RejectAfterConstruction(HttpContext context, bool fail)
+            {
+                _ = new Validator(fail);
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterNestedConstruction(HttpContext context)
+            {
+                ConstructValidator();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static void ConstructValidator() => _ = new Validator(true);
+
+            private static async Task RejectAfterPropertyRead(HttpContext context)
+            {
+                _ = Validation;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterPropertyWrite(HttpContext context)
+            {
+                Validation = true;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterPropertyName(HttpContext context)
+            {
+                _ = nameof(Validation);
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static bool Validation
+            {
+                get => throw new InvalidOperationException();
+                set { }
+            }
+
+            private sealed class Validator
+            {
+                public Validator(bool fail)
+                {
+                    if (fail) throw new InvalidOperationException();
+                }
+            }
 
             private static async Task RejectDespiteAsyncValidation(HttpContext context)
             {

@@ -49,7 +49,7 @@ internal sealed partial class HttpResultPayloads
             ? HttpOperations.CanSuspend(node, model, operand => ResponseArgumentOrigin(operand, scope), cancellationToken)
             : HttpOperations.IsSuspension(node);
 
-    private static bool UsesTaskAsStatementValue(IInvocationOperation invocation) => invocation.Parent is IExpressionStatementOperation
+    private static bool UsesTaskAsStatementValue(IOperation invocation) => invocation.Parent is IExpressionStatementOperation
         or IVariableInitializerOperation or ISimpleAssignmentOperation;
 
     private bool StatusAtCompletion(SyntaxNode expression, SyntaxNode declaration, ResponseScope scope, ResponseInvocation invocation)
