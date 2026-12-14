@@ -56,6 +56,11 @@ internal sealed partial class HttpResultPayloads
             return escapes(fault);
         }
 
+        if (HttpOperations.IsFrameworkTaskRun(call, compilation))
+        {
+            return ObservedScheduledResponseCanFault(call, origin, inspected, escapes, resultDepth);
+        }
+
         if (HttpOperations.IsTaskAggregate(call, compilation))
         {
             return HttpOperations.ObservedAggregateTaskMembers(call, compilation, origin,
@@ -79,8 +84,7 @@ internal sealed partial class HttpResultPayloads
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var asynchronous = HttpSymbols.MethodImplementation(target.Method).IsAsync;
-        if (asynchronous && HasResponseFault(declaration, model, target, inspected, _ => true,
-                (site, type) => !HandlesResponseFault(site, declaration, model, target, type) && escapes(type)))
+        if (asynchronous && ObservedResponseBodyCanFault(declaration, model, target, inspected, escapes))
         {
             return true;
         }
@@ -88,4 +92,8 @@ internal sealed partial class HttpResultPayloads
         return (!asynchronous || resultDepth > 0) && ResponseReturnValues(ResponseBody(declaration, model), target)
             .Any(value => ObservedResponseTaskCanFault(value, target, inspected, escapes, asynchronous ? resultDepth - 1 : resultDepth));
     }
+
+    private bool ObservedResponseBodyCanFault(SyntaxNode declaration, SemanticModel model, ResponseScope target, List<ResponseScope> inspected,
+        Func<HttpOperations.FaultType, bool> escapes) => HasResponseFault(declaration, model, target, inspected, _ => true,
+        (site, type) => !HandlesResponseFault(site, declaration, model, target, type) && escapes(type));
 }

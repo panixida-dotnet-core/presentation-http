@@ -34,7 +34,7 @@ internal static partial class HttpOperations
         var faults = ImmutableArray.CreateBuilder<FaultType>(2);
         if (cancellation is not false)
         {
-            faults.Add(new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.TaskCanceledException), isExact: true));
+            faults.Add(CanceledTaskFault(compilation));
         }
 
         if (cancellation is not true && timeout != Timeout.Infinite)

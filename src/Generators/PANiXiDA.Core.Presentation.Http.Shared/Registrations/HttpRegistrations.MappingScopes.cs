@@ -120,7 +120,8 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,
         bool alternative = false, MappingScope? lexicalParent = null) =>
-        CanInspectHelper(method, invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke)
+        CanInspectHelper(method, invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke
+            || HttpOperations.IsFrameworkTaskRun(invocation, symbols.Compilation))
             && !IsActiveMappingCall(method, scope, invocation, lexicalParent ?? scope)
             ? [MappingCalls(method, scope, invocation, alternative: alternative, lexicalParent: lexicalParent)] : [];
 

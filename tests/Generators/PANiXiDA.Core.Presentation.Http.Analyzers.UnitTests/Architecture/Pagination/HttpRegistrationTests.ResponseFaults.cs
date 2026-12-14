@@ -62,10 +62,23 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("Task.Run((Action)Fail).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.Run(FailAsync).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.Run(() => Choose(false)).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.Run<Task>(FailAsync).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.Run<Task>(FailAsync).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = Task.Run((Action)Fail); " + RejectResponse, "", false)]
+    [InlineData("Task.Run((Action)Fail, new CancellationToken(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("try { Task.Run((Action)Fail, new CancellationToken(true)).GetAwaiter().GetResult(); } catch (TaskCanceledException) { } " + RejectResponse, "", false)]
+    [InlineData("Task.Run((Action)Fail, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Func<Task> actions = FailAsync; actions += () => Task.CompletedTask; Task.Run(actions).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Action actions = Fail; actions += () => { }; Task.Run(actions).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("Task.FromException(new InvalidOperationException()).WaitAsync(CancellationToken.None).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("new TaskCompletionSource().Task.WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("try { new TaskCompletionSource().Task.WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult(); } catch (TimeoutException) { } " + RejectResponse, "", false)]
     [InlineData("Task.CompletedTask.WaitAsync(CancellationToken.None).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("ConditionalWait(false, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("ConditionalWait(true, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("FailAsync().WaitAsync(CancellationToken.None).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("NestedTask(true).WaitAsync(CancellationToken.None).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("Task.FromResult(FailAsync()).Unwrap().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -232,6 +245,9 @@ public sealed partial class HttpRegistrationTests
             {
                 public Task this[bool fail] => Choose(fail);
             }
+
+            private static Task ConditionalWait(bool fail, CancellationToken token) =>
+                (fail ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask).WaitAsync(token);
 
             private static Task[] FaultedTasks => [Task.FromException(new InvalidOperationException())];
 

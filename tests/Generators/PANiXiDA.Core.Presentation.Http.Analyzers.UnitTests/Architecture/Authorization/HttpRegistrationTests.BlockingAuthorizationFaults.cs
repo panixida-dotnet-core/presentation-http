@@ -82,13 +82,33 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.FromException(new InvalidOperationException()).WaitAsync(new CancellationToken(true)).GetAwaiter().GetResult();", "TaskCanceledException", false)]
     [InlineData("Task.CompletedTask.WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("new TaskCompletionSource().Task.WaitAsync(new CancellationToken(true)).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("new TaskCompletionSource().Task.WaitAsync(Timeout.InfiniteTimeSpan, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "TaskCanceledException", true)]
     [InlineData("new TaskCompletionSource().Task.WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "TimeoutException", true)]
     [InlineData("new TaskCompletionSource().Task.WaitAsync(Timeout.InfiniteTimeSpan, new CancellationToken(true)).GetAwaiter().GetResult();", "TimeoutException", false)]
     [InlineData("FailAsync().WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("FailAsync().WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Choose(false).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("ConditionalWait(false, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "TaskCanceledException", false)]
+    [InlineData("ConditionalWait(true, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("ConditionalWait(Environment.TickCount > 0, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "TaskCanceledException", false)]
+    [InlineData("MixedWait(Environment.TickCount > 0, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "TaskCanceledException", true)]
     [InlineData("Task.FromCanceled(new CancellationToken(true)).WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "TaskCanceledException", true)]
     [InlineData("new FakeAwaitable().WaitAsync(CancellationToken.None).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Run((Action)FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run(action: () => FailScheduled()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run(FailAsync).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run(() => Choose(true)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run(() => Choose(false)).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Run<Task>(() => FailAsync()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Run<Task>(() => FailAsync()).Unwrap().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run((Action)FailScheduled, new CancellationToken(true)).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Run(cancellationToken: new CancellationToken(true), action: FailScheduled).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("Task.Run((Action)FailScheduled, new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Func<Task> actions = FailAsync; actions += () => Task.CompletedTask; Task.Run(actions).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Action actions = FailScheduled; actions += () => { }; Task.Run(actions).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.Run((Action)FailScheduledAsyncVoid).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("_ = Task.Run((Action)FailScheduled);", "InvalidOperationException", false)]
+    [InlineData("FakeFactory.Run(FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -143,6 +163,12 @@ public sealed partial class HttpRegistrationTests
                 _ => Task.CompletedTask
             };
 
+            private static Task ConditionalWait(bool fail, CancellationToken token) =>
+                (fail ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask).WaitAsync(token);
+
+            private static Task MixedWait(bool pending, CancellationToken token) =>
+                (pending ? new TaskCompletionSource().Task : Task.CompletedTask).WaitAsync(token);
+
             private static Task ChooseFallback(Task? task) => task ?? Task.FromException(new InvalidOperationException());
 
             private static Task JoinBoundTasks(Task[] tasks) => Task.WhenAll(tasks);
@@ -169,6 +195,10 @@ public sealed partial class HttpRegistrationTests
                 await Task.CompletedTask;
                 return Choose(fail);
             }
+
+            private static void FailScheduled() => throw new InvalidOperationException();
+
+            private static async void FailScheduledAsyncVoid() => await FailAsync();
 
             private static Task FailedObservation => Choose(true);
 
@@ -249,6 +279,7 @@ public sealed partial class HttpRegistrationTests
                 internal static CancellationToken GetCanceledToken() => new(true);
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
                 internal static Task Unwrap(Task<Task> task) => Task.CompletedTask;
+                internal static Task Run(Action action) => Task.CompletedTask;
                 internal static Task<Task> FromResult(Task task) => Task.FromResult(Task.CompletedTask);
             }
 

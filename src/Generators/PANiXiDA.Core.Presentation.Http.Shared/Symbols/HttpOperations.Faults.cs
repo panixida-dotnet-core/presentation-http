@@ -35,11 +35,14 @@ internal static partial class HttpOperations
         return call.TargetMethod.Name switch
         {
             nameof(Task.FromCanceled) when MayBeCanceled(resolve(Unwrap(call.Arguments[0].Value)!), compilation, resolve) =>
-                new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.TaskCanceledException), isExact: true),
+                CanceledTaskFault(compilation),
             nameof(Task.FromException) => FrameworkTaskException(call, resolve),
             _ => null
         };
     }
+
+    internal static FaultType CanceledTaskFault(Compilation compilation) =>
+        new(compilation.GetTypeByMetadataName(HttpMetadataNames.TaskCanceledException), isExact: true);
 
     private static FaultType? FrameworkTaskException(IInvocationOperation call, Func<IOperation, IOperation> resolve)
     {

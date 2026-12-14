@@ -58,6 +58,11 @@ internal sealed partial class HttpRegistrations
             return [fault];
         }
 
+        if (HttpOperations.IsFrameworkTaskRun(invocation, compilation))
+        {
+            return ObservedScheduledMappingFaultTypes(invocation, origin, resultDepth);
+        }
+
         if (HttpOperations.IsTaskAggregate(invocation, compilation))
         {
             return HttpOperations.ObservedAggregateTaskMembers(invocation, compilation, origin.Scope, MappingTaskCollectionSources,

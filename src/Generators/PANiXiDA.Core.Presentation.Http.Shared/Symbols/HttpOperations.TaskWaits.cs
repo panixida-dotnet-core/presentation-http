@@ -43,8 +43,20 @@ internal static partial class HttpOperations
         state is WaitTaskState.Canceled or WaitTaskState.Unknown
         || state == WaitTaskState.Pending && timeout != 0;
 
-    private static WaitTaskState WaitedTaskState(IOperation task, Compilation compilation, Func<IOperation, IOperation> resolve) =>
-        resolve(task) switch
+    private static WaitTaskState WaitedTaskState(IOperation task, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
+        var value = resolve(task);
+        if (TaskValueBranches(value, resolve) is { } alternatives)
+        {
+            var states = alternatives.Select(operand => WaitedTaskState(operand, compilation, resolve)).Distinct().Take(2).ToArray();
+            return states.Length == 1 ? states[0] : WaitTaskState.Unknown;
+        }
+
+        return KnownWaitedTaskState(value, compilation);
+    }
+
+    private static WaitTaskState KnownWaitedTaskState(IOperation task, Compilation compilation) =>
+        task switch
         {
             IInvocationOperation call when IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation) => call.TargetMethod.Name switch
             {
