@@ -37,7 +37,7 @@ internal sealed partial class HttpRegistrations
     {
         foreach (var (clause, catchesFault) in PossibleCatches(attempt, model, scope, faultType))
         {
-            if (requireContinuation && !MappingCatchReachesPolicy(clause, model))
+            if (requireContinuation && !MappingCatchReachesPolicy(clause, scope, model))
             {
                 return false;
             }
@@ -51,9 +51,7 @@ internal sealed partial class HttpRegistrations
         return false;
     }
 
-    private static bool MappingCatchReachesPolicy(CatchClauseSyntax clause, SemanticModel model)
-    {
-        var flow = model.AnalyzeControlFlow(clause.Block);
-        return flow.EndPointIsReachable && flow.ExitPoints.IsEmpty;
-    }
+    private bool MappingCatchReachesPolicy(CatchClauseSyntax clause, MappingScope scope, SemanticModel model) =>
+        IsContinuousRegion(model.AnalyzeControlFlow(clause.Block), nested: false,
+            isReachableExit: exit => IsReachableMappingExit(clause.Block, exit, scope, model));
 }

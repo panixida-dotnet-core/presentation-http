@@ -73,9 +73,11 @@ internal sealed partial class HttpRegistrations
     {
         var index = block.Statements.IndexOf(statement);
         return index == 0 || IsContinuousRegion(model.AnalyzeControlFlow(block.Statements[0], block.Statements[index - 1]), nested: false,
-            isReachableExit: exit => HttpOperations.IsBoundReachable(model.GetOperation(block, cancellationToken)!, exit,
-                operand => BoundMappingOperand(scope, operand)));
+            isReachableExit: exit => IsReachableMappingExit(block, exit, scope, model));
     }
+
+    private bool IsReachableMappingExit(BlockSyntax block, SyntaxNode exit, MappingScope scope, SemanticModel model) =>
+        HttpOperations.IsBoundReachable(model.GetOperation(block, cancellationToken)!, exit, operand => BoundMappingOperand(scope, operand));
 
     private bool? EntryCondition(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
         HttpOperations.BoundBoolean(model.GetOperation(branch.Condition, cancellationToken), operand => BoundMappingOperand(scope, operand));

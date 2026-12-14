@@ -8,6 +8,30 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Bound exits between registration and authorization must be reachable to bypass policy")]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    [InlineData("Environment.TickCount > 0", true)]
+    public async Task AuthorizationBetweenBoundExits(string argument, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                if (!enabled) return;
+                route.RequireAuthorization();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
     [Fact(DisplayName = "Calls in invalid attributes do not register routes or supply an authorization decision")]
     public async Task AttributeCallsDoNotRunWithMap()
     {

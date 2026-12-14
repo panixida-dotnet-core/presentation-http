@@ -14,6 +14,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "FailFilter() || recover", "", true)]
     [InlineData("true", "recover", "return;", true)]
     [InlineData("true", "recover", "if (Environment.TickCount > 0) return;", true)]
+    [InlineData("true", "recover", "if (!recover) return;", false)]
     public async Task AuthorizationAfterBoundRecoveryFilter(string argument, string filter, string recovery, bool missing)
     {
         using var workspace = new HttpWorkspace();

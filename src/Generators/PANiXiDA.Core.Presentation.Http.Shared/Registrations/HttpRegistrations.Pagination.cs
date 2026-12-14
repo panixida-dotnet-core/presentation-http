@@ -64,8 +64,9 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<PaginationResponse> ProducedResponses(IInvocationOperation call, MappingScope? scope = null)
     {
-        var status = PaginationValue(HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter)!.Value, scope);
-        var isOk = status.Operation.ConstantValue.Value is HttpConventions.OkStatusCode;
+        var status = HttpOperations.Argument(call, HttpMemberNames.StatusCodeParameter)!.Value;
+        var isOk = HttpOperations.BoundConstant(status, operand => scope is null ? operand : BoundMappingOperand(scope, operand)).Value
+            is HttpConventions.OkStatusCode;
         var path = scope?.MethodPath() ?? [];
         var responses = call.TargetMethod.TypeArguments.Select(type => new PaginationResponse(HttpTypeArguments.Bind(type, symbols.Compilation, path), isOk));
         if (HttpOperations.Argument(call, HttpMemberNames.ResponseTypeParameter) is { } argument

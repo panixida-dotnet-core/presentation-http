@@ -9,6 +9,34 @@ public sealed partial class HttpRegistrationTests
     private const string PageType = "PaginationResult<ItemResponse>";
     private const string ReadablePage = "public " + PageType + " Page => throw new NotImplementedException();";
 
+    [Theory(DisplayName = "Produces matches the converted status passed to its mapping helper")]
+    [InlineData("Register(builder, (short)200);", ".Produces<PaginationResult<string>>(status);", false)]
+    [InlineData("Register(builder, (short)201);", ".Produces<PaginationResult<string>>(status);", true)]
+    [InlineData("Register(builder, (short)200);", ".Produces(status, typeof(PaginationResult<string>));", false)]
+    [InlineData("Forward(builder, 200);", ".Produces<PaginationResult<string>>(status);", false)]
+    [InlineData("Forward(builder, 201);", ".Produces<PaginationResult<string>>(status);", true)]
+    [InlineData("Register(builder, (short)Environment.TickCount);", ".Produces<PaginationResult<string>>(status);", true)]
+    public async Task PaginationMetadataUsesConvertedStatus(string call, string produces, bool invalid)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => {{call}}
+
+            private static void Forward(EndpointMapBuilder builder, byte status) => Register(builder, status);
+
+            private static void Register(EndpointMapBuilder builder, short status) =>
+                builder.MapGet(builder.Route, Handle){{produces}}
+
+            private static IResult Handle([AsParameters] PaginationParameters input) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
+    }
+
     [Theory(DisplayName = "Only one public readable page property and HTTP 200 metadata prove pagination")]
     [InlineData(ReadablePage, 200, false)]
     [InlineData(ReadablePage, 201, true)]

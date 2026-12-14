@@ -17,7 +17,7 @@ internal sealed partial class HttpRegistrations
             return false;
         }
 
-        return declaration == mapping || StatementsRunWith(declaration!, mapping!)
+        return declaration == mapping || StatementsRunWith(declaration!, mapping!, scope)
             || scope is not null && BoundStatementsRunWith(declaration!, mapping!, scope);
     }
 
@@ -26,10 +26,10 @@ internal sealed partial class HttpRegistrations
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var boundDeclaration = OutermostSelectedStatement(declaration, scope, model);
         var boundMapping = OutermostSelectedStatement(mapping, scope, model);
-        return boundDeclaration == boundMapping || StatementsRunWith(boundDeclaration, boundMapping);
+        return boundDeclaration == boundMapping || StatementsRunWith(boundDeclaration, boundMapping, scope);
     }
 
-    private bool StatementsRunWith(StatementSyntax declaration, StatementSyntax mapping)
+    private bool StatementsRunWith(StatementSyntax declaration, StatementSyntax mapping, MappingScope? scope)
     {
         if (declaration.Parent is not BlockSyntax block
             || mapping.AncestorsAndSelf().OfType<StatementSyntax>().FirstOrDefault(statement => statement.Parent == block) is not { } containingMapping)
@@ -49,7 +49,8 @@ internal sealed partial class HttpRegistrations
         var last = Math.Max(declarationIndex, mappingIndex);
         var model = symbols.Compilation.GetSemanticModel(block.SyntaxTree);
         var flow = model.AnalyzeControlFlow(block.Statements[first], block.Statements[last])!;
-        return IsContinuousRegion(flow, nested, block.Statements[last]);
+        return IsContinuousRegion(flow, nested, block.Statements[last],
+            scope is null ? null : exit => IsReachableMappingExit(block, exit, scope, model));
     }
 
     internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested, StatementSyntax? finalStatement = null,
