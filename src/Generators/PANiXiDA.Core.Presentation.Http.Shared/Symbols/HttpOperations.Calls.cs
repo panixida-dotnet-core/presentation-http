@@ -87,6 +87,7 @@ internal static partial class HttpOperations
     {
         IEventAssignmentOperation assignment => [assignment.HandlerValue],
         IDeconstructionAssignmentOperation deconstruction => [deconstruction.Value],
+        IVariableDeclaratorOperation variable => [.. new[] { variable.Parent }.OfType<IForEachLoopOperation>().SelectMany(EnumerationElementValues)],
         _ => OperatorOperands(operation)
     };
 

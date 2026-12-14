@@ -33,6 +33,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { using (new DisposableValidator()) { } } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("foreach (var item in new EnumerationValidator()) { } " + RejectResponse, "", true)]
     [InlineData("try { foreach (var item in new EnumerationValidator()) { } } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("foreach (bool item in new StatusToken[] { new() }) { } " + RejectResponse, "", true)]
+    [InlineData("foreach (bool item in new StatusToken[0]) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
@@ -107,6 +109,11 @@ public sealed partial class HttpRegistrationTests
                 public EnumerationValidator GetEnumerator() => throw new InvalidOperationException();
                 public int Current => 0;
                 public bool MoveNext() => false;
+            }
+
+            private readonly struct StatusToken
+            {
+                public static explicit operator bool(StatusToken token) => throw new InvalidOperationException();
             }
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
