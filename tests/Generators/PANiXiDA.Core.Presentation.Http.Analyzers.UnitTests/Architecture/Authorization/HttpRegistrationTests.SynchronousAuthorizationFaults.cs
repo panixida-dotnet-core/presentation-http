@@ -38,6 +38,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveValidation(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidationCallback(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidationMethodGroup(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterOptionalValidation(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, Environment.TickCount > 0); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, true); } catch (ArgumentException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstructorRecovery(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveConstruction(route); } catch { }", true)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -190,6 +197,50 @@ public sealed partial class HttpRegistrationTests
                 Action validate = ValidateParameterless;
                 validate();
                 route.RequireAuthorization();
+            }
+
+            private static readonly Action? s_optionalValidation = Environment.TickCount > 0 ? () => { } : null;
+
+            private static void AuthorizeAfterOptionalValidation(RouteHandlerBuilder route)
+            {
+                s_optionalValidation?.Invoke();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterConstruction(RouteHandlerBuilder route, bool fail)
+            {
+                _ = new Validator(fail);
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterConstructorRecovery(RouteHandlerBuilder route)
+            {
+                try { _ = new Validator(true); }
+                catch (InvalidOperationException) { }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterRecursiveConstruction(RouteHandlerBuilder route)
+            {
+                _ = new RecursiveValidator(false);
+                route.RequireAuthorization();
+            }
+
+            private sealed class Validator
+            {
+                public Validator(bool fail)
+                {
+                    if (fail) throw new InvalidOperationException();
+                }
+            }
+
+            private sealed class RecursiveValidator
+            {
+                public RecursiveValidator(bool fail)
+                {
+                    if (fail) throw new InvalidOperationException();
+                    _ = new RecursiveValidator(true);
+                }
             }
             """);
 

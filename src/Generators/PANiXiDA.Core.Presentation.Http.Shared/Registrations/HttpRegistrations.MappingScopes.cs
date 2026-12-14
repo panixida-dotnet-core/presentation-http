@@ -12,7 +12,7 @@ internal sealed partial class HttpRegistrations
     private readonly INamedTypeSymbol? routeBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointRouteBuilder);
     private readonly INamedTypeSymbol? conventionBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointConventionBuilder);
 
-    private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IInvocationOperation? call = null,
+    private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IOperation? call = null,
         IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null)
     {
         var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent);
@@ -51,7 +51,7 @@ internal sealed partial class HttpRegistrations
 
         return origin.Operation switch
         {
-            IAnonymousFunctionOperation lambda when !IsActiveMappingInvocation(lambda.Symbol, scope, invocation, origin.Scope) =>
+            IAnonymousFunctionOperation lambda when !IsActiveMappingCall(lambda.Symbol, scope, invocation, origin.Scope) =>
                 [MappingCalls(lambda.Symbol, scope, invocation, lambda, alternative, lexicalParent: origin.Scope)],
             IMethodReferenceOperation method => InspectMappingHelper(method.Method, scope, invocation, alternative, lexicalParent: origin.Scope),
             ISimpleAssignmentOperation assignment => DelegateScopes(origin.With(assignment.Value), scope, invocation, alternative),
@@ -115,16 +115,16 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<MappingScope> InspectMappingHelper(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation,
         bool alternative = false, MappingScope? lexicalParent = null) =>
-        CanInspectHelper(method) && !IsActiveMappingInvocation(method, scope, invocation, lexicalParent ?? scope)
+        CanInspectHelper(method) && !IsActiveMappingCall(method, scope, invocation, lexicalParent ?? scope)
             ? [MappingCalls(method, scope, invocation, alternative: alternative, lexicalParent: lexicalParent)] : [];
 
-    private bool IsActiveMappingInvocation(IMethodSymbol method, MappingScope scope, IInvocationOperation invocation, MappingScope lexicalScope)
+    private bool IsActiveMappingCall(IMethodSymbol method, MappingScope scope, IOperation call, MappingScope lexicalScope)
     {
         var definition = HttpSymbols.MethodDefinition(method);
         for (var ancestor = scope; ancestor is not null; ancestor = ancestor.Caller)
         {
             if (HttpSymbols.Same(HttpSymbols.MethodDefinition(ancestor.Method), definition)
-                && SameMappingInvocation(ancestor, scope, invocation)
+                && SameMappingCall(ancestor, scope, call)
                 && (method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction)
                     || SameMappingClosure(ancestor.LexicalParent!, lexicalScope)))
             {
@@ -135,10 +135,10 @@ internal sealed partial class HttpRegistrations
         return false;
     }
 
-    private bool SameMappingInvocation(MappingScope previous, MappingScope caller, IInvocationOperation invocation)
+    private bool SameMappingCall(MappingScope previous, MappingScope caller, IOperation call)
     {
-        return previous.Invocation is { } active && HttpOperations.SameSyntax(active, invocation)
-            && HttpOperations.SameArgumentOrigins(active.Arguments, invocation.Arguments,
+        return previous.Call is { } active && HttpOperations.SameSyntax(active, call)
+            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, CallArguments(call),
                 operand => ScopedOrigin(new ScopedOperation(previous.Caller!, operand), expandFactories: false).Operation,
                 operand => ScopedOrigin(new ScopedOperation(caller, operand), expandFactories: false).Operation);
     }
@@ -199,7 +199,7 @@ internal sealed partial class HttpRegistrations
         }
 
         var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
-        var argument = frame.Invocation?.Arguments.FirstOrDefault(candidate => MatchesParameter(frame.Invocation, candidate, reference.Parameter));
+        var argument = frame.CreationArguments.FirstOrDefault(candidate => MatchesParameter(frame.Invocation, candidate, reference.Parameter));
         if (argument is not null)
         {
             return new ScopedOperation(frame.Caller!, argument.Value);
@@ -208,8 +208,8 @@ internal sealed partial class HttpRegistrations
         return frame == scope ? null : new ScopedOperation(frame, reference);
     }
 
-    private static bool MatchesParameter(IInvocationOperation invocation, IArgumentOperation argument, IParameterSymbol parameter) =>
-        invocation.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? argument.Parameter!.Ordinal == parameter.Ordinal
+    private static bool MatchesParameter(IInvocationOperation? invocation, IArgumentOperation argument, IParameterSymbol parameter) =>
+        invocation?.TargetMethod.MethodKind == MethodKind.DelegateInvoke ? argument.Parameter!.Ordinal == parameter.Ordinal
             : HttpSymbols.Same(argument.Parameter!.OriginalDefinition, parameter.OriginalDefinition);
 
     private static MappingScope DeclaringScope(MappingScope frame, IMethodSymbol owner)
@@ -267,15 +267,23 @@ internal sealed partial class HttpRegistrations
                 .OfType<ReturnStatementSyntax>().All(statement => statement == returned)
             ? returned.Expression : null);
 
-    private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IInvocationOperation? invocation, IAnonymousFunctionOperation? lambda,
+    private static IEnumerable<IArgumentOperation> CallArguments(IOperation? call) => call switch
+    {
+        IInvocationOperation invocation => invocation.Arguments,
+        IObjectCreationOperation creation => creation.Arguments,
+        _ => []
+    };
+
+    private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IOperation? call, IAnonymousFunctionOperation? lambda,
         bool alternative, MappingScope? lexicalParent)
     {
         internal IMethodSymbol Method { get; } = method;
         internal MappingScope? Caller { get; } = caller;
         internal MappingScope? LexicalParent { get; } = lexicalParent ?? caller;
-        internal IInvocationOperation? Invocation { get; } = invocation;
-        internal Location? CreationSite { get; } = invocation?.Syntax.GetLocation();
-        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = invocation?.Arguments ?? [];
+        internal IOperation? Call { get; } = call;
+        internal IInvocationOperation? Invocation { get; } = call as IInvocationOperation;
+        internal Location? CreationSite { get; } = call?.Syntax.GetLocation();
+        internal IEnumerable<IArgumentOperation> CreationArguments { get; } = CallArguments(call);
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }

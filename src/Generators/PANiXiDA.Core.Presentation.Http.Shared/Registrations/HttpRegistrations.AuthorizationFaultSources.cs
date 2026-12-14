@@ -8,9 +8,11 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 internal sealed partial class HttpRegistrations
 {
     private IEnumerable<MappingScope> SynchronousFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
-        MappingBodies(scope).SelectMany(body => HttpOperations.BoundInvocations(body, operand => BoundMappingOperand(scope, operand)))
+        MappingBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, operand => BoundMappingOperand(scope, operand)))
             .Where(call => OccursBetween(call.Syntax, registration, policy))
-            .SelectMany(call => FaultSources(scope, call)).Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync);
+            .SelectMany(call => call is IObjectCreationOperation creation
+                ? InspectFaultSource(scope, creation, creation.Constructor!, scope) : FaultSources(scope, (IInvocationOperation)call))
+            .Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync);
 
     private IEnumerable<MappingScope> FaultSources(MappingScope scope, IInvocationOperation call)
     {
@@ -33,8 +35,13 @@ internal sealed partial class HttpRegistrations
             lexicalParent = origin.Scope;
         }
 
+        return InspectFaultSource(scope, call, method, lexicalParent);
+    }
+
+    private IEnumerable<MappingScope> InspectFaultSource(MappingScope scope, IOperation call, IMethodSymbol method, MappingScope lexicalParent)
+    {
         return !HttpSymbols.MethodImplementation(method).IsIterator && HttpOperations.CanInspectImplementation(method, symbols.Compilation)
-            && !IsActiveMappingInvocation(method, scope, call, lexicalParent)
+            && !IsActiveMappingCall(method, scope, call, lexicalParent)
             ? [MappingCalls(method, scope, call, lexicalParent: lexicalParent)] : [];
     }
 }

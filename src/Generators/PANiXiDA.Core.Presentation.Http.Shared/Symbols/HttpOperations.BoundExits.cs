@@ -28,6 +28,7 @@ internal static partial class HttpOperations
             _ => FindBlockExits(conditional.WhenTrue, resolve, switchExit) | FindBlockExits(conditional.WhenFalse, resolve, switchExit)
         },
         ISwitchOperation selection => FindSwitchExits(selection, resolve),
+        ITryOperation attempt => FindTryExits(attempt, resolve, switchExit),
         _ => BlockExit.FallThrough
     };
 
@@ -59,5 +60,14 @@ internal static partial class HttpOperations
             .Aggregate(BlockExit.None, (current, section) => current | (section is null ? BlockExit.FallThrough
                 : FindStatementExits(section.Body, resolve, selection.ExitLabel)));
         return (exits & BlockExit.BreaksSwitch) == 0 ? exits : (exits & ~BlockExit.BreaksSwitch) | BlockExit.FallThrough;
+    }
+
+    private static BlockExit FindTryExits(ITryOperation attempt, Func<IOperation, IOperation> resolve, ILabelSymbol? switchExit)
+    {
+        var bodyExits = FindBlockExits(attempt.Body, resolve, switchExit);
+        var possibleExits = attempt.Catches.Where(clause => clause.Filter is null || BoundBoolean(clause.Filter, resolve) is not false)
+            .Aggregate(bodyExits, (current, clause) => current | FindBlockExits(clause.Handler, resolve, switchExit));
+        var finalExits = FindBlockExits(attempt.Finally, resolve, switchExit);
+        return (finalExits & ~BlockExit.FallThrough) | ((finalExits & BlockExit.FallThrough) == 0 ? BlockExit.None : possibleExits);
     }
 }

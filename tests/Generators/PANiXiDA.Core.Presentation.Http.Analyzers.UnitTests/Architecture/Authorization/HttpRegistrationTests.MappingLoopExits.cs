@@ -43,6 +43,17 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "switch (skip) { case true when Enabled: return; default: throw new NotImplementedException(); } Record(builder);", false)]
     [InlineData("true", "switch (skip) { case true: switch (skip) { case true: break; } return; } Record(builder);", false)]
     [InlineData("true", "do { switch (skip) { case true: continue; } Record(builder); } while (false);", false)]
+    [InlineData("true", "try { if (skip) return; } finally { } Record(builder);", false)]
+    [InlineData("false", "try { if (skip) return; } finally { } Record(builder);", true)]
+    [InlineData("Enabled", "try { if (skip) return; } finally { } Record(builder);", true)]
+    [InlineData("true", "try { if (skip) return; } finally { Record(builder); }", true)]
+    [InlineData("true", "try { } finally { if (skip) throw new NotImplementedException(); } Record(builder);", false)]
+    [InlineData("false", "try { } finally { if (skip) throw new NotImplementedException(); } Record(builder);", true)]
+    [InlineData("true", "try { throw new NotImplementedException(); } catch { if (skip) return; } Record(builder);", false)]
+    [InlineData("false", "try { throw new NotImplementedException(); } catch { if (skip) return; } Record(builder);", true)]
+    [InlineData("false", "try { throw new NotImplementedException(); } catch when (skip) { } Record(builder);", false)]
+    [InlineData("true", "try { throw new NotImplementedException(); } catch when (skip) { } Record(builder);", true)]
+    [InlineData("true", "switch (skip) { case true: try { break; } finally { } } Record(builder);", true)]
     public async Task BoundLoopExits(string argument, string statements, bool missing)
     {
         using var workspace = new HttpWorkspace();
