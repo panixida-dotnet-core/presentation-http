@@ -41,6 +41,7 @@ public sealed partial class HttpRegistrationTests
             {
                 public int Length => {{length}};
                 public int this[int index] => 0;
+                public Validator Slice(int start, int length) => this;
             }
             """);
 
