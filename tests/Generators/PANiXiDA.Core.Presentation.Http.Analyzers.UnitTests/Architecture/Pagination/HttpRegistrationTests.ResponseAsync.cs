@@ -94,6 +94,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAfterPropertyRead(context);", true)]
     [InlineData("_ = RejectAfterPropertyWrite(context);", false)]
     [InlineData("_ = RejectAfterPropertyName(context);", false)]
+    [InlineData("_ = RejectAfterSetter(context, true);", true)]
+    [InlineData("_ = RejectAfterSetter(context, false);", false)]
+    [InlineData("_ = RejectAfterSetter(context, usePage);", true)]
+    [InlineData("await RejectAfterSetter(context, usePage);", false)]
+    [InlineData("_ = RejectBeforeSetter(context);", false)]
     [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
@@ -367,6 +372,28 @@ public sealed partial class HttpRegistrationTests
             {
                 get => throw new InvalidOperationException();
                 set { }
+            }
+
+            private static bool FaultingSetter
+            {
+                set
+                {
+                    if (value) throw new InvalidOperationException();
+                }
+            }
+
+            private static async Task RejectAfterSetter(HttpContext context, bool fail)
+            {
+                FaultingSetter = fail;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectBeforeSetter(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                FaultingSetter = true;
+                await Task.CompletedTask;
             }
 
             private sealed class Validator

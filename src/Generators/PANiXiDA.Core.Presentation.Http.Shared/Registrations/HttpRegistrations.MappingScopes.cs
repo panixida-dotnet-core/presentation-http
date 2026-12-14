@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -140,7 +138,7 @@ internal sealed partial class HttpRegistrations
     private bool SameMappingCall(MappingScope previous, MappingScope caller, IOperation call)
     {
         return previous.Call is { } active && HttpOperations.SameSyntax(active, call)
-            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, HttpOperations.CallArguments(call),
+            && HttpOperations.SameCallArgumentOrigins(active, call,
                 operand => ScopedOrigin(new ScopedOperation(previous.Caller!, operand), expandFactories: false).Operation,
                 operand => ScopedOrigin(new ScopedOperation(caller, operand), expandFactories: false).Operation);
     }
@@ -148,7 +146,7 @@ internal sealed partial class HttpRegistrations
     private bool SameMappingClosure(MappingScope previous, MappingScope current)
     {
         return Equals(previous.CreationSite, current.CreationSite)
-            && HttpOperations.SameArgumentOrigins(previous.CreationArguments, current.CreationArguments,
+            && HttpOperations.SameCallArgumentOrigins(previous.Call, current.Call,
                 operand => ScopedOrigin(new ScopedOperation(previous.Caller!, operand), expandFactories: false).Operation,
                 operand => ScopedOrigin(new ScopedOperation(current.Caller!, operand), expandFactories: false).Operation);
     }
@@ -201,10 +199,10 @@ internal sealed partial class HttpRegistrations
         }
 
         var frame = DeclaringScope(scope, (IMethodSymbol)reference.Parameter.ContainingSymbol);
-        var argument = frame.CreationArguments.FirstOrDefault(candidate => HttpOperations.MatchesCallParameter(frame.Call, candidate, reference.Parameter));
+        var argument = HttpOperations.CallParameterValues(frame.Call, reference.Parameter).FirstOrDefault();
         if (argument is not null)
         {
-            return new ScopedOperation(frame.Caller!, argument.Value);
+            return new ScopedOperation(frame.Caller!, argument);
         }
 
         return frame == scope ? null : new ScopedOperation(frame, reference);
@@ -274,7 +272,6 @@ internal sealed partial class HttpRegistrations
         internal IOperation? Call { get; } = call;
         internal IInvocationOperation? Invocation { get; } = call as IInvocationOperation;
         internal Location? CreationSite { get; } = call?.Syntax.GetLocation();
-        internal ImmutableArray<IArgumentOperation> CreationArguments { get; } = HttpOperations.CallArguments(call);
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }

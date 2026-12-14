@@ -172,11 +172,4 @@ internal static partial class HttpOperations
     {
         return left is not null && left.Syntax.SyntaxTree == right.Syntax.SyntaxTree && left.Syntax.Span == right.Syntax.Span;
     }
-
-    internal static bool SameArgumentOrigins(IEnumerable<IArgumentOperation> left, IEnumerable<IArgumentOperation> right,
-        Func<IOperation, IOperation> leftOrigin, Func<IOperation, IOperation> rightOrigin)
-    {
-        return left.Select(argument => leftOrigin(argument.Value).Syntax.GetLocation())
-            .SequenceEqual(right.Select(argument => rightOrigin(argument.Value).Syntax.GetLocation()));
-    }
 }

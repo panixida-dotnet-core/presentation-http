@@ -53,6 +53,14 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterPropertyDeconstruction(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterTupleRead(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterWriteOnlyAssignment(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSetter(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSetter(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSetter(route, Environment.TickCount > 0); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSetter(route, true); } catch (ArgumentException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexerSetter(route, true, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexerSetter(route, true, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexerSetter(route, false, true); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveSetter(route); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -311,6 +319,41 @@ public sealed partial class HttpRegistrationTests
                 route.RequireAuthorization();
             }
 
+            private static bool ThrowingSetter
+            {
+                set
+                {
+                    if (value) throw new InvalidOperationException();
+                }
+            }
+
+            private static void AuthorizeAfterSetter(RouteHandlerBuilder route, bool fail)
+            {
+                ThrowingSetter = fail;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterIndexerSetter(RouteHandlerBuilder route, bool check, bool fail)
+            {
+                new ValidationOptions()[check] = fail;
+                route.RequireAuthorization();
+            }
+
+            private static bool RecursiveSetter
+            {
+                set
+                {
+                    if (value) throw new InvalidOperationException();
+                    if (Environment.TickCount > 0) RecursiveSetter = value;
+                }
+            }
+
+            private static void AuthorizeAfterRecursiveSetter(RouteHandlerBuilder route)
+            {
+                RecursiveSetter = false;
+                route.RequireAuthorization();
+            }
+
             private sealed class ValidationOptions
             {
                 public bool this[bool fail]
@@ -319,6 +362,13 @@ public sealed partial class HttpRegistrationTests
                     {
                         if (fail) throw new InvalidOperationException();
                         return false;
+                    }
+                    set
+                    {
+                        if (fail)
+                        {
+                            if (value) throw new InvalidOperationException();
+                        }
                     }
                 }
             }
