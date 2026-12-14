@@ -10,7 +10,7 @@ internal static partial class HttpOperations
     internal static (IOperation? Task, FaultType? WaitFault) ObservedTask(IOperation operation, Compilation compilation,
         Func<IOperation, IOperation> resolve, CancellationToken cancellationToken) => operation switch
         {
-            IAwaitOperation awaited => (AwaitedValue(awaited.Operation, compilation, cancellationToken, resolve: resolve), null),
+            IAwaitOperation awaited => (AwaitedValue(awaited.Operation, compilation, resolve, requireSynchronousContinuation: false, cancellationToken), null),
             IInvocationOperation wait when IsFrameworkTaskWait(wait, compilation) => ObserveFrameworkWait(wait, compilation, resolve, cancellationToken),
             _ => (BlockingTaskValue(operation, compilation, resolve, cancellationToken), null)
         };

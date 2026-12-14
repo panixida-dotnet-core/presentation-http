@@ -31,13 +31,13 @@ internal static partial class HttpOperations
             return true;
         }
 
-        var operand = AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), model.Compilation, cancellationToken,
-            resolve, requireSynchronousContinuation: true);
+        var operand = AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), model.Compilation, resolve,
+            requireSynchronousContinuation: true, cancellationToken);
         return operand is null || !IsCompletedFrameworkTask(resolve(operand), model.Compilation);
     }
 
-    internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken,
-        Func<IOperation, IOperation> resolve, bool requireSynchronousContinuation = false)
+    internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, Func<IOperation, IOperation> resolve,
+        bool requireSynchronousContinuation, CancellationToken cancellationToken)
     {
         var operand = ResolveLocalValue(operation, cancellationToken);
         if (operand is IInvocationOperation configure

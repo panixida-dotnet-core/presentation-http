@@ -37,6 +37,7 @@ internal static partial class HttpOperations
             nameof(Task.FromCanceled) when MayBeCanceled(resolve(Unwrap(call.Arguments[0].Value)!), compilation, resolve) =>
                 CanceledTaskFault(compilation),
             nameof(Task.FromException) => FrameworkTaskException(call, resolve),
+            nameof(Task.Delay) when IsCanceledDelay(call, compilation, resolve) => CanceledTaskFault(compilation),
             _ => null
         };
     }

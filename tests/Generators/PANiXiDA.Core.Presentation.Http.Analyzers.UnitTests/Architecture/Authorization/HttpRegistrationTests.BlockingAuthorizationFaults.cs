@@ -115,6 +115,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("ObserveConfigured(FakeFactory.Options);", "InvalidOperationException", false)]
     [InlineData("ObserveAwaitConfigured(ConfigureAwaitOptions.None).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("ObserveAwaitConfigured(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.Delay(cancellationToken: new CancellationToken(true), millisecondsDelay: Timeout.Infinite).Wait();", "AggregateException", true)]
+    [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).Wait();", "OperationCanceledException", false)]
+    [InlineData("Task.Delay(TimeSpan.Zero, new CancellationToken(true)).GetAwaiter().GetResult();", "TaskCanceledException", true)]
+    [InlineData("Task.Delay(0, new CancellationToken(false)).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.Delay(-2, new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.Delay(Environment.TickCount, new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "TimeoutException", false)]
+    [InlineData("Task.WhenAll(Array.Empty<Task>()).WaitAsync(Timeout.InfiniteTimeSpan).GetAwaiter().GetResult();", "TimeoutException", false)]
+    [InlineData("FakeFactory.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -293,6 +303,7 @@ public sealed partial class HttpRegistrationTests
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
                 internal static Task Unwrap(Task<Task> task) => Task.CompletedTask;
                 internal static Task Run(Action action) => Task.CompletedTask;
+                internal static Task Delay(int delay, CancellationToken cancellationToken) => Task.CompletedTask;
                 internal static Task<Task> FromResult(Task task) => Task.FromResult(Task.CompletedTask);
             }
 

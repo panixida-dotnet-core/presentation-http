@@ -52,23 +52,34 @@ internal static partial class HttpOperations
             return states.Length == 1 ? states[0] : WaitTaskState.Unknown;
         }
 
-        return KnownWaitedTaskState(value, compilation);
+        return KnownWaitedTaskState(value, compilation, resolve);
     }
 
-    private static WaitTaskState KnownWaitedTaskState(IOperation task, Compilation compilation) =>
+    private static WaitTaskState KnownWaitedTaskState(IOperation task, Compilation compilation, Func<IOperation, IOperation> resolve) =>
         task switch
         {
-            IInvocationOperation call when IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation) => call.TargetMethod.Name switch
-            {
-                nameof(Task.FromCanceled) => WaitTaskState.Canceled,
-                nameof(Task.FromException) or nameof(Task.FromResult) => WaitTaskState.Completed,
-                _ => WaitTaskState.Unknown
-            },
+            IInvocationOperation call when IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation) =>
+                FrameworkWaitedTaskState(call, compilation, resolve),
             IPropertyReferenceOperation property when IsCompletedFrameworkTask(property, compilation) => WaitTaskState.Completed,
             IPropertyReferenceOperation { Property.Name: nameof(TaskCompletionSource<>.Task), Instance: IObjectCreationOperation source }
                 when IsFreshTaskSource(source, compilation) => WaitTaskState.Pending,
             _ => WaitTaskState.Unknown
         };
+
+    private static WaitTaskState FrameworkWaitedTaskState(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
+        if (call.TargetMethod.Name == nameof(Task.Delay))
+        {
+            return IsCanceledDelay(call, compilation, resolve) ? WaitTaskState.Canceled : WaitTaskState.Unknown;
+        }
+
+        return call.TargetMethod.Name switch
+        {
+            nameof(Task.FromCanceled) => WaitTaskState.Canceled,
+            nameof(Task.FromException) or nameof(Task.FromResult) => WaitTaskState.Completed,
+            _ => WaitTaskState.Unknown
+        };
+    }
 
     private static bool IsFreshTaskSource(IObjectCreationOperation source, Compilation compilation) =>
         HttpSymbols.Same(source.Type, compilation.GetTypeByMetadataName(HttpMetadataNames.TaskCompletionSource))

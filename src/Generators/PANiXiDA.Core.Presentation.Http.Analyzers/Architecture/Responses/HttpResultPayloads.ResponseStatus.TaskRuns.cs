@@ -10,28 +10,28 @@ internal sealed partial class HttpResultPayloads
         Func<HttpOperations.FaultType, bool> escapes, int resultDepth)
     {
         var compilation = symbols.Compilation;
-        var run = HttpOperations.ScheduledTask(call, compilation, operand => ResponseArgumentOrigin(operand, origin));
-        if (run.Cancellation is not false && escapes(HttpOperations.CanceledTaskFault(compilation)))
+        var (callback, flattens, cancellation) = HttpOperations.ScheduledTask(call, compilation, operand => ResponseArgumentOrigin(operand, origin));
+        if (cancellation is not false && escapes(HttpOperations.CanceledTaskFault(compilation)))
         {
             return true;
         }
 
-        if (run.Cancellation is true)
+        if (cancellation is true)
         {
             return false;
         }
 
         var invocation = new ResponseInvocation(call, origin, matchesAnyTarget: true);
-        if (InspectResponseDelegate(run.Callback, origin, invocation, inspected, target => !HttpSymbols.MethodImplementation(target.Method).IsAsync
+        if (InspectResponseDelegate(callback, origin, invocation, inspected, target => !HttpSymbols.MethodImplementation(target.Method).IsAsync
                 && InspectResponseMethod(target, inspected, declaration => ObservedResponseBodyCanFault(declaration,
                     compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, escapes))))
         {
             return true;
         }
 
-        var depth = run.Flattens ? resultDepth : resultDepth - 1;
+        var depth = flattens ? resultDepth : resultDepth - 1;
         var returned = new ResponseInvocation(call, origin, readsReturnValue: true, matchesAnyTarget: true);
-        return depth >= 0 && InspectResponseDelegate(run.Callback, origin, returned, inspected,
+        return depth >= 0 && InspectResponseDelegate(callback, origin, returned, inspected,
             target => InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes, depth)));
     }
 }

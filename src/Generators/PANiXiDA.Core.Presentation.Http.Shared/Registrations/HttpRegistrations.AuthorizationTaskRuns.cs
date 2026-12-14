@@ -9,11 +9,11 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<HttpOperations.FaultType> ObservedScheduledMappingFaultTypes(IInvocationOperation invocation, ScopedOperation origin, int resultDepth)
     {
         var compilation = symbols.Compilation;
-        var run = HttpOperations.ScheduledTask(invocation, compilation, operand => BoundMappingOperand(origin.Scope, operand));
-        var depth = run.Flattens ? resultDepth : resultDepth - 1;
-        IEnumerable<HttpOperations.FaultType> faults = run.Cancellation is true ? []
-            : DelegateScopes(origin.With(run.Callback), origin.Scope, invocation).SelectMany(scope => ScheduledMappingFaultTypes(scope, depth));
-        return run.Cancellation is false ? faults : faults.Prepend(HttpOperations.CanceledTaskFault(compilation));
+        var (callback, flattens, cancellation) = HttpOperations.ScheduledTask(invocation, compilation, operand => BoundMappingOperand(origin.Scope, operand));
+        var depth = flattens ? resultDepth : resultDepth - 1;
+        IEnumerable<HttpOperations.FaultType> faults = cancellation is true ? []
+            : DelegateScopes(origin.With(callback), origin.Scope, invocation).SelectMany(scope => ScheduledMappingFaultTypes(scope, depth));
+        return cancellation is false ? faults : faults.Prepend(HttpOperations.CanceledTaskFault(compilation));
     }
 
     private IEnumerable<HttpOperations.FaultType> ScheduledMappingFaultTypes(MappingScope scope, int resultDepth)

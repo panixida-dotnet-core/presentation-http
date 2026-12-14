@@ -48,7 +48,7 @@ internal sealed partial class HttpResultPayloads
         if (HttpOperations.ObservedAsyncWait(call, compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } wait)
         {
             return wait.Faults.Any(escapes)
-                || wait.Task is { } task && ObservedResponseTaskCanFault(task, origin, inspected, escapes, resultDepth);
+                || wait.Task is { } receiverTask && ObservedResponseTaskCanFault(receiverTask, origin, inspected, escapes, resultDepth);
         }
 
         if (HttpOperations.FrameworkTaskFault(call, compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } fault)

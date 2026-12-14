@@ -6,6 +6,7 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 internal static partial class HttpOperations
 {
     private const string MillisecondsTimeoutParameter = "millisecondsTimeout";
+    private const string MillisecondsDelayParameter = "millisecondsDelay";
     private const string TimeoutParameter = "timeout";
     private const string CancellationTokenParameter = "cancellationToken";
 
@@ -28,6 +29,11 @@ internal static partial class HttpOperations
             when HttpSymbols.Same(field.ContainingType, compilation.GetTypeByMetadataName(HttpMetadataNames.TimeSpan)) => 0,
         _ => null
     };
+
+    private static bool IsCanceledDelay(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve) =>
+        WaitCancellation(call, compilation, resolve) is true
+        && (Argument(call, MillisecondsDelayParameter) is not { Value: var delay }
+            || BoundConstant(delay, resolve).Value is not int milliseconds || milliseconds >= Timeout.Infinite);
 
     private static bool? WaitCancellation(IInvocationOperation wait, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
