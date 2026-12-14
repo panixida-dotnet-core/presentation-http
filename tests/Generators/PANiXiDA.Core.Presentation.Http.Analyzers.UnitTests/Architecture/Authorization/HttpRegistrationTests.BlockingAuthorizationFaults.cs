@@ -109,6 +109,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.Run((Action)FailScheduledAsyncVoid).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("_ = Task.Run((Action)FailScheduled);", "InvalidOperationException", false)]
     [InlineData("FakeFactory.Run(FailScheduled).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("ObserveConfigured(ConfigureAwaitOptions.None);", "InvalidOperationException", true)]
+    [InlineData("ObserveConfigured(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);", "InvalidOperationException", true)]
+    [InlineData("ObserveConfigured(ConfigureAwaitOptions.SuppressThrowing);", "InvalidOperationException", false)]
+    [InlineData("ObserveConfigured(FakeFactory.Options);", "InvalidOperationException", false)]
+    [InlineData("ObserveAwaitConfigured(ConfigureAwaitOptions.None).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("ObserveAwaitConfigured(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -196,6 +202,12 @@ public sealed partial class HttpRegistrationTests
                 return Choose(fail);
             }
 
+            private static void ObserveConfigured(ConfigureAwaitOptions options) =>
+                Task.FromException(new InvalidOperationException()).ConfigureAwait(options).GetAwaiter().GetResult();
+
+            private static async Task ObserveAwaitConfigured(ConfigureAwaitOptions options) =>
+                await Task.FromException(new InvalidOperationException()).ConfigureAwait(options);
+
             private static void FailScheduled() => throw new InvalidOperationException();
 
             private static async void FailScheduledAsyncVoid() => await FailAsync();
@@ -274,6 +286,7 @@ public sealed partial class HttpRegistrationTests
                 internal static Task[] tasks => [];
                 internal static Task[] ReadSharedTasks() => tasks;
                 internal static CancellationToken None => new(true);
+                internal static ConfigureAwaitOptions Options => (ConfigureAwaitOptions)Environment.TickCount;
                 internal static CancellationToken CanceledToken => new(true);
 
                 internal static CancellationToken GetCanceledToken() => new(true);

@@ -10,9 +10,9 @@ internal static partial class HttpOperations
     internal static (IOperation? Task, FaultType? WaitFault) ObservedTask(IOperation operation, Compilation compilation,
         Func<IOperation, IOperation> resolve, CancellationToken cancellationToken) => operation switch
         {
-            IAwaitOperation awaited => (AwaitedValue(awaited.Operation, compilation, cancellationToken), null),
+            IAwaitOperation awaited => (AwaitedValue(awaited.Operation, compilation, cancellationToken, resolve: resolve), null),
             IInvocationOperation wait when IsFrameworkTaskWait(wait, compilation) => ObserveFrameworkWait(wait, compilation, resolve, cancellationToken),
-            _ => (BlockingTaskValue(operation, compilation, cancellationToken), null)
+            _ => (BlockingTaskValue(operation, compilation, resolve, cancellationToken), null)
         };
 
     internal static FaultType TaskObservationFault(IOperation observation, FaultType fault, Compilation compilation) =>
@@ -29,15 +29,16 @@ internal static partial class HttpOperations
                 ? FrameworkWaitTask(wait, cancellationToken) : null;
         }
 
-        return BlockingTaskValue(observation, compilation, cancellationToken);
+        return BlockingTaskValue(observation, compilation, resolve, cancellationToken);
     }
 
-    private static IOperation? BlockingTaskValue(IOperation? observation, Compilation compilation, CancellationToken cancellationToken) => observation switch
-    {
-        IInvocationOperation call => BlockingInvocationTask(call, compilation, cancellationToken),
-        IPropertyReferenceOperation property when IsAwaitableResultRead(property, compilation) => ResolveLocalValue(property.Instance, cancellationToken),
-        _ => null
-    };
+    private static IOperation? BlockingTaskValue(IOperation? observation, Compilation compilation, Func<IOperation, IOperation> resolve,
+        CancellationToken cancellationToken) => observation switch
+        {
+            IInvocationOperation call => BlockingInvocationTask(call, compilation, resolve, cancellationToken),
+            IPropertyReferenceOperation property when IsAwaitableResultRead(property, compilation) => ResolveLocalValue(property.Instance, cancellationToken),
+            _ => null
+        };
 
     private static bool IsAwaitableResultRead(IPropertyReferenceOperation access, Compilation compilation) =>
         access.Property.Name == nameof(Task<>.Result)
@@ -61,7 +62,8 @@ internal static partial class HttpOperations
         return false;
     }
 
-    private static IOperation? BlockingInvocationTask(IInvocationOperation call, Compilation compilation, CancellationToken cancellationToken)
+    private static IOperation? BlockingInvocationTask(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve,
+        CancellationToken cancellationToken)
     {
         if (call.TargetMethod.Name != nameof(TaskAwaiter.GetResult)
             || ResolveLocalValue(call.Instance, cancellationToken) is not IInvocationOperation awaiter
@@ -76,7 +78,7 @@ internal static partial class HttpOperations
             return operand;
         }
 
-        return operand is IInvocationOperation configure && HasCompatibleAwaitConfiguration(configure, compilation, cancellationToken)
+        return operand is IInvocationOperation configure && HasCompatibleAwaitConfiguration(configure, compilation, resolve)
             ? ResolveLocalValue(configure.Instance, cancellationToken) : null;
     }
 }

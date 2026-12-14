@@ -140,6 +140,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "try { if (enabled) return; } finally { route.RequireAuthorization(); }", false)]
     [InlineData("true", "try { } finally { if (enabled) throw new InvalidOperationException(); route.RequireAuthorization(); }", true)]
     [InlineData("false", "try { } finally { if (enabled) throw new InvalidOperationException(); route.RequireAuthorization(); }", false)]
+    [InlineData("true", "while (enabled) { route.RequireAuthorization(); break; }", false)]
+    [InlineData("false", "while (enabled) { route.RequireAuthorization(); break; }", true)]
+    [InlineData("Environment.TickCount > 0", "while (enabled) { route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "while (enabled) { if (enabled) break; route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "for (; enabled;) { route.RequireAuthorization(); break; }", false)]
+    [InlineData("false", "for (; enabled;) { route.RequireAuthorization(); break; }", true)]
+    [InlineData("Environment.TickCount > 0", "for (; enabled;) { route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "for (;;) { route.RequireAuthorization(); break; }", false)]
+    [InlineData("true", "for (; enabled;) { if (enabled) break; route.RequireAuthorization(); break; }", true)]
     public async Task BoundAuthorizationHelperEntry(string argument, string policy, bool missing)
     {
         using var workspace = new HttpWorkspace();

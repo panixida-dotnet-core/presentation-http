@@ -66,7 +66,7 @@ internal sealed partial class HttpResultPayloads
             return HttpOperations.ObservedAggregateTaskMembers(call, compilation, origin,
                     (source, memberScope) => ResponseTaskCollectionSources(source, memberScope, inspected),
                     ResponseArgumentOrigin, cancellationToken)
-                .Any(member => HttpOperations.AwaitedValue(member.Operation, compilation, cancellationToken) is { } value
+                .Any(member => HttpOperations.ResolveLocalValue(member.Operation, cancellationToken) is { } value
                     && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
         }
 

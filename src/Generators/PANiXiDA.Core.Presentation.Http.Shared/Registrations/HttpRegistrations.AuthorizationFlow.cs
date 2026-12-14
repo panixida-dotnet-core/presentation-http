@@ -62,16 +62,18 @@ internal sealed partial class HttpRegistrations
     {
         BlockSyntax block when block.Parent is not (BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
             && EntryReachesBlockStatement(block, statement, scope, model) => block,
-        IfStatementSyntax branch => EntryCondition(branch, scope, model) is true ? branch : null,
+        IfStatementSyntax branch => EntryCondition(branch.Condition, scope, model) is true ? branch : null,
         ElseClauseSyntax otherwise => SelectedElseContainer((IfStatementSyntax)otherwise.Parent!, scope, model),
         SwitchSectionSyntax section => SelectedSwitchContainer(section, statement, scope, model),
         DoStatementSyntax loop => loop,
+        WhileStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
+        ForStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null
     };
 
     private IfStatementSyntax? SelectedElseContainer(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
-        EntryCondition(branch, scope, model) is false ? branch : null;
+        EntryCondition(branch.Condition, scope, model) is false ? branch : null;
 
     private SwitchStatementSyntax? SelectedSwitchContainer(SwitchSectionSyntax section, StatementSyntax statement, MappingScope scope, SemanticModel model)
     {
@@ -97,8 +99,8 @@ internal sealed partial class HttpRegistrations
     private bool IsReachableMappingExit(SyntaxNode container, SyntaxNode exit, MappingScope scope, SemanticModel model) =>
         HttpOperations.IsBoundReachable(model.GetOperation(container, cancellationToken)!, exit, operand => BoundMappingOperand(scope, operand));
 
-    private bool? EntryCondition(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
-        HttpOperations.BoundBoolean(model.GetOperation(branch.Condition, cancellationToken), operand => BoundMappingOperand(scope, operand));
+    private bool? EntryCondition(ExpressionSyntax? expression, MappingScope scope, SemanticModel model) => expression is null ? true
+        : HttpOperations.BoundBoolean(model.GetOperation(expression, cancellationToken), operand => BoundMappingOperand(scope, operand));
 
     private static SyntaxNode? ProjectSyntax(ScopedOperation operation, MappingScope ancestor)
     {

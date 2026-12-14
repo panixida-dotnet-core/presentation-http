@@ -24,6 +24,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(false); route.RequireAuthorization();", false)]
     [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); route.RequireAuthorization();", false)]
     [InlineData("async void", "await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); route.RequireAuthorization();", true)]
+    [InlineData("void", "_ = AfterConfiguredCompletion(route, ConfigureAwaitOptions.None);", false)]
+    [InlineData("void", "_ = AfterConfiguredCompletion(route, ConfigureAwaitOptions.SuppressThrowing);", false)]
+    [InlineData("void", "_ = AfterConfiguredCompletion(route, ConfigureAwaitOptions.ForceYielding);", true)]
     [InlineData("async void", "await Task.FromResult(1); route.RequireAuthorization();", false)]
     [InlineData("async void", "var pending = After(route, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
     [InlineData("async void", "var pending = After(route, new TaskCompletionSource().Task); if (Environment.TickCount > 0) await pending;", true)]
@@ -114,6 +117,12 @@ public sealed partial class HttpRegistrationTests
             private static async Task After(RouteHandlerBuilder route, Task ready)
             {
                 await ready;
+                route.RequireAuthorization();
+            }
+
+            private static async Task AfterConfiguredCompletion(RouteHandlerBuilder route, ConfigureAwaitOptions options)
+            {
+                await Task.CompletedTask.ConfigureAwait(options);
                 route.RequireAuthorization();
             }
 

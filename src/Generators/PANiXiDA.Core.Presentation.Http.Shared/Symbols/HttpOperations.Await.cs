@@ -32,16 +32,16 @@ internal static partial class HttpOperations
         }
 
         var operand = AwaitedValue(model.GetOperation(wait.Expression, cancellationToken), model.Compilation, cancellationToken,
-            requireSynchronousContinuation: true);
+            resolve, requireSynchronousContinuation: true);
         return operand is null || !IsCompletedFrameworkTask(resolve(operand), model.Compilation);
     }
 
     internal static IOperation? AwaitedValue(IOperation? operation, Compilation compilation, CancellationToken cancellationToken,
-        bool requireSynchronousContinuation = false)
+        Func<IOperation, IOperation> resolve, bool requireSynchronousContinuation = false)
     {
         var operand = ResolveLocalValue(operation, cancellationToken);
         if (operand is IInvocationOperation configure
-            && HasCompatibleAwaitConfiguration(configure, compilation, cancellationToken, requireSynchronousContinuation))
+            && HasCompatibleAwaitConfiguration(configure, compilation, resolve, requireSynchronousContinuation))
         {
             return ResolveLocalValue(configure.Instance, cancellationToken);
         }
@@ -61,7 +61,7 @@ internal static partial class HttpOperations
         _ => false
     };
 
-    private static bool HasCompatibleAwaitConfiguration(IInvocationOperation configure, Compilation compilation, CancellationToken cancellationToken,
+    private static bool HasCompatibleAwaitConfiguration(IInvocationOperation configure, Compilation compilation, Func<IOperation, IOperation> resolve,
         bool requireSynchronousContinuation = false)
     {
         if (configure.TargetMethod.Name != nameof(Task.ConfigureAwait) || !IsFrameworkAwaitable(configure.TargetMethod.ContainingType, compilation))
@@ -76,10 +76,10 @@ internal static partial class HttpOperations
         }
 
         var argument = configure.Arguments[0].Value;
-        var value = ResolveLocalValue(argument, cancellationToken) ?? argument;
+        var value = BoundConstant(argument, resolve);
         var allowed = TaskOptionValue(optionType, ContinueOnCapturedContextOption)
             | TaskOptionValue(optionType, requireSynchronousContinuation ? SuppressThrowingOption : ForceYieldingOption);
-        return value.ConstantValue.Value is int options && (options & ~allowed) == 0;
+        return value.Value is int options && (options & ~allowed) == 0;
     }
 
     private static int TaskOptionValue(ITypeSymbol type, string option) =>

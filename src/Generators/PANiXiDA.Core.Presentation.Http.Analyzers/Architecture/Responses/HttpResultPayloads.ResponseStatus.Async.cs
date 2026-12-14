@@ -9,7 +9,8 @@ internal sealed partial class HttpResultPayloads
 {
     private IInvocationOperation? CompletedResponseCall(IOperation? operation, ResponseScope scope) => operation switch
     {
-        IAwaitOperation awaited => HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken) as IInvocationOperation,
+        IAwaitOperation awaited => HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, cancellationToken,
+            resolve: operand => ResponseArgumentOrigin(operand, scope)) as IInvocationOperation,
         _ => HttpOperations.BlockingTask(operation, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope), cancellationToken) as IInvocationOperation
     };
 

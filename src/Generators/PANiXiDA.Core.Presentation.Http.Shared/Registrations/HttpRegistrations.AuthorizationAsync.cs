@@ -79,7 +79,8 @@ internal sealed partial class HttpRegistrations
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         return HttpOperations.ExecutableNodes(declaration).OfType<AwaitExpressionSyntax>().Any(wait => RunsWith(wait, invocation.Syntax)
             && ObservesMappingTask(HttpOperations.AwaitedValue(model.GetOperation(wait.Expression, cancellationToken),
-                symbols.Compilation, cancellationToken), invocation) && !FaultMayContinueMapping(wait, caller));
+                symbols.Compilation, cancellationToken, resolve: operand => BoundMappingOperand(caller, operand)), invocation)
+            && !FaultMayContinueMapping(wait, caller));
     }
 
     private SyntaxNode MappingDeclaration(MappingScope scope) => scope.Lambda?.Syntax
