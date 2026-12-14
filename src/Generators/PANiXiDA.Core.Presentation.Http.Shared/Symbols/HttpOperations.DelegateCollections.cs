@@ -55,7 +55,7 @@ internal static partial class HttpOperations
             return false;
         }
 
-        return declaration.Block.DescendantNodes().OfType<IdentifierNameSyntax>()
+        return declaration.Scope.DescendantNodes().OfType<IdentifierNameSyntax>()
             .Where(identifier => identifier.Identifier.ValueText == local.Local.Name)
             .Select(identifier => declaration.Model.GetOperation(identifier, cancellationToken)).OfType<ILocalReferenceOperation>()
             .Where(reference => HttpSymbols.Same(reference.Local, local.Local))

@@ -37,6 +37,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("PollConditionalTasks(true);", "AggregateException", false)]
     [InlineData("PollConditionalTasks(false);", "AggregateException", true)]
     [InlineData("PollConditionalTasks(Environment.TickCount > 0);", "AggregateException", true)]
+    [InlineData("Task.WhenAll(CreateFaultedTasks()).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(ForwardTasks(true)).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(ForwardTasks(false)).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll((Task[])[.. ForwardTasks(true)]).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(RecursiveTasks()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterTaskCollectionSpread(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 }

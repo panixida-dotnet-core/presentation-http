@@ -13,7 +13,7 @@ internal static partial class HttpOperations
             return null;
         }
 
-        return OnlyReadsTaskCollection(declaration.Block, declaration.Model, local.Local, local, cancellationToken)
+        return OnlyReadsTaskCollection(declaration.Scope, declaration.Model, local.Local, local, cancellationToken)
             ? declaration.Model.GetOperation(initializer, cancellationToken) : null;
     }
 

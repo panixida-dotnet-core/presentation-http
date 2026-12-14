@@ -130,6 +130,16 @@ public sealed partial class HttpRegistrationTests
                 _ => Array.Empty<Task>()
             });
 
+            private static Task[] CreateFaultedTasks() => [Task.FromException(new InvalidOperationException())];
+
+            private static Task[] CreateTasks(bool fail) => fail ? [FailAsync()] : [Task.CompletedTask];
+
+            private static Task[] ForwardTasks(bool fail) => CreateTasks(fail);
+
+            private static Task[] RecursiveTasks() => ForwardRecursiveTasks();
+
+            private static Task[] ForwardRecursiveTasks() => RecursiveTasks();
+
             private static Task JoinCoalescedTasks(Task[]? tasks) => Task.WhenAll(tasks ?? new[] { FailAsync() });
 
             private static Task JoinCoalescedSequence(System.Collections.Generic.IEnumerable<Task>? tasks) =>

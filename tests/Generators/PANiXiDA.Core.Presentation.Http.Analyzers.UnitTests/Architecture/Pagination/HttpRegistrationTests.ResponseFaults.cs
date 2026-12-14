@@ -62,6 +62,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(ForwardTasks(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.WhenAll(ForwardTasks(false)).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll((Task[])[.. ForwardTasks(true)]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.WhenAll(RecursiveTasks()).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("JoinConditionalTasks(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("JoinConditionalTasks(false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("JoinConditionalSpread(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -181,6 +185,14 @@ public sealed partial class HttpRegistrationTests
             private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task[] CreateTasks(bool fail) => fail ? [FailAsync()] : [Task.CompletedTask];
+
+            private static Task[] ForwardTasks(bool fail) => CreateTasks(fail);
+
+            private static Task[] RecursiveTasks() => ForwardRecursiveTasks();
+
+            private static Task[] ForwardRecursiveTasks() => RecursiveTasks();
 
             private static Task JoinConditionalTasks(bool fail) => Task.WhenAll(fail ? new[] { FailAsync() } : Array.Empty<Task>());
 

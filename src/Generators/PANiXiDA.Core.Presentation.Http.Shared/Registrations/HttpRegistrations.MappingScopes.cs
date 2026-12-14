@@ -173,7 +173,7 @@ internal sealed partial class HttpRegistrations
         while (true)
         {
             var operand = Origin(value.Operation, resolveLocals: false, retainValueConversions: true)!;
-            if (operand is ILocalReferenceOperation local && HttpOperations.LocalValue(local, cancellationToken) is { } initializer)
+            if (operand is ILocalReferenceOperation local && HttpOperations.LocalValue(local, cancellationToken, includeSwitchSections: true) is { } initializer)
             {
                 value = new ScopedOperation(DeclaringScope(value.Scope, (IMethodSymbol)local.Local.ContainingSymbol), initializer);
             }

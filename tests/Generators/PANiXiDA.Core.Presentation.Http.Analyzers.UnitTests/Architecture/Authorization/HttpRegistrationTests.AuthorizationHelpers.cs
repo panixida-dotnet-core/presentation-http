@@ -38,6 +38,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "if (!new RuntimeChoice()) Forward(builder);", true)]
     [InlineData("false", "if (new RuntimeChoice()) Forward(builder);", true)]
     [InlineData("true", "if (enabled) goto Register; return; Register: Forward(builder);", true)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = builder.MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization(); break; }", false)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = builder.MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) break; route.RequireAuthorization(); break; }", true)]
     public async Task BoundMappingHelperCalls(string argument, string mapping, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -120,6 +122,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("true", "if (enabled) { if (enabled) route.RequireAuthorization(); }", false)]
     [InlineData("true", "if (!enabled) return; if (enabled) route.RequireAuthorization();", false)]
     [InlineData("true", "if (enabled) { if (Environment.TickCount > 0) return; route.RequireAuthorization(); }", true)]
+    [InlineData("true", "switch (enabled) { case true: route.RequireAuthorization(); break; }", false)]
+    [InlineData("false", "switch (enabled) { case true: route.RequireAuthorization(); break; }", true)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: route.RequireAuthorization(); break; }", true)]
+    [InlineData("false", "switch (enabled) { case true: break; default: { route.RequireAuthorization(); } break; }", false)]
+    [InlineData("true", "switch (enabled) { case true when Environment.TickCount > 0: route.RequireAuthorization(); break; default: break; }", true)]
+    [InlineData("true", "switch (enabled) { case true when !enabled: break; case true: route.RequireAuthorization(); break; }", false)]
+    [InlineData("true", "switch (enabled) { case true when Environment.TickCount > 0: case true: route.RequireAuthorization(); break; }", false)]
+    [InlineData("true", "switch (enabled) { case true: if (enabled) break; route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "switch (enabled) { case true: if (!enabled) return; route.RequireAuthorization(); break; }", false)]
     public async Task BoundAuthorizationHelperEntry(string argument, string policy, bool missing)
     {
         using var workspace = new HttpWorkspace();

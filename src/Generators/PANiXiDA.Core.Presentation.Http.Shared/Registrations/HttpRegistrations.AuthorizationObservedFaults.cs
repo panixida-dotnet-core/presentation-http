@@ -42,7 +42,7 @@ internal sealed partial class HttpRegistrations
 
         if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
         {
-            return HttpOperations.ObservedAggregateTaskMembers(invocation, symbols.Compilation, origin.Scope, MappingTaskCollectionParameter,
+            return HttpOperations.ObservedAggregateTaskMembers(invocation, symbols.Compilation, origin.Scope, MappingTaskCollectionSources,
                     (operand, scope) => BoundMappingOperand(scope, operand), cancellationToken)
                 .SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation)));
         }
@@ -54,6 +54,14 @@ internal sealed partial class HttpRegistrations
         ? MappingFaultsBefore(scope).Select(fault => fault.Type)
         : ReachableReturnedValues(scope).SelectMany(ObservedTaskFaultTypes);
 
-    private (IOperation Operation, MappingScope Scope)? MappingTaskCollectionParameter(IParameterReferenceOperation parameter, MappingScope scope) =>
-        ParameterSource(scope, parameter) is { } source ? (source.Operation, source.Scope) : null;
+    private IEnumerable<(IOperation Operation, MappingScope Scope)> MappingTaskCollectionSources(IOperation operation, MappingScope scope)
+    {
+        if (operation is IParameterReferenceOperation parameter)
+        {
+            return ParameterSource(scope, parameter) is { } source ? [(source.Operation, source.Scope)] : [];
+        }
+
+        return ResultScopes(FaultSources(scope, (IInvocationOperation)operation)).SelectMany(ReachableReturnedValues)
+            .Select(value => (value.Operation, value.Scope));
+    }
 }

@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -63,21 +64,36 @@ internal sealed partial class HttpRegistrations
             && EntryReachesBlockStatement(block, statement, scope, model) => block,
         IfStatementSyntax branch => EntryCondition(branch, scope, model) is true ? branch : null,
         ElseClauseSyntax otherwise => SelectedElseContainer((IfStatementSyntax)otherwise.Parent!, scope, model),
+        SwitchSectionSyntax section => SelectedSwitchContainer(section, statement, scope, model),
         _ => null
     };
 
     private IfStatementSyntax? SelectedElseContainer(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
         EntryCondition(branch, scope, model) is false ? branch : null;
 
-    private bool EntryReachesBlockStatement(BlockSyntax block, StatementSyntax statement, MappingScope scope, SemanticModel model)
+    private SwitchStatementSyntax? SelectedSwitchContainer(SwitchSectionSyntax section, StatementSyntax statement, MappingScope scope, SemanticModel model)
     {
-        var index = block.Statements.IndexOf(statement);
-        return index == 0 || IsContinuousRegion(model.AnalyzeControlFlow(block.Statements[0], block.Statements[index - 1]), nested: false,
-            isReachableExit: exit => IsReachableMappingExit(block, exit, scope, model));
+        var selection = (SwitchStatementSyntax)section.Parent!;
+        var operation = (ISwitchOperation)model.GetOperation(selection, cancellationToken)!;
+        var chosen = HttpOperations.ReachableSwitchLabels(operation, operand => BoundMappingOperand(scope, operand))
+            .Where(path => path.Section is not null || path.Guard is null)
+            .All(path => path.Section?.Syntax.Span == section.Span);
+        return chosen && EntryReachesStatements(section.Statements, statement, selection, scope, model) ? selection : null;
     }
 
-    private bool IsReachableMappingExit(BlockSyntax block, SyntaxNode exit, MappingScope scope, SemanticModel model) =>
-        HttpOperations.IsBoundReachable(model.GetOperation(block, cancellationToken)!, exit, operand => BoundMappingOperand(scope, operand));
+    private bool EntryReachesBlockStatement(BlockSyntax block, StatementSyntax statement, MappingScope scope, SemanticModel model) =>
+        EntryReachesStatements(block.Statements, statement, block, scope, model);
+
+    private bool EntryReachesStatements(SyntaxList<StatementSyntax> statements, StatementSyntax statement, SyntaxNode container, MappingScope scope,
+        SemanticModel model)
+    {
+        var index = statements.IndexOf(statement);
+        return index == 0 || IsContinuousRegion(model.AnalyzeControlFlow(statements[0], statements[index - 1]), nested: false,
+            isReachableExit: exit => IsReachableMappingExit(container, exit, scope, model));
+    }
+
+    private bool IsReachableMappingExit(SyntaxNode container, SyntaxNode exit, MappingScope scope, SemanticModel model) =>
+        HttpOperations.IsBoundReachable(model.GetOperation(container, cancellationToken)!, exit, operand => BoundMappingOperand(scope, operand));
 
     private bool? EntryCondition(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
         HttpOperations.BoundBoolean(model.GetOperation(branch.Condition, cancellationToken), operand => BoundMappingOperand(scope, operand));

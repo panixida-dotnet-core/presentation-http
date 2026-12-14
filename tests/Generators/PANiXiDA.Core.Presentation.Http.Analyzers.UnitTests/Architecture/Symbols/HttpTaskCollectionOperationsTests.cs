@@ -24,7 +24,7 @@ public sealed class HttpTaskCollectionOperationsTests
         var call = model.GetOperation(invocation, HttpWorkspace.Token).ShouldBeAssignableTo<IInvocationOperation>().ShouldNotBeNull();
 
         var members = HttpOperations.ObservedAggregateTaskMembers(call, model.Compilation, false,
-            static (parameter, scope) => (parameter, scope), static (value, _) => value, HttpWorkspace.Token);
+            static (parameter, scope) => [(parameter, scope)], static (value, _) => value, HttpWorkspace.Token);
 
         members.ShouldBeEmpty();
     }

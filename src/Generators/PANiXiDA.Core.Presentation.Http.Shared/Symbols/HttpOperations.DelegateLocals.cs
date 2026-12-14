@@ -14,7 +14,8 @@ internal static partial class HttpOperations
             return null;
         }
 
-        var (model, variable, statement, block) = declaration;
+        var (model, variable, statement, owner) = declaration;
+        var block = (BlockSyntax)owner;
         var invocation = local.Syntax.Ancestors().OfType<StatementSyntax>()
             .First(candidate => candidate.Parent!.Span == block.Span);
         if (!HttpSymbols.Same(local.Local.ContainingSymbol, model.GetEnclosingSymbol(local.Syntax.SpanStart, cancellationToken))

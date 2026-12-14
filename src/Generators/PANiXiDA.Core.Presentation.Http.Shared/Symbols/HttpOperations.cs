@@ -94,17 +94,19 @@ internal static partial class HttpOperations
         return HttpSymbols.Same(declaration.IsExtension ? declaration.ContainingType : declaration, type);
     }
 
-    internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken, ExpressionStatementSyntax? compoundWrite = null)
+    internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken,
+        ExpressionStatementSyntax? compoundWrite = null, bool includeSwitchSections = false)
     {
-        if (LocalDeclaration(local, cancellationToken) is not { } declaration
+        if (LocalDeclaration(local, cancellationToken, includeSwitchSections) is not { } declaration
             || declaration.Variable.Initializer?.Value is not { } value)
         {
             return null;
         }
 
-        var currentWrite = compoundWrite?.Parent == declaration.Block
+        var currentWrite = compoundWrite?.Parent == declaration.Scope
             && declaration.Model.AnalyzeControlFlow(declaration.Statement, compoundWrite).EntryPoints.IsEmpty ? local.Syntax : null;
-        if (!AreReferencesReadOnly(local.Local, declaration.Block, declaration.Model, cancellationToken, currentWrite))
+        var readScope = declaration.Scope is SwitchSectionSyntax section ? section.Parent! : declaration.Scope;
+        if (!AreReferencesReadOnly(local.Local, readScope, declaration.Model, cancellationToken, currentWrite))
         {
             return null;
         }
@@ -117,22 +119,27 @@ internal static partial class HttpOperations
         return declaration.Model.GetOperation(value, cancellationToken);
     }
 
-    private static (SemanticModel Model, VariableDeclaratorSyntax Variable, LocalDeclarationStatementSyntax Statement, BlockSyntax Block)?
-        LocalDeclaration(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    private static (SemanticModel Model, VariableDeclaratorSyntax Variable, LocalDeclarationStatementSyntax Statement, SyntaxNode Scope)?
+        LocalDeclaration(ILocalReferenceOperation local, CancellationToken cancellationToken, bool includeSwitchSections = false)
     {
         var model = local.SemanticModel;
         if (model is null || local.Local.DeclaringSyntaxReferences.Length != 1
             || local.Local.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not VariableDeclaratorSyntax
             {
-                Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } statement
+                Parent.Parent: LocalDeclarationStatementSyntax statement
             } variable
-            || statement.SyntaxTree != local.Syntax.SyntaxTree || statement.SpanStart >= local.Syntax.SpanStart
-            || !block.Span.Contains(local.Syntax.Span))
+            || statement.SyntaxTree != local.Syntax.SyntaxTree || statement.SpanStart >= local.Syntax.SpanStart)
         {
             return null;
         }
 
-        return (model, variable, statement, block);
+        var scope = statement.Parent is SwitchSectionSyntax section && includeSwitchSections ? (SyntaxNode)section : statement.Parent as BlockSyntax;
+        if (scope is null || !scope.Span.Contains(local.Syntax.Span))
+        {
+            return null;
+        }
+
+        return (model, variable, statement, scope);
     }
 
     internal static bool IsUnmodified(IParameterReferenceOperation reference, CancellationToken cancellationToken)
