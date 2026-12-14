@@ -82,7 +82,7 @@ internal sealed partial class HttpResultPayloads
         ConditionalAccessExpressionSyntax access => !required || node == access.Expression,
         WhileStatementSyntax loop => node == loop.Condition || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required),
         ForStatementSyntax loop => RunsForLoopRegion(loop, node, model, scope, required),
-        CatchClauseSyntax clause => !required && (node == clause.Filter || ResponseCatchCanRun(clause, model, scope)),
+        CatchClauseSyntax clause => IsResponseCatchRegion(clause, node, model, scope, required),
         SwitchSectionSyntax or SwitchExpressionArmSyntax or CommonForEachStatementSyntax => !required,
         BinaryExpressionSyntax binary when binary.Right == node && binary.IsKind(SyntaxKind.CoalesceExpression) =>
             scope.SelectedResultBranch(binary) is { } selected ? node.Span.Contains(selected.Span) : !required,
@@ -90,6 +90,9 @@ internal sealed partial class HttpResultPayloads
             or SyntaxKind.LogicalOrExpression => RunsWithLogicalRight(binary, model, scope, required),
         _ => true
     };
+
+    private bool IsResponseCatchRegion(CatchClauseSyntax clause, SyntaxNode node, SemanticModel model, ResponseScope scope, bool required) =>
+        !required && (node == clause.Filter || ResponseCatchCanRun(clause, model, scope));
 
     private bool IsSelectedResponseBranch(ExpressionSyntax condition, bool whenTrue, SemanticModel model, ResponseScope scope, bool required)
     {
