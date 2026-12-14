@@ -11,16 +11,15 @@ internal sealed partial class HttpResultPayloads
     private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope)
     {
         var inspected = new List<ResponseScope>();
-        return ResponseNodes(declaration).Any(site => site is (ThrowStatementSyntax or ExpressionSyntax)
-            && (site.Span.End < expression.SpanStart
+        return ResponseNodes(declaration).Any(site => site is ThrowStatementSyntax or ThrowExpressionSyntax ? PrecedesEffect(site)
+            : site is ExpressionSyntax && model.GetOperation(site, cancellationToken) is { } call && HttpOperations.IsSourceCall(call)
+                && !IsInsideNameOf(call) && PrecedesEffect(HttpOperations.SourceCallSite(call))
+                && ResponseHelperCanFault(new ResponseInvocation(call, scope, matchesAnyTarget: true), inspected));
+
+        bool PrecedesEffect(SyntaxNode site) => (site.Span.End < expression.SpanStart
                 || expression is ExpressionSyntax && expression.Span.Contains(site.Span) && expression.Span != site.Span)
             && !RunsInFinallyAfter(expression, site) && !HandlesResponseFault(site, expression)
-            && (site is ThrowStatementSyntax or ThrowExpressionSyntax ? IsReachable(site)
-                : model.GetOperation(site, cancellationToken) is { } call && HttpOperations.IsSourceCall(call)
-                    && !IsInsideNameOf(call) && IsReachable(site)
-                    && ResponseHelperCanFault(new ResponseInvocation(call, scope, matchesAnyTarget: true), inspected)));
-
-        bool IsReachable(SyntaxNode site) => IsResponseExpression(site, declaration, expression, model, scope, required: false);
+            && IsResponseExpression(site, declaration, expression, model, scope, required: false);
     }
 
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected) =>

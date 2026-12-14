@@ -101,6 +101,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectBeforeSetter(context);", false)]
     [InlineData("_ = RejectAfterCounterUpdate(context);", true)]
     [InlineData("_ = RejectBeforeCounterUpdate(context);", false)]
+    [InlineData("_ = RejectAfterDeconstructionSetter(context, true);", true)]
+    [InlineData("_ = RejectAfterDeconstructionSetter(context, false);", false)]
+    [InlineData("_ = RejectAfterDeconstructionSetter(context, usePage);", true)]
+    [InlineData("_ = RejectBeforeDeconstructionSetter(context);", false)]
     [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
@@ -409,6 +413,19 @@ public sealed partial class HttpRegistrationTests
             {
                 context.Response.StatusCode = 404;
                 Counter += 1;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterDeconstructionSetter(HttpContext context, bool fail)
+            {
+                (FaultingSetter, _) = (fail, 0);
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectBeforeDeconstructionSetter(HttpContext context)
+            {
+                (FaultingSetter, _) = (true, context.Response.StatusCode = 404);
                 await Task.CompletedTask;
             }
 

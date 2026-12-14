@@ -9,7 +9,7 @@ internal sealed partial class HttpRegistrations
 {
     private IEnumerable<MappingScope> SynchronousFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
         MappingBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, operand => BoundMappingOperand(scope, operand)))
-            .Where(call => OccursBetween(call.Syntax, registration, policy))
+            .Where(call => OccursBetween(HttpOperations.SourceCallSite(call), registration, policy))
             .SelectMany(call => call is IInvocationOperation invocation
                 ? FaultSources(scope, invocation) : InspectFaultSource(scope, call, HttpOperations.SourceMethod(call), scope))
             .Where(source => !HttpSymbols.MethodImplementation(source.Method).IsAsync);

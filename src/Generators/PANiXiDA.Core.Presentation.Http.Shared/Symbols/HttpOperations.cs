@@ -164,8 +164,8 @@ internal static partial class HttpOperations
         return reference.Parent is IAssignmentOperation assignment && assignment.Target == reference
             || reference.Parent is IIncrementOrDecrementOperation
             || reference.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out }
-            || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax or AssignmentExpressionSyntax
-            { Left: TupleExpressionSyntax });
+            || DeconstructionWrite(reference) is not null
+            || identifier.Ancestors().TakeWhile(node => node != scope).Any(node => node is RefExpressionSyntax);
     }
 
     internal static bool SameSyntax(IOperation? left, IOperation right)

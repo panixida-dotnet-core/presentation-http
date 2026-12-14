@@ -68,6 +68,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterCoalescingSetter(route, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterComputedSetter(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterLocalWrites(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionSetter(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionSetter(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterDeconstructionSetter(route, Environment.TickCount > 0); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterNestedDeconstruction(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterNestedDeconstruction(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnknownDeconstruction(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeBeforeDeconstructionSetter(route); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -423,6 +430,31 @@ public sealed partial class HttpRegistrationTests
                 route.RequireAuthorization();
             }
 
+            private static void AuthorizeAfterDeconstructionSetter(RouteHandlerBuilder route, bool fail)
+            {
+                (ThrowingSetter, _) = (fail, 0);
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterNestedDeconstruction(RouteHandlerBuilder route, bool fail)
+            {
+                (_, (ThrowingSetter, _)) = (0, (fail, 0));
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterUnknownDeconstruction(RouteHandlerBuilder route)
+            {
+                (ThrowingSetter, _) = RuntimeValues;
+                route.RequireAuthorization();
+            }
+
+            private static (bool Value, int Other) RuntimeValues => (Environment.TickCount > 0, 0);
+
+            private static void AuthorizeBeforeDeconstructionSetter(RouteHandlerBuilder route)
+            {
+                (ThrowingSetter, _) = (true, route.RequireAuthorization());
+            }
+
             private sealed class ValidationOptions
             {
                 public bool this[bool fail]
@@ -445,6 +477,6 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : [], mapping);
     }
 }

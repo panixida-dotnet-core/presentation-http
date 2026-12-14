@@ -10,7 +10,7 @@ internal static partial class HttpOperations
     internal static bool IsSourceCall(IOperation operation) => !operation.IsImplicit && operation switch
     {
         IInvocationOperation or IObjectCreationOperation { Constructor: not null } => true,
-        IPropertyReferenceOperation { Property.GetMethod: not null } property => ReadsProperty(property),
+        IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod is not null,
         _ => WrittenProperty(operation)?.Property.SetMethod is not null
     };
 
@@ -18,9 +18,12 @@ internal static partial class HttpOperations
     {
         IInvocationOperation invocation => invocation.TargetMethod,
         IObjectCreationOperation creation => creation.Constructor!,
-        IPropertyReferenceOperation property => property.Property.GetMethod!,
+        IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod!,
         _ => WrittenProperty(call)!.Property.SetMethod!
     };
+
+    internal static SyntaxNode SourceCallSite(IOperation call) =>
+        call is IPropertyReferenceOperation property && !ReadsProperty(property) ? DeconstructionWrite(property)!.Syntax : call.Syntax;
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) =>
         WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length
@@ -55,6 +58,7 @@ internal static partial class HttpOperations
     {
         IAssignmentOperation { Target: IPropertyReferenceOperation property } => property,
         IIncrementOrDecrementOperation { Target: IPropertyReferenceOperation property } => property,
+        IPropertyReferenceOperation property when !ReadsProperty(property) && DeconstructionWrite(property) is not null => property,
         _ => null
     };
 
@@ -62,27 +66,10 @@ internal static partial class HttpOperations
     {
         ISimpleAssignmentOperation assignment => assignment.Value,
         ICoalesceAssignmentOperation assignment => assignment.Value,
+        IPropertyReferenceOperation property => DeconstructedValue(property),
         _ => operation
     };
 
-    private static bool ReadsProperty(IPropertyReferenceOperation property)
-    {
-        if (property.Property.ReturnsByRef)
-        {
-            return true;
-        }
-
-        IOperation target = property;
-        while (target.Parent is ITupleOperation tuple)
-        {
-            target = tuple;
-        }
-
-        return target.Parent switch
-        {
-            ISimpleAssignmentOperation assignment => assignment.Target != target,
-            IDeconstructionAssignmentOperation assignment => assignment.Target != target,
-            _ => true
-        };
-    }
+    private static bool ReadsProperty(IPropertyReferenceOperation property) => property.Property.ReturnsByRef
+        || (property.Parent is not ISimpleAssignmentOperation assignment || assignment.Target != property) && DeconstructionWrite(property) is null;
 }

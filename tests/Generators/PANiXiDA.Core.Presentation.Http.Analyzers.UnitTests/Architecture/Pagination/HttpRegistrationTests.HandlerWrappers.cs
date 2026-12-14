@@ -103,6 +103,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "if (select) return " + PageOk + "; return " + OtherOk + ";", true)]
     [InlineData("Enabled", "if (select) return " + PageOk + "; return " + OtherOk + ";", true)]
     [InlineData("false", "if (!select) return " + PageOk + "; return " + OtherOk + ";", false)]
+    [InlineData("true", "(select, _) = (false, 0); if (select) return " + PageOk + "; return " + OtherOk + ";", true)]
     [InlineData("true", "switch (select) { case true: return " + PageOk + "; } return " + OtherOk + ";", false)]
     [InlineData("false", "switch (select) { case true: return " + PageOk + "; } return " + OtherOk + ";", true)]
     [InlineData("true", "try { if (select) return " + PageOk + "; } finally { } return " + OtherOk + ";", false)]
