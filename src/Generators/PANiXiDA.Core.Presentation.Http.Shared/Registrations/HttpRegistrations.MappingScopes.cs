@@ -123,7 +123,8 @@ internal sealed partial class HttpRegistrations
         var definition = HttpSymbols.MethodDefinition(method);
         for (var ancestor = scope; ancestor is not null; ancestor = ancestor.Caller)
         {
-            if (HttpSymbols.Same(HttpSymbols.MethodDefinition(ancestor.Method), definition)
+            if (HttpOperations.SuppressesTypeInitializer(method, ancestor.Method)
+                || HttpSymbols.Same(HttpSymbols.MethodDefinition(ancestor.Method), definition)
                 && SameMappingCall(ancestor, scope, call)
                 && (method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction)
                     || SameMappingClosure(ancestor.LexicalParent!, lexicalScope)))

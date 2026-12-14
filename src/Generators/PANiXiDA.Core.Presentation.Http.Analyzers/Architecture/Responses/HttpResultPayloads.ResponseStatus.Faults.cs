@@ -19,6 +19,7 @@ internal sealed partial class HttpResultPayloads
 
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
         InspectResponseInvocation(invocation, inspected, target => !target.Method.IsAsync
+            && !inspected.Append(invocation.Scope).Any(active => HttpOperations.SuppressesTypeInitializer(target.Method, active.Method))
             && InspectResponseMethod(target, inspected, declaration => HasResponseFault(declaration,
                 symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, _ => true,
                 (site, type) => !HandlesResponseFault(site, declaration, type)

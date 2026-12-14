@@ -13,7 +13,18 @@ internal static partial class HttpOperations
         var (sourceOperator, first, second, lifted) = SourceOperator(operation);
         if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve)))
         {
-            yield return (operation, sourceOperator);
+            foreach (var target in ExecutedMethods(sourceOperator, compilation))
+            {
+                yield return (operation, target);
+            }
+        }
+
+        if (operation is IFieldReferenceOperation { Field: { IsStatic: true, IsConst: false } field })
+        {
+            foreach (var initializer in field.ContainingType.StaticConstructors)
+            {
+                yield return (operation, initializer);
+            }
         }
 
         if (OrdinarySourceMethod(operation) is { } method)
@@ -36,8 +47,15 @@ internal static partial class HttpOperations
         _ => WrittenProperty(call)?.Property.SetMethod
     };
 
-    internal static SyntaxNode SourceCallSite(IOperation call) =>
-        call is IPropertyReferenceOperation property && !ReadsProperty(property) ? DeconstructionWrite(property)!.Syntax : call.Syntax;
+    internal static SyntaxNode SourceCallSite(IOperation call) => call switch
+    {
+        IPropertyReferenceOperation property when !ReadsProperty(property) => DeconstructionWrite(property)!.Syntax,
+        IFieldReferenceOperation field => FieldAccessSite(field),
+        _ => call.Syntax
+    };
+
+    private static SyntaxNode FieldAccessSite(IFieldReferenceOperation field) => field.Parent is ISimpleAssignmentOperation assignment && assignment.Target == field
+        ? assignment.Syntax : DeconstructionWrite(field)?.Syntax ?? field.Syntax;
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter, CancellationToken cancellationToken) => call switch
     {
