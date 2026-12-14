@@ -135,6 +135,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeInFinally(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "FailInFinally(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "FailBeforeFinally(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCollectionBuilder(route); } catch (InvalidOperationException) { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCollectionBuilder(route); } catch (ArgumentException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterValidCollection(route); } catch (InvalidOperationException) { }", false)]
     public async Task SynchronousAuthorizationFaults(string mapping, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -363,6 +366,20 @@ public sealed partial class HttpRegistrationTests
             private static ref int RefValidation
             {
                 get { throw new InvalidOperationException(); }
+            }
+
+            {{CollectionBuilderFixtures}}
+
+            private static void AuthorizeAfterCollectionBuilder(RouteHandlerBuilder route)
+            {
+                FaultingCollection values = [1];
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterValidCollection(RouteHandlerBuilder route)
+            {
+                CompletedCollection values = [1];
+                route.RequireAuthorization();
             }
 
             private static void AuthorizeInFinally(RouteHandlerBuilder route)

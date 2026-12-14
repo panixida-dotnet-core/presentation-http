@@ -125,6 +125,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).WaitAsync(TimeSpan.Zero).GetAwaiter().GetResult();", "TimeoutException", false)]
     [InlineData("Task.WhenAll(Array.Empty<Task>()).WaitAsync(Timeout.InfiniteTimeSpan).GetAwaiter().GetResult();", "TimeoutException", false)]
     [InlineData("FakeFactory.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("StoredTasks.Failure.GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("StoredTasks.Alias.Wait();", "AggregateException", true)]
+    [InlineData("StoredTasks.Reassigned.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("StoredTasks.Mutable.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("StoredTasks.Uninitialized.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new StoredTaskInstance().Failure.GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new StoredTaskInput(false).Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("new StoredTaskReset().Failure.GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 
@@ -221,6 +230,8 @@ public sealed partial class HttpRegistrationTests
             private static void FailScheduled() => throw new InvalidOperationException();
 
             private static async void FailScheduledAsyncVoid() => await FailAsync();
+
+            {{ObservedTaskFieldFixtures}}
 
             private static Task FailedObservation => Choose(true);
 

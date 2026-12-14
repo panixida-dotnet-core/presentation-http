@@ -32,6 +32,18 @@ internal static partial class HttpOperations
             ? receiverType.FindImplementationForInterfaceMember(method) as IMethodSymbol
             : method;
 
+    internal static bool IsNonEmptyArray(IOperation? operation, Func<IOperation, IOperation> resolve)
+    {
+        var collection = operation is null ? null : Unwrap(resolve(operation));
+        return collection switch
+        {
+            IArrayCreationOperation array => array.DimensionSizes.All(size => BoundConstant(size, resolve).Value is int length && length > 0),
+            ICollectionExpressionOperation { Type: IArrayTypeSymbol } expression =>
+                !expression.Elements.IsEmpty && expression.Elements.All(element => element is not ISpreadOperation),
+            _ => false
+        };
+    }
+
     private static bool IsEmptyEnumeration(IOperation collection, Func<IOperation, IOperation> resolve) => collection switch
     {
         IArrayCreationOperation array => array.DimensionSizes.Any(size => BoundConstant(size, resolve).Value is 0),

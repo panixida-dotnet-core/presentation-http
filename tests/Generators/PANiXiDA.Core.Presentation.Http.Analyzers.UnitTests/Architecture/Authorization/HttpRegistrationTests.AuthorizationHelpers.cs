@@ -149,6 +149,17 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Environment.TickCount > 0", "for (; enabled;) { route.RequireAuthorization(); break; }", true)]
     [InlineData("true", "for (;;) { route.RequireAuthorization(); break; }", false)]
     [InlineData("true", "for (; enabled;) { if (enabled) break; route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "foreach (var item in new[] { 0 }) { route.RequireAuthorization(); }", false)]
+    [InlineData("true", "foreach (var item in new int[1]) route.RequireAuthorization();", false)]
+    [InlineData("false", "foreach (var item in new int[0]) route.RequireAuthorization();", true)]
+    [InlineData("true", "foreach (var item in new int[Environment.TickCount]) route.RequireAuthorization();", true)]
+    [InlineData("true", "foreach (var item in new[] { 0 }) { if (enabled) continue; route.RequireAuthorization(); }", true)]
+    [InlineData("true", "foreach (var (left, right) in new[] { (0, 0) }) route.RequireAuthorization();", false)]
+    [InlineData("true", "int[] values = [0]; foreach (var item in values) route.RequireAuthorization();", false)]
+    [InlineData("true", "int[] values = []; foreach (var item in values) route.RequireAuthorization();", true)]
+    [InlineData("true", "int[] values = [.. Array.Empty<int>()]; foreach (var item in values) route.RequireAuthorization();", true)]
+    [InlineData("true", "System.Collections.Generic.List<int> values = []; foreach (var item in values) route.RequireAuthorization();", true)]
+    [InlineData("true", "foreach (var item in Array.Empty<int>()) route.RequireAuthorization();", true)]
     public async Task BoundAuthorizationHelperEntry(string argument, string policy, bool missing)
     {
         using var workspace = new HttpWorkspace();

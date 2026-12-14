@@ -68,6 +68,7 @@ internal sealed partial class HttpRegistrations
         DoStatementSyntax loop => loop,
         WhileStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
         ForStatementSyntax loop when EntryCondition(loop.Condition, scope, model) is true => loop,
+        CommonForEachStatementSyntax loop when EntryReachesArrayLoop(loop, scope, model) => loop,
         FinallyClauseSyntax clause => (TryStatementSyntax)clause.Parent!,
         _ => null
     };
@@ -98,6 +99,9 @@ internal sealed partial class HttpRegistrations
 
     private bool IsReachableMappingExit(SyntaxNode container, SyntaxNode exit, MappingScope scope, SemanticModel model) =>
         HttpOperations.IsBoundReachable(model.GetOperation(container, cancellationToken)!, exit, operand => BoundMappingOperand(scope, operand));
+
+    private bool EntryReachesArrayLoop(CommonForEachStatementSyntax loop, MappingScope scope, SemanticModel model) =>
+        HttpOperations.IsNonEmptyArray(model.GetOperation(loop.Expression, cancellationToken), operand => BoundMappingOperand(scope, operand));
 
     private bool? EntryCondition(ExpressionSyntax? expression, MappingScope scope, SemanticModel model) => expression is null ? true
         : HttpOperations.BoundBoolean(model.GetOperation(expression, cancellationToken), operand => BoundMappingOperand(scope, operand));

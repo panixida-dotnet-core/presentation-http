@@ -174,7 +174,7 @@ internal static partial class HttpOperations
         return true;
     }
 
-    private static bool IsWriteReference(IOperation reference, IdentifierNameSyntax identifier, SyntaxNode scope)
+    private static bool IsWriteReference(IOperation reference, SyntaxNode identifier, SyntaxNode scope)
     {
         return reference.Parent is IAssignmentOperation assignment && assignment.Target == reference
             || reference.Parent is IIncrementOrDecrementOperation

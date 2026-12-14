@@ -62,6 +62,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("StoredTasks.Failure.GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("StoredTasks.Alias.Wait(); " + RejectResponse, "", true)]
+    [InlineData("StoredTasks.Reassigned.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("StoredTasks.Mutable.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("RecursiveTasksFields.First.GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("FaultingCollection values = [1]; " + RejectResponse, "", true)]
+    [InlineData("CompletedCollection values = [1]; " + RejectResponse, "", false)]
     [InlineData("Task.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("try { Task.Delay(Timeout.Infinite, new CancellationToken(true)).GetAwaiter().GetResult(); } catch (OperationCanceledException) { } " + RejectResponse, "", false)]
     [InlineData("_ = Task.Delay(Timeout.Infinite, new CancellationToken(true)); " + RejectResponse, "", false)]
@@ -238,6 +245,10 @@ public sealed partial class HttpRegistrationTests
                 await Task.CompletedTask;
                 return Choose(fail);
             }
+
+            {{ObservedTaskFieldFixtures}}
+
+            {{CollectionBuilderFixtures}}
 
             private static Task FailedObservation => Choose(true);
 

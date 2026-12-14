@@ -8,6 +8,10 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Symbo
 
 public sealed class HttpLocalValueOperationsTests
 {
+    [Fact(DisplayName = "An unresolved collection cannot prove a first iteration")]
+    public void MissingArrayCollection() =>
+        HttpOperations.IsNonEmptyArray(null, static operation => operation).ShouldBeFalse();
+
     [Theory(DisplayName = "A switch local is resolved only in its own section when permitted")]
     [InlineData(false, false, false)]
     [InlineData(true, false, true)]

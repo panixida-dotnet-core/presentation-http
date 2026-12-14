@@ -7,7 +7,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 internal sealed partial class HttpResultPayloads
 {
     private bool ObservedScheduledResponseCanFault(IInvocationOperation call, ResponseScope origin, List<ResponseScope> inspected,
-        Func<HttpOperations.FaultType, bool> escapes, int resultDepth)
+        Func<HttpOperations.FaultType, bool> escapes, HttpOperations.TaskObservation observation)
     {
         var compilation = symbols.Compilation;
         var (callback, flattens, cancellation) = HttpOperations.ScheduledTask(call, compilation, operand => ResponseArgumentOrigin(operand, origin));
@@ -29,9 +29,9 @@ internal sealed partial class HttpResultPayloads
             return true;
         }
 
-        var depth = flattens ? resultDepth : resultDepth - 1;
+        var returnedObservation = flattens ? observation : observation.WithResultDepth(observation.ResultDepth - 1);
         var returned = new ResponseInvocation(call, origin, readsReturnValue: true, matchesAnyTarget: true);
-        return depth >= 0 && InspectResponseDelegate(callback, origin, returned, inspected,
-            target => InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes, depth)));
+        return returnedObservation.ResultDepth >= 0 && InspectResponseDelegate(callback, origin, returned, inspected,
+            target => InspectResponseMethod(target, inspected, declaration => ObservedResponseMethodCanFault(declaration, target, inspected, escapes, returnedObservation)));
     }
 }

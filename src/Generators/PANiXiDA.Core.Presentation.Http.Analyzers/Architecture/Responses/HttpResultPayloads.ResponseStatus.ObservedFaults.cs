@@ -18,37 +18,42 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ObservedResponseTaskCanFault(IOperation observedTask, ResponseScope scope, List<ResponseScope> inspected,
-        Func<HttpOperations.FaultType, bool> escapes, int resultDepth = 0)
+        Func<HttpOperations.FaultType, bool> escapes, HttpOperations.TaskObservation observation = default)
     {
         var (operation, origin) = ResolveResponseArgument(observedTask, scope);
-        if (resultDepth > 0 && HttpOperations.FrameworkTaskResult(operation, symbols.Compilation) is { } result)
+        if (HttpOperations.ObservedTaskField(operation, symbols.Compilation, observation, cancellationToken) is { } field)
         {
-            return ObservedResponseTaskCanFault(result, origin, inspected, escapes, resultDepth - 1);
+            return ObservedResponseTaskCanFault(field.Value, origin, inspected, escapes, field.Observation);
+        }
+
+        if (observation.ResultDepth > 0 && HttpOperations.FrameworkTaskResult(operation, symbols.Compilation) is { } result)
+        {
+            return ObservedResponseTaskCanFault(result, origin, inspected, escapes, observation.WithResultDepth(observation.ResultDepth - 1));
         }
 
         if (HttpOperations.TaskValueAlternatives(operation, symbols.Compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } alternatives)
         {
-            return alternatives.Any(value => ObservedResponseTaskCanFault(value, origin, inspected, escapes, resultDepth));
+            return alternatives.Any(value => ObservedResponseTaskCanFault(value, origin, inspected, escapes, observation));
         }
 
         return operation is IInvocationOperation call
-            ? ObservedResponseInvocationCanFault(call, origin, inspected, escapes, resultDepth)
-            : ObservedResponseSourceCanFault(operation, origin, inspected, escapes, resultDepth);
+            ? ObservedResponseInvocationCanFault(call, origin, inspected, escapes, observation)
+            : ObservedResponseSourceCanFault(operation, origin, inspected, escapes, observation);
     }
 
     private bool ObservedResponseInvocationCanFault(IInvocationOperation call, ResponseScope origin, List<ResponseScope> inspected,
-        Func<HttpOperations.FaultType, bool> escapes, int resultDepth)
+        Func<HttpOperations.FaultType, bool> escapes, HttpOperations.TaskObservation observation)
     {
         var compilation = symbols.Compilation;
         if (HttpOperations.FrameworkUnwrappedTask(call, compilation) is { } outer)
         {
-            return ObservedResponseTaskCanFault(outer, origin, inspected, escapes, resultDepth + 1);
+            return ObservedResponseTaskCanFault(outer, origin, inspected, escapes, observation.WithResultDepth(observation.ResultDepth + 1));
         }
 
         if (HttpOperations.ObservedAsyncWait(call, compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } wait)
         {
             return wait.Faults.Any(escapes)
-                || wait.Task is { } receiverTask && ObservedResponseTaskCanFault(receiverTask, origin, inspected, escapes, resultDepth);
+                || wait.Task is { } receiverTask && ObservedResponseTaskCanFault(receiverTask, origin, inspected, escapes, observation);
         }
 
         if (HttpOperations.FrameworkTaskFault(call, compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } fault)
@@ -58,7 +63,7 @@ internal sealed partial class HttpResultPayloads
 
         if (HttpOperations.IsFrameworkTaskRun(call, compilation))
         {
-            return ObservedScheduledResponseCanFault(call, origin, inspected, escapes, resultDepth);
+            return ObservedScheduledResponseCanFault(call, origin, inspected, escapes, observation);
         }
 
         if (HttpOperations.IsTaskAggregate(call, compilation))
@@ -67,20 +72,20 @@ internal sealed partial class HttpResultPayloads
                     (source, memberScope) => ResponseTaskCollectionSources(source, memberScope, inspected),
                     ResponseArgumentOrigin, cancellationToken)
                 .Any(member => HttpOperations.ResolveLocalValue(member.Operation, cancellationToken) is { } value
-                    && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
+                    && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes, observation.WithResultDepth(0)));
         }
 
-        return ObservedResponseSourceCanFault(call, origin, inspected, escapes, resultDepth);
+        return ObservedResponseSourceCanFault(call, origin, inspected, escapes, observation);
     }
 
     private bool ObservedResponseSourceCanFault(IOperation operation, ResponseScope origin, List<ResponseScope> inspected,
-        Func<HttpOperations.FaultType, bool> escapes, int resultDepth) =>
+        Func<HttpOperations.FaultType, bool> escapes, HttpOperations.TaskObservation observation) =>
         InspectObservedResponseSource(operation, origin, inspected,
             target => InspectResponseMethod(target, inspected, declaration =>
-                ObservedResponseMethodCanFault(declaration, target, inspected, escapes, resultDepth)));
+                ObservedResponseMethodCanFault(declaration, target, inspected, escapes, observation)));
 
     private bool ObservedResponseMethodCanFault(SyntaxNode declaration, ResponseScope target, List<ResponseScope> inspected,
-        Func<HttpOperations.FaultType, bool> escapes, int resultDepth)
+        Func<HttpOperations.FaultType, bool> escapes, HttpOperations.TaskObservation observation)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var asynchronous = HttpSymbols.MethodImplementation(target.Method).IsAsync;
@@ -89,8 +94,8 @@ internal sealed partial class HttpResultPayloads
             return true;
         }
 
-        return (!asynchronous || resultDepth > 0) && ResponseReturnValues(ResponseBody(declaration, model), target)
-            .Any(value => ObservedResponseTaskCanFault(value, target, inspected, escapes, asynchronous ? resultDepth - 1 : resultDepth));
+        return (!asynchronous || observation.ResultDepth > 0) && ResponseReturnValues(ResponseBody(declaration, model), target)
+            .Any(value => ObservedResponseTaskCanFault(value, target, inspected, escapes, asynchronous ? observation.WithResultDepth(observation.ResultDepth - 1) : observation));
     }
 
     private bool ObservedResponseBodyCanFault(SyntaxNode declaration, SemanticModel model, ResponseScope target, List<ResponseScope> inspected,
