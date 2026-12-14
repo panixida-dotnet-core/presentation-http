@@ -27,7 +27,8 @@ internal sealed partial class HttpResultPayloads
             return false;
         }
 
-        if (!required && target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope, onAllPaths: true))
+        if (!required && (IsSkippedByBoundLoop(expression, declaration, model, scope)
+            || target == declaration && scope.Invocation is not null && CanReturnBefore(expression, declaration, model, scope, onAllPaths: true)))
         {
             return false;
         }

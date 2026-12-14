@@ -7,7 +7,8 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    internal static bool IsSourceCall(IOperation operation) => !operation.IsImplicit && operation switch
+    private static bool IsSourceCall(IOperation operation) => operation is IConversionOperation conversion
+        ? conversion.OperatorMethod is not null : !operation.IsImplicit && operation switch
     {
         IInvocationOperation or IObjectCreationOperation { Constructor: not null } => true,
         IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod is not null,
@@ -18,6 +19,7 @@ internal static partial class HttpOperations
     {
         IInvocationOperation invocation => invocation.TargetMethod,
         IObjectCreationOperation creation => creation.Constructor!,
+        IConversionOperation conversion => conversion.OperatorMethod!,
         IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod!,
         _ => WrittenProperty(call)!.Property.SetMethod!
     };
@@ -25,10 +27,12 @@ internal static partial class HttpOperations
     internal static SyntaxNode SourceCallSite(IOperation call) =>
         call is IPropertyReferenceOperation property && !ReadsProperty(property) ? DeconstructionWrite(property)!.Syntax : call.Syntax;
 
-    internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) =>
-        WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length
-            ? [WrittenValue(call!)]
-            : CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value);
+    internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) => call switch
+    {
+        IConversionOperation conversion => [conversion.Operand],
+        _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
+        _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
+    };
 
     internal static bool SameCallArgumentOrigins(IOperation? left, IOperation? right, Func<IOperation, IOperation> leftOrigin,
         Func<IOperation, IOperation> rightOrigin) => CallValues(left).Select(value => leftOrigin(value).Syntax.GetLocation())
@@ -36,6 +40,11 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
+        if (call is IConversionOperation conversion)
+        {
+            return [conversion.Operand];
+        }
+
         var values = CallArguments(call).Select(argument => argument.Value);
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }

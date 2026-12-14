@@ -18,6 +18,9 @@ internal static partial class HttpOperations
     internal static IEnumerable<IThrowOperation> BoundThrows(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).OfType<IThrowOperation>();
 
+    internal static bool IsBoundReachable(IOperation body, SyntaxNode site, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).Any(operation => site.Span.Contains(operation.Syntax.Span));
+
     private static Func<IOperation, IOperation>? BoundResolver(IOperation body, Func<IOperation, IOperation> resolve) =>
         ExecutableNodes(body.Syntax).OfType<GotoStatementSyntax>().Any() ? null : resolve;
 

@@ -75,6 +75,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterNestedDeconstruction(route, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnknownDeconstruction(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeBeforeDeconstructionSetter(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterImplicitConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, Environment.TickCount > 0); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveConversion(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); bool valid = new ValidationToken(); } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -453,6 +459,36 @@ public sealed partial class HttpRegistrationTests
             private static void AuthorizeBeforeDeconstructionSetter(RouteHandlerBuilder route)
             {
                 (ThrowingSetter, _) = (true, route.RequireAuthorization());
+            }
+
+            private static void AuthorizeAfterImplicitConversion(RouteHandlerBuilder route)
+            {
+                bool valid = new ValidationToken();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterExplicitConversion(RouteHandlerBuilder route, bool fail)
+            {
+                _ = (ValidationToken)fail;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterRecursiveConversion(RouteHandlerBuilder route)
+            {
+                _ = (RecursiveToken)true;
+                route.RequireAuthorization();
+            }
+
+            private readonly struct ValidationToken
+            {
+                public static implicit operator bool(ValidationToken value) => throw new InvalidOperationException();
+
+                public static explicit operator ValidationToken(bool fail) => fail ? throw new InvalidOperationException() : new();
+            }
+
+            private readonly struct RecursiveToken
+            {
+                public static explicit operator RecursiveToken(bool again) => again ? (RecursiveToken)false : new();
             }
 
             private sealed class ValidationOptions

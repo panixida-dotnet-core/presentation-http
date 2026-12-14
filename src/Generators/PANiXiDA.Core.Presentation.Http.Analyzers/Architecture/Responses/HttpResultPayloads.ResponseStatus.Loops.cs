@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
@@ -10,6 +11,11 @@ internal sealed partial class HttpResultPayloads
     private bool RunsForLoopRegion(ForStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope, bool required) =>
         node == loop.Declaration || node == loop.Condition || loop.Initializers.Any(initializer => initializer == node)
         || (!required || node == loop.Statement) && (loop.Condition is null || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required));
+
+    private bool IsSkippedByBoundLoop(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) =>
+        expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).Where(IsLoop)
+            .Select(loop => model.GetOperation(loop, cancellationToken)).OfType<ILoopOperation>()
+            .Any(loop => !HttpOperations.IsBoundReachable(loop, expression, operand => ResponseArgumentOrigin(operand, scope)));
 
     private bool CanSkipLoopResponseWrite(SyntaxNode expression, SyntaxNode declaration, SyntaxNode target, SemanticModel model, ResponseScope scope)
     {

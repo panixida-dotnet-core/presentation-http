@@ -105,6 +105,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAfterDeconstructionSetter(context, false);", false)]
     [InlineData("_ = RejectAfterDeconstructionSetter(context, usePage);", true)]
     [InlineData("_ = RejectBeforeDeconstructionSetter(context);", false)]
+    [InlineData("_ = RejectAfterConversion(context, true);", true)]
+    [InlineData("_ = RejectAfterConversion(context, false);", false)]
+    [InlineData("_ = RejectAfterConversion(context, usePage);", true)]
+    [InlineData("_ = RejectBeforeConversion(context);", false)]
     [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
@@ -427,6 +431,25 @@ public sealed partial class HttpRegistrationTests
             {
                 (FaultingSetter, _) = (true, context.Response.StatusCode = 404);
                 await Task.CompletedTask;
+            }
+
+            private static async Task RejectAfterConversion(HttpContext context, bool fail)
+            {
+                ResponseValidation validation = fail;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
+            private static async Task RejectBeforeConversion(HttpContext context)
+            {
+                context.Response.StatusCode = 404;
+                ResponseValidation validation = true;
+                await Task.CompletedTask;
+            }
+
+            private readonly struct ResponseValidation
+            {
+                public static implicit operator ResponseValidation(bool fail) => fail ? throw new InvalidOperationException() : new();
             }
 
             private static int Counter
