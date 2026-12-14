@@ -108,11 +108,33 @@ public sealed partial class HttpRegistrationTests
 
             private static Task ChooseFallback(Task? task) => task ?? Task.FromException(new InvalidOperationException());
 
+            private static Task JoinBoundTasks(Task[] tasks) => Task.WhenAll(tasks);
+
+            private static Task ForwardBoundTasks(Task[] tasks) => JoinBoundTasks(tasks);
+
+            private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
+
+            private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task JoinChangedTasks(Task[] tasks)
+            {
+                tasks[0] = Task.CompletedTask;
+                return Task.WhenAll(tasks);
+            }
+
+            private static Task JoinReassignedTasks(Task[] tasks)
+            {
+                tasks = [Task.CompletedTask];
+                return Task.WhenAll(tasks);
+            }
+
             private static class FakeFactory
             {
                 internal static readonly TimeSpan Zero = TimeSpan.FromMilliseconds(1);
                 internal static readonly TimeSpan InfiniteTimeSpan = TimeSpan.FromMilliseconds(1);
                 internal static readonly TimeSpan ShortDelay = TimeSpan.FromMilliseconds(1);
+                internal static Task[] tasks => [];
+                internal static Task[] ReadSharedTasks() => tasks;
                 internal static CancellationToken None => new(true);
                 internal static CancellationToken CanceledToken => new(true);
 

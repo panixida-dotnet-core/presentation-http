@@ -23,23 +23,26 @@ internal static partial class HttpOperations
 
         var task = FrameworkWaitTask(wait, cancellationToken);
         var joinsTasks = wait.TargetMethod.Name == nameof(Task.WaitAll);
-        var observed = joinsTasks && timeout != Timeout.Infinite && AggregateTaskValues(AggregateTaskArgument(wait), cancellationToken)
-            .Any(member => WaitedTaskState(member, compilation, resolve) == WaitTaskState.Pending) ? null : task;
         var cancelRequested = WaitCancellation(wait, compilation, resolve);
         if (cancelRequested is false)
         {
-            return (observed, null);
+            return (task, null);
         }
 
         var state = joinsTasks ? WaitTaskState.Unknown : WaitedTaskState(task, compilation, resolve);
         if (!joinsTasks && !MayCancelWait(timeout, state))
         {
-            return (observed, null);
+            return (task, null);
         }
 
         var cancellation = new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.OperationCanceledException), isExact: true);
-        return (cancelRequested is true && (joinsTasks || state == WaitTaskState.Canceled) ? null : observed, cancellation);
+        return (cancelRequested is true && (joinsTasks || state == WaitTaskState.Canceled) ? null : task, cancellation);
     }
+
+    internal static bool CanObserveAggregateTaskFaults<TScope>(IInvocationOperation call, Compilation compilation,
+        IEnumerable<(IOperation Operation, TScope Scope)> members, TScope scope, Func<IOperation, TScope, IOperation> resolve) =>
+        call.TargetMethod.Name != nameof(Task.WaitAll) || WaitTimeout(call, compilation, operation => resolve(operation, scope)) == Timeout.Infinite
+        || !members.Any(member => WaitedTaskState(member.Operation, compilation, operation => resolve(operation, member.Scope)) == WaitTaskState.Pending);
 
     private static bool MayCancelWait(int? timeout, WaitTaskState state) =>
         state is WaitTaskState.Canceled or WaitTaskState.Unknown

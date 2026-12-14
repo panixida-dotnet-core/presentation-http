@@ -55,6 +55,13 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.WaitAll([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("Task.WaitAll((Task[])[.. new[] { FailAsync() }]); " + RejectResponse, "", true)]
     [InlineData("try { Task.WhenAll((Task[])[.. new[] { FailAsync() }]).GetAwaiter().GetResult(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("ForwardBoundTasks([Choose(true)]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("ForwardBoundTasks([Choose(false)]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("JoinBoundSpread([FailAsync()]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("JoinChangedTasks([FailAsync()]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
+    [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("ForwardFailure().GetAwaiter().GetResult(); " + RejectResponse, "", false, "Task.CompletedTask")]
     [InlineData("ForwardFailure(includeFailure: false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
@@ -159,6 +166,20 @@ public sealed partial class HttpRegistrationTests
             };
 
             private static Task ChooseFallback(Task? task) => task ?? Task.FromException(new InvalidOperationException());
+
+            private static Task JoinBoundTasks(Task[] tasks) => Task.WhenAll(tasks);
+
+            private static Task ForwardBoundTasks(Task[] tasks) => JoinBoundTasks(tasks);
+
+            private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
+
+            private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task JoinChangedTasks(Task[] tasks)
+            {
+                tasks[0] = Task.CompletedTask;
+                return Task.WhenAll(tasks);
+            }
 
             private static async ValueTask<int> FailValueAsync()
             {

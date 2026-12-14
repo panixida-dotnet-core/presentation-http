@@ -42,8 +42,11 @@ internal sealed partial class HttpRegistrations
 
         if (HttpOperations.IsTaskAggregate(invocation, symbols.Compilation))
         {
-            return HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(invocation), cancellationToken)
-                .SelectMany(member => ObservedTaskFaultTypes(origin.With(member)));
+            var members = HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(invocation), origin.Scope,
+                MappingTaskCollectionParameter, cancellationToken);
+            return HttpOperations.CanObserveAggregateTaskFaults(invocation, symbols.Compilation, members, origin.Scope,
+                (operand, scope) => BoundMappingOperand(scope, operand))
+                ? members.SelectMany(member => ObservedTaskFaultTypes(new ScopedOperation(member.Scope, member.Operation))) : [];
         }
 
         return ResultScopes(FaultSources(origin.Scope, invocation)).SelectMany(ObservedMethodFaultTypes);
@@ -52,4 +55,7 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<HttpOperations.FaultType> ObservedMethodFaultTypes(MappingScope scope) => HttpSymbols.MethodImplementation(scope.Method).IsAsync
         ? MappingFaultsBefore(scope).Select(fault => fault.Type)
         : ReachableReturnedValues(scope).SelectMany(ObservedTaskFaultTypes);
+
+    private (IOperation Operation, MappingScope Scope)? MappingTaskCollectionParameter(IParameterReferenceOperation parameter, MappingScope scope) =>
+        ParameterSource(scope, parameter) is { } source ? (source.Operation, source.Scope) : null;
 }

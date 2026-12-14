@@ -38,7 +38,11 @@ internal sealed partial class HttpResultPayloads
 
         if (HttpOperations.IsTaskAggregate(call, symbols.Compilation))
         {
-            return AggregateTaskMembers(call).OfType<IOperation>().Any(member => ObservedResponseTaskCanFault(member, origin, inspected, escapes));
+            var members = HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), origin,
+                (parameter, parameterScope) => ResolveResponseParameter(parameter, parameterScope, resolveArgument: false), cancellationToken);
+            return HttpOperations.CanObserveAggregateTaskFaults(call, symbols.Compilation, members, origin, ResponseArgumentOrigin)
+                && members.Any(member => HttpOperations.AwaitedValue(member.Operation, symbols.Compilation, cancellationToken) is { } value
+                    && ObservedResponseTaskCanFault(value, member.Scope, inspected, escapes));
         }
 
         return InspectResponseInvocation(new ResponseInvocation(call, origin, readsReturnValue: true, matchesAnyTarget: true), inspected,

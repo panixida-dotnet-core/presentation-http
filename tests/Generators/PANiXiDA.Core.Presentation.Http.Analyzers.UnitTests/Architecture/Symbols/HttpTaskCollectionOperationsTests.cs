@@ -8,6 +8,27 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Symbo
 
 public sealed class HttpTaskCollectionOperationsTests
 {
+    [Fact(DisplayName = "A task collection parameter that binds to itself remains unresolved")]
+    public async Task SelfBoundTaskCollection()
+    {
+        using var workspace = new HttpWorkspace();
+        var document = workspace.Add("Tasks.cs", """
+            static class Tasks
+            {
+                static Task Inspect(Task[] tasks) => Task.WhenAll(tasks);
+            }
+            """);
+        var model = (await document.GetSemanticModelAsync(HttpWorkspace.Token))!;
+        var root = (await document.GetSyntaxRootAsync(HttpWorkspace.Token))!;
+        var invocation = root.DescendantNodes().OfType<InvocationExpressionSyntax>().ShouldHaveSingleItem();
+        var call = model.GetOperation(invocation, HttpWorkspace.Token).ShouldBeAssignableTo<IInvocationOperation>().ShouldNotBeNull();
+
+        var values = HttpOperations.AggregateTaskValues(HttpOperations.AggregateTaskArgument(call), false,
+            static (parameter, scope) => (parameter, scope), HttpWorkspace.Token);
+
+        values.ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "An uninitialized array spread is opaque unless its length is zero")]
     [InlineData("0", 0)]
     [InlineData("1", 1)]
