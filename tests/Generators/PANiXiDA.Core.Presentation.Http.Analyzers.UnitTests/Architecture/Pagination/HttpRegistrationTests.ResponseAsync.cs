@@ -109,6 +109,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAfterConversion(context, false);", false)]
     [InlineData("_ = RejectAfterConversion(context, usePage);", true)]
     [InlineData("_ = RejectBeforeConversion(context);", false)]
+    [InlineData("_ = RejectAfterOperator(context, true);", true)]
+    [InlineData("_ = RejectAfterOperator(context, false);", false)]
+    [InlineData("_ = RejectAfterOperator(context, usePage);", true)]
     [InlineData("await RejectAfterConstruction(context, usePage);", false)]
     [InlineData("_ = RejectDespiteAsyncValidation(context);", false)]
     [InlineData("await ValidateAndReject(context, usePage);", false)]
@@ -447,9 +450,18 @@ public sealed partial class HttpRegistrationTests
                 await Task.CompletedTask;
             }
 
+            private static async Task RejectAfterOperator(HttpContext context, bool fail)
+            {
+                _ = new ResponseValidation() + fail;
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
             private readonly struct ResponseValidation
             {
                 public static implicit operator ResponseValidation(bool fail) => fail ? throw new InvalidOperationException() : new();
+
+                public static ResponseValidation operator +(ResponseValidation value, bool fail) => fail ? throw new InvalidOperationException() : value;
             }
 
             private static int Counter

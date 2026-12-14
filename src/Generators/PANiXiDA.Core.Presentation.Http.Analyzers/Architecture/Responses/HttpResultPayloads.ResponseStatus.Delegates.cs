@@ -12,7 +12,7 @@ internal sealed partial class HttpResultPayloads
     {
         return invocation.Call is IInvocationOperation { TargetMethod.MethodKind: MethodKind.DelegateInvoke } call
             ? InspectResponseDelegate(HttpOperations.DelegateReceiver(call), invocation.Scope, invocation, inspected, inspect)
-            : inspect(new ResponseScope(HttpOperations.SourceMethod(invocation.Call), invocation.Scope, invocation));
+            : inspect(new ResponseScope(invocation.Method, invocation.Scope, invocation));
     }
 
     private bool InspectResponseDelegate(IOperation? operation, ResponseScope scope, ResponseInvocation invocation,

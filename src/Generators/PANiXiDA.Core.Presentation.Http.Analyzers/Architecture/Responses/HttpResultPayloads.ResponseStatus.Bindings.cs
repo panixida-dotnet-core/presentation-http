@@ -112,10 +112,12 @@ internal sealed partial class HttpResultPayloads
     }
 
     private sealed class ResponseInvocation(IOperation call, ResponseScope scope, bool readsReturnValue = false,
-        bool matchesAnyTarget = false, IOperation? completion = null, ResponseInvocation? observedInvocation = null, bool deferredEffectsOnly = false)
+        bool matchesAnyTarget = false, IOperation? completion = null, ResponseInvocation? observedInvocation = null, bool deferredEffectsOnly = false,
+        IMethodSymbol? sourceMethod = null)
     {
         internal IOperation Call { get; } = call;
         internal IInvocationOperation Invocation => (IInvocationOperation)Call;
+        internal IMethodSymbol Method => sourceMethod ?? Invocation.TargetMethod;
         internal ResponseScope Scope { get; } = scope;
         internal bool ReadsReturnValue { get; } = readsReturnValue;
         internal bool MatchesAnyTarget { get; } = matchesAnyTarget;

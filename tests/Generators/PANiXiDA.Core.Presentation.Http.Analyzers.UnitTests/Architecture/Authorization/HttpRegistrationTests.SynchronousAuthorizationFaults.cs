@@ -81,6 +81,18 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterExplicitConversion(route, Environment.TickCount > 0); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveConversion(route); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); bool valid = new ValidationToken(); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterAddition(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSubtraction(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterSubtraction(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnaryOperator(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundOperator(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterIncrementOperator(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); _ = new ValidationToken() + 1; } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "_ = (ValidationToken?)null + 1; route.RequireAuthorization(); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "_ = new ValidationToken() + (int?)null; route.RequireAuthorization(); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "_ = new ValidationToken() + (int?)1; route.RequireAuthorization(); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "_ = !(ValidationToken?)null; route.RequireAuthorization(); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "_ = !(ValidationToken?)new ValidationToken(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -475,7 +487,39 @@ public sealed partial class HttpRegistrationTests
 
             private static void AuthorizeAfterRecursiveConversion(RouteHandlerBuilder route)
             {
-                _ = (RecursiveToken)true;
+                _ = (RecursiveToken)2;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterAddition(RouteHandlerBuilder route)
+            {
+                _ = new ValidationToken() + 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterSubtraction(RouteHandlerBuilder route, bool fail)
+            {
+                _ = fail - new ValidationToken();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterUnaryOperator(RouteHandlerBuilder route)
+            {
+                _ = !new ValidationToken();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterCompoundOperator(RouteHandlerBuilder route)
+            {
+                var validation = new ValidationToken();
+                validation += 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterIncrementOperator(RouteHandlerBuilder route)
+            {
+                var validation = new ValidationToken();
+                validation++;
                 route.RequireAuthorization();
             }
 
@@ -484,11 +528,19 @@ public sealed partial class HttpRegistrationTests
                 public static implicit operator bool(ValidationToken value) => throw new InvalidOperationException();
 
                 public static explicit operator ValidationToken(bool fail) => fail ? throw new InvalidOperationException() : new();
+
+                public static ValidationToken operator +(ValidationToken value, int increment) => throw new InvalidOperationException();
+
+                public static ValidationToken operator -(bool fail, ValidationToken value) => fail ? throw new InvalidOperationException() : value;
+
+                public static bool operator !(ValidationToken value) => throw new InvalidOperationException();
+
+                public static ValidationToken operator ++(ValidationToken value) => throw new InvalidOperationException();
             }
 
             private readonly struct RecursiveToken
             {
-                public static explicit operator RecursiveToken(bool again) => again ? (RecursiveToken)false : new();
+                public static explicit operator RecursiveToken(int remaining) => remaining > 0 ? (RecursiveToken)(remaining - 1) : new();
             }
 
             private sealed class ValidationOptions

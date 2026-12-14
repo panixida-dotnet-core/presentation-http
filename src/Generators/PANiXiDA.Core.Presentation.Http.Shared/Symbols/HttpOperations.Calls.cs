@@ -7,22 +7,26 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static bool IsSourceCall(IOperation operation) => operation switch
+    private static IEnumerable<(IOperation Operation, IMethodSymbol Method)> SourceCalls(IOperation operation, Func<IOperation, IOperation> resolve)
     {
-        IConversionOperation conversion => conversion.OperatorMethod is not null,
-        { IsImplicit: true } => false,
-        IInvocationOperation or IObjectCreationOperation { Constructor: not null } => true,
-        IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod is not null,
-        _ => WrittenProperty(operation)?.Property.SetMethod is not null
-    };
+        var (sourceOperator, first, second, lifted) = SourceOperator(operation);
+        if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve)))
+        {
+            yield return (operation, sourceOperator);
+        }
 
-    internal static IMethodSymbol SourceMethod(IOperation call) => call switch
+        if (!operation.IsImplicit && OrdinarySourceMethod(operation) is { } method)
+        {
+            yield return (operation, method);
+        }
+    }
+
+    private static IMethodSymbol? OrdinarySourceMethod(IOperation call) => call switch
     {
         IInvocationOperation invocation => invocation.TargetMethod,
-        IObjectCreationOperation creation => creation.Constructor!,
-        IConversionOperation conversion => conversion.OperatorMethod!,
-        IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod!,
-        _ => WrittenProperty(call)!.Property.SetMethod!
+        IObjectCreationOperation creation => creation.Constructor,
+        IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod,
+        _ => WrittenProperty(call)?.Property.SetMethod
     };
 
     internal static SyntaxNode SourceCallSite(IOperation call) =>
@@ -30,7 +34,8 @@ internal static partial class HttpOperations
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) => call switch
     {
-        IConversionOperation conversion => [conversion.Operand],
+        _ when parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator } =>
+            OperatorOperands(call).Skip(parameter.Ordinal).Take(1),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
     };
@@ -41,12 +46,7 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
-        if (call is IConversionOperation conversion)
-        {
-            return [conversion.Operand];
-        }
-
-        var values = CallArguments(call).Select(argument => argument.Value);
+        var values = OperatorOperands(call).Concat(CallArguments(call).Select(argument => argument.Value));
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
 

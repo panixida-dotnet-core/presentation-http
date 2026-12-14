@@ -8,12 +8,14 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
+    private static readonly Func<SyntaxNode, bool> s_isLoop = IsLoop;
+
     private bool RunsForLoopRegion(ForStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope, bool required) =>
         node == loop.Declaration || node == loop.Condition || loop.Initializers.Any(initializer => initializer == node)
         || (!required || node == loop.Statement) && (loop.Condition is null || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required));
 
     private bool IsSkippedByBoundLoop(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) =>
-        expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).Where(IsLoop)
+        expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).Where(s_isLoop)
             .Select(loop => model.GetOperation(loop, cancellationToken)).OfType<ILoopOperation>()
             .Any(loop => !HttpOperations.IsBoundReachable(loop, expression, operand => ResponseArgumentOrigin(operand, scope)));
 
@@ -41,7 +43,8 @@ internal sealed partial class HttpResultPayloads
     private static bool JumpsPastLoopResponseWrite(SyntaxNode jump, SyntaxNode loop, SyntaxNode expression) => jump switch
     {
         BreakStatementSyntax => BreakExits(jump, loop),
-        ContinueStatementSyntax => loop is DoStatementSyntax repeat && repeat.Statement.Span.Contains(expression.Span) && jump.Ancestors().First(IsLoop) == loop,
+        ContinueStatementSyntax => loop is DoStatementSyntax repeat && repeat.Statement.Span.Contains(expression.Span)
+            && jump.Ancestors().First(s_isLoop) == loop,
         _ => false
     };
 

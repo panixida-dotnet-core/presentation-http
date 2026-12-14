@@ -31,8 +31,8 @@ internal sealed partial class HttpResultPayloads
 
         IOperation Resolve(IOperation operation) => ResponseArgumentOrigin(operation, scope);
         return HttpOperations.BoundThrows(body, Resolve).Any(fault => escapes(fault.Syntax))
-            || HttpOperations.BoundCalls(body, Resolve).Any(call => escapes(HttpOperations.SourceCallSite(call))
-                && ResponseHelperCanFault(new ResponseInvocation(call, scope, matchesAnyTarget: true), inspected));
+            || HttpOperations.BoundCalls(body, Resolve).Any(call => escapes(HttpOperations.SourceCallSite(call.Operation))
+                && ResponseHelperCanFault(new ResponseInvocation(call.Operation, scope, matchesAnyTarget: true, sourceMethod: call.Method), inspected));
     }
 
     private static bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect) => site.Ancestors().OfType<TryStatementSyntax>().Any(attempt =>
