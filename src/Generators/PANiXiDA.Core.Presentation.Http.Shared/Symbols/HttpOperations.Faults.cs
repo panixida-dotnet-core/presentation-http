@@ -39,6 +39,10 @@ internal static partial class HttpOperations
             is { IsImplicit: true, IsReference: true } or { IsIdentity: true };
     }
 
+    internal static FaultType PropagatedFault(IMethodSymbol method, FaultType fault, Compilation compilation) =>
+        method.MethodKind == MethodKind.StaticConstructor
+            ? new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.TypeInitializationException), isExact: true) : fault;
+
     internal readonly struct FaultType(ITypeSymbol? type, bool isExact)
     {
         internal ITypeSymbol? Type { get; } = type;

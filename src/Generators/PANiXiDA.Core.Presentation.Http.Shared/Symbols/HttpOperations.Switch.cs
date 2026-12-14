@@ -8,6 +8,17 @@ internal static partial class HttpOperations
     internal static IEnumerable<ISwitchExpressionArmOperation> ReachableSwitchArms(ISwitchExpressionOperation selection,
         Func<IOperation, IOperation> resolve) => ReachableSwitchExpressionParts(selection, resolve).OfType<ISwitchExpressionArmOperation>();
 
+    internal static Optional<ISwitchCaseOperation?> SelectedConstantSwitchSection(ISwitchOperation selection, Func<IOperation, IOperation> resolve)
+    {
+        var value = resolve(selection.Value).ConstantValue;
+        if (!value.HasValue && BoundBoolean(selection.Value, resolve) is { } boolean)
+        {
+            value = new Optional<object?>(boolean);
+        }
+
+        return value.HasValue ? new Optional<ISwitchCaseOperation?>(ReachableSwitchLabels(selection, value, resolve).First().Section) : default;
+    }
+
     private static IEnumerable<IOperation> BoundSwitchExpressionChildren(ISwitchExpressionOperation selection,
         Func<IOperation, IOperation> resolve) => ReachableSwitchExpressionParts(selection, resolve).Prepend(selection.Value);
 

@@ -19,6 +19,13 @@ internal static partial class HttpOperations
         for (IMethodSymbol? current = method; current is not null; current = ImplicitBaseConstructor(current, compilation))
         {
             yield return current;
+            if (current.MethodKind == MethodKind.Constructor)
+            {
+                foreach (var initializer in current.ContainingType.StaticConstructors.Where(initializer => !initializer.IsImplicitlyDeclared))
+                {
+                    yield return initializer;
+                }
+            }
         }
     }
 
@@ -45,15 +52,16 @@ internal static partial class HttpOperations
             .OfType<IOperation>();
     }
 
-    internal static IEnumerable<IOperation> InstanceInitializers(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
+    internal static IEnumerable<IOperation> ConstructorInitializers(IMethodSymbol method, Compilation compilation, CancellationToken cancellationToken)
     {
-        if (method.MethodKind != MethodKind.Constructor || method.DeclaringSyntaxReferences.Any(reference =>
+        if (method.MethodKind is not (MethodKind.Constructor or MethodKind.StaticConstructor) || method.DeclaringSyntaxReferences.Any(reference =>
             reference.GetSyntax(cancellationToken) is ConstructorDeclarationSyntax { Initializer.ThisOrBaseKeyword.RawKind: (int)SyntaxKind.ThisKeyword }))
         {
             return [];
         }
 
-        return method.ContainingType.GetMembers().Where(member => !member.IsStatic)
+        var isStatic = method.MethodKind == MethodKind.StaticConstructor;
+        return method.ContainingType.GetMembers().Where(member => member.IsStatic == isStatic)
             .SelectMany(member => member.DeclaringSyntaxReferences)
             .Select(reference => Initializer(reference.GetSyntax(cancellationToken))).OfType<EqualsValueClauseSyntax>()
             .Select(initializer => compilation.GetSemanticModel(initializer.SyntaxTree).GetOperation(initializer, cancellationToken))

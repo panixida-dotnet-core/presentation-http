@@ -8,7 +8,7 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 internal sealed partial class HttpRegistrations
 {
     private IEnumerable<IOperation> MappingFaultBodies(MappingScope scope) =>
-        HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken).Concat(MappingBodies(scope));
+        HttpOperations.ConstructorInitializers(scope.Method, symbols.Compilation, cancellationToken).Concat(MappingBodies(scope));
 
     private IEnumerable<MappingScope> SynchronousFaultSources(MappingScope scope, SyntaxNode? registration, SyntaxNode? policy) =>
         MappingFaultBodies(scope).SelectMany(body => HttpOperations.BoundCalls(body, symbols.Compilation, operand => BoundMappingOperand(scope, operand)))

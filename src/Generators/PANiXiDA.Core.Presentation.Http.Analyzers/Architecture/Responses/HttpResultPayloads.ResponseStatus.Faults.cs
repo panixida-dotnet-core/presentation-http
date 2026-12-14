@@ -21,12 +21,13 @@ internal sealed partial class HttpResultPayloads
         InspectResponseInvocation(invocation, inspected, target => !target.Method.IsAsync
             && InspectResponseMethod(target, inspected, declaration => HasResponseFault(declaration,
                 symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, _ => true,
-                (site, type) => !HandlesResponseFault(site, declaration, type) && escapes(type))));
+                (site, type) => !HandlesResponseFault(site, declaration, type)
+                    && escapes(HttpOperations.PropagatedFault(target.Method, type, symbols.Compilation)))));
 
     private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected,
         Func<SyntaxNode, bool> reachesFault, Func<SyntaxNode, HttpOperations.FaultType, bool> escapes)
     {
-        return HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken)
+        return HttpOperations.ConstructorInitializers(scope.Method, symbols.Compilation, cancellationToken)
             .Concat(new[] { ResponseBody(declaration, model) }.OfType<IOperation>()).Any(ContainsFault);
 
         IOperation Resolve(IOperation operation) => ResponseArgumentOrigin(operation, scope);

@@ -19,6 +19,7 @@ internal static class HttpMetadataNames
     private const string TasksNamespace = "System.Threading.Tasks";
 
     internal const string NullReferenceException = "System.NullReferenceException";
+    internal const string TypeInitializationException = "System.TypeInitializationException";
 
     internal const string ActivatorUtilitiesConstructorAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ActivatorUtilitiesConstructorAttribute";
     internal const string ApiVersionSet = "Asp.Versioning.Builder.ApiVersionSet";
