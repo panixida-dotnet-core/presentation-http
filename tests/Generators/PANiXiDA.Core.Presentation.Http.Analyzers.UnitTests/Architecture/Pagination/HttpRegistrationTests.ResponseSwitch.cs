@@ -17,6 +17,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("int", "500", "code", "case 404: " + RejectResponse + " break;", true)]
     [InlineData("int", "500", "code", "case 404: " + ResetResponse + " break;", false, RejectResponse)]
     [InlineData("ResponseCodeRequest", "ResponseCodeRequest.Missing", "code", "case ResponseCodeRequest.Missing: " + RejectResponse + " break; default: " + ResetResponse + " break;", false)]
+    [InlineData("bool", "false", "Environment.TickCount", "case 1 when code: " + ResetResponse + " break;", false, RejectResponse)]
+    [InlineData("bool", "true", "Environment.TickCount", "case 1 when code: " + ResetResponse + " break;", true, RejectResponse)]
+    [InlineData("bool", "false", "Environment.TickCount", "case 1 when Reset(context) && code: break;", true, RejectResponse)]
+    [InlineData("bool", "false", "Environment.TickCount", "case 1 when code && Reset(context): break;", false, RejectResponse)]
+    [InlineData("bool", "false", "(int)DayOfWeek.Monday", "case 2 when Reset(context) && code: break;", false, RejectResponse)]
+    [InlineData("bool", "true", "(int)DayOfWeek.Monday", "case 1 when code: " + RejectResponse + " break; default: " + ResetResponse + " break;", false)]
+    [InlineData("bool", "true", "Environment.TickCount > 0", "case true: " + RejectResponse + " break; case false: " + RejectResponse + " break;", false)]
+    [InlineData("bool", "true", "Environment.TickCount > 0", "case true: " + RejectResponse + " break;", true)]
+    [InlineData("bool", "true", "Environment.TickCount > 0", "case false: " + RejectResponse + " break;", true)]
     public async Task PaginationWithBoundResponseSwitch(string type, string argument, string expression, string sections, bool invalid, string initialStatus = "")
     {
         using var workspace = new HttpWorkspace();
@@ -38,6 +47,12 @@ public sealed partial class HttpRegistrationTests
             }
 
             private enum ResponseCodeRequest { Ok = 200, Missing = 404 }
+
+            private static bool Reset(HttpContext context)
+            {
+                context.Response.StatusCode = 200;
+                return true;
+            }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

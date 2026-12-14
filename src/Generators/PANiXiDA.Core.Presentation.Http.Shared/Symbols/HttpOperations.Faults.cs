@@ -27,15 +27,35 @@ internal static partial class HttpOperations
 
     internal static FaultType? FrameworkTaskFault(IInvocationOperation call, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
-        if (call.TargetMethod.Name != nameof(Task.FromException) || !IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation))
+        if (!IsFrameworkAwaitable(call.TargetMethod.ContainingType, compilation))
         {
             return null;
         }
 
+        return call.TargetMethod.Name switch
+        {
+            nameof(Task.FromCanceled) when MayBeCanceled(resolve(Unwrap(call.Arguments[0].Value)!), compilation, resolve) =>
+                new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.TaskCanceledException), isExact: true),
+            nameof(Task.FromException) => FrameworkTaskException(call, resolve),
+            _ => null
+        };
+    }
+
+    private static FaultType? FrameworkTaskException(IInvocationOperation call, Func<IOperation, IOperation> resolve)
+    {
         var exception = resolve(Unwrap(Argument(call, ExceptionArgument)!.Value)!);
         return exception.ConstantValue is { HasValue: true, Value: null }
             ? null : new FaultType(exception.Type, exception is IObjectCreationOperation);
     }
+
+    private static bool MayBeCanceled(IOperation token, Compilation compilation, Func<IOperation, IOperation> resolve) => token switch
+    {
+        IDefaultValueOperation => false,
+        IObjectCreationOperation creation => creation.Arguments.Any(argument => BoundBoolean(argument.Value, resolve) != false),
+        IPropertyReferenceOperation property when property.Property.Name == nameof(CancellationToken.None)
+            && HttpSymbols.Same(property.Property.ContainingType, compilation.GetTypeByMetadataName(HttpMetadataNames.CancellationToken)) => false,
+        _ => true
+    };
 
     internal static bool? CatchFilterValue(CatchClauseSyntax clause, SemanticModel model, Func<IOperation, IOperation> resolve,
         CancellationToken cancellationToken)

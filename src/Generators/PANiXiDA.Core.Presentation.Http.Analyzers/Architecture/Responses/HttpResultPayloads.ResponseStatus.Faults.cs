@@ -18,15 +18,27 @@ internal sealed partial class HttpResultPayloads
     }
 
     private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
-        InspectResponseInvocation(invocation, inspected, target => !HttpSymbols.MethodImplementation(target.Method).IsAsync
-            && !inspected.Append(invocation.Scope).Any(active => HttpOperations.SuppressesTypeInitializer(target.Method, active.Method))
-            && InspectResponseMethod(target, inspected, declaration =>
-            {
-                var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-                return HasResponseFault(declaration, model, target, inspected, _ => true,
-                    (site, type) => !HandlesResponseFault(site, declaration, model, target, type)
-                        && escapes(HttpOperations.PropagatedFault(target.Method, type, symbols.Compilation)));
-            }));
+        InspectResponseInvocation(invocation, inspected, target => ResponseTargetCanFault(target, invocation.Scope, inspected, escapes));
+
+    private bool DelegateFaultEscapesResponse(ResponseScope target, ResponseInvocation invocation, List<ResponseScope> inspected)
+    {
+        var site = invocation.Call.Syntax;
+        var caller = invocation.Scope;
+        var declaration = HttpSymbols.MethodImplementation(caller.Method).DeclaringSyntaxReferences[0].GetSyntax(cancellationToken);
+        var model = symbols.Compilation.GetSemanticModel(site.SyntaxTree);
+        return ResponseTargetCanFault(target, caller, inspected, type => !HandlesResponseFault(site, declaration, model, caller, type));
+    }
+
+    private bool ResponseTargetCanFault(ResponseScope target, ResponseScope caller, List<ResponseScope> inspected,
+        Func<HttpOperations.FaultType, bool> escapes) => !HttpSymbols.MethodImplementation(target.Method).IsAsync
+        && !inspected.Append(caller).Any(active => HttpOperations.SuppressesTypeInitializer(target.Method, active.Method))
+        && InspectResponseMethod(target, inspected, declaration =>
+        {
+            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
+            return HasResponseFault(declaration, model, target, inspected, _ => true,
+                (site, type) => !HandlesResponseFault(site, declaration, model, target, type)
+                    && escapes(HttpOperations.PropagatedFault(target.Method, type, symbols.Compilation)));
+        });
 
     private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected,
         Func<SyntaxNode, bool> reachesFault, Func<SyntaxNode, HttpOperations.FaultType, bool> escapes)

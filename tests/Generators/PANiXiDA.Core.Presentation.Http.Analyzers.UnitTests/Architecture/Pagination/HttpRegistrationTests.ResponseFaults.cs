@@ -71,6 +71,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("new ValueTask(Task.FromException(new InvalidOperationException())).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("_ = new ValueTask<int>(Task.FromException<int>(new InvalidOperationException())).Result; " + RejectResponse, "", true)]
     [InlineData("_ = new ValueTask<Task>(result: Task.FromException(new InvalidOperationException())).Result; " + RejectResponse, "", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("try { Task.FromCanceled(new CancellationToken(true)).GetAwaiter().GetResult(); } catch (OperationCanceledException) { } " + RejectResponse, "", false)]
+    [InlineData("Action apply = Fail; apply += () => { " + RejectResponse + " }; apply();", "", true)]
+    [InlineData("Action apply = Check; apply += () => { " + RejectResponse + " }; apply();", "", false)]
+    [InlineData("Action apply = Check; apply += Check; apply();", "", true)]
+    [InlineData("Action apply = async () => await FailAsync(); apply += () => { " + RejectResponse + " }; apply();", "", false)]
+    [InlineData("Action apply = () => { " + RejectResponse + " }; apply += Fail; apply();", "", false)]
+    [InlineData("Action apply = Fail; apply += () => { " + RejectResponse + " }; try { apply(); } catch (InvalidOperationException) { }", "", true)]
+    [InlineData("Action apply = Fail; apply += () => { " + RejectResponse + " }; try { apply(); } catch (InvalidOperationException) { " + RejectResponse + " }", "", false)]
     public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic, string forwardedTask = "FailAsync()")
     {
         using var workspace = new HttpWorkspace();

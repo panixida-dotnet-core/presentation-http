@@ -14,6 +14,9 @@ internal static partial class HttpOperations
         return value.HasValue ? new Optional<ISwitchCaseOperation?>(ReachableSwitchLabels(selection, value, resolve).First().Section) : default;
     }
 
+    internal static IEnumerable<(ISwitchCaseOperation? Section, IOperation? Guard)> ReachableSwitchLabels(ISwitchOperation selection,
+        Func<IOperation, IOperation> resolve) => ReachableSwitchLabels(selection, BoundSwitchSelector(selection.Value, resolve), resolve);
+
     private static Optional<object?> BoundSwitchSelector(IOperation selector, Func<IOperation, IOperation> resolve)
     {
         var value = BoundConstant(selector, resolve);
@@ -62,13 +65,13 @@ internal static partial class HttpOperations
     };
 
     private static IEnumerable<IOperation> BoundSwitchChildren(ISwitchOperation selection, Func<IOperation, IOperation> resolve) =>
-        BoundSwitchStatements(selection, BoundSwitchSelector(selection.Value, resolve), resolve).Prepend(selection.Value);
+        BoundSwitchStatements(selection, resolve).Prepend(selection.Value);
 
-    private static IEnumerable<IOperation> BoundSwitchStatements(ISwitchOperation selection, Optional<object?> selected,
+    private static IEnumerable<IOperation> BoundSwitchStatements(ISwitchOperation selection,
         Func<IOperation, IOperation> resolve)
     {
         var included = new HashSet<ISwitchCaseOperation>();
-        foreach (var (section, guard) in ReachableSwitchLabels(selection, selected, resolve))
+        foreach (var (section, guard) in ReachableSwitchLabels(selection, resolve))
         {
             if (guard is not null)
             {

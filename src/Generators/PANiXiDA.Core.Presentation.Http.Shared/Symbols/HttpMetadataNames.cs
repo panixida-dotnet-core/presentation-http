@@ -19,7 +19,9 @@ internal static class HttpMetadataNames
     private const string TasksNamespace = "System.Threading.Tasks";
 
     internal const string AggregateException = "System.AggregateException";
+    internal const string CancellationToken = "System.Threading.CancellationToken";
     internal const string NullReferenceException = "System.NullReferenceException";
+    internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";
     internal const string TypeInitializationException = "System.TypeInitializationException";
 
     internal const string ActivatorUtilitiesConstructorAttribute = DependencyInjectionNamespace + NamespaceSeparator + "ActivatorUtilitiesConstructorAttribute";

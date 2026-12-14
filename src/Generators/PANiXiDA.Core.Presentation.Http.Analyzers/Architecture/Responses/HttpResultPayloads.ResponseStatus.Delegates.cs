@@ -63,11 +63,29 @@ internal sealed partial class HttpResultPayloads
             return operands.Any(operand => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect));
         }
 
-        var possible = invocation.WithAnyTarget();
-        var nonOkAfterCalls = operands.Aggregate(false, (nonOk, operand) => InspectResponseDelegate(operand.Operation, operand.Scope, invocation, inspected, inspect)
-            || nonOk && !InspectResponseDelegate(operand.Operation, operand.Scope, possible, inspected,
-                target => MayRestoreOk(target, inspected)));
+        var nonOkAfterCalls = ResponseStatusAfterDelegateTargets(operands, invocation, inspected, inspect);
         return nonOkAfterCalls && !MayRestoreOkAfterDelegates(operands, invocation, inspected);
+    }
+
+    private bool ResponseStatusAfterDelegateTargets((IOperation Operation, ResponseScope Scope)[] operands, ResponseInvocation invocation,
+        List<ResponseScope> inspected, Func<ResponseScope, bool> inspect)
+    {
+        var possible = invocation.WithAnyTarget();
+        var capturesFaults = CapturesUnobservedFaults(invocation.Scope);
+        var nonOk = false;
+        for (var index = 0; index < operands.Length; index++)
+        {
+            var (operation, scope) = operands[index];
+            nonOk = InspectResponseDelegate(operation, scope, invocation, inspected, inspect)
+                || nonOk && !InspectResponseDelegate(operation, scope, possible, inspected, target => MayRestoreOk(target, inspected));
+            if (!nonOk && capturesFaults && index + 1 < operands.Length
+                && InspectResponseDelegate(operation, scope, possible, inspected, target => DelegateFaultEscapesResponse(target, invocation, inspected)))
+            {
+                return false;
+            }
+        }
+
+        return nonOk;
     }
 
     private bool InspectAwaitedResponseDelegates((IOperation Operation, ResponseScope Scope)[] operands, int last,

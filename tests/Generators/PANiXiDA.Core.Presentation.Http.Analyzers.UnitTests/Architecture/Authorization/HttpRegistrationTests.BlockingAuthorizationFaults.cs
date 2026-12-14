@@ -27,6 +27,20 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = Task.FromException(new InvalidOperationException());", "InvalidOperationException", false)]
     [InlineData("Task.FromException(null!).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("FakeFactory.FromException(new InvalidOperationException()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken(true)).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.FromCanceled(new CancellationToken(true)).Wait();", "AggregateException", true)]
+    [InlineData("Task.FromCanceled(new CancellationToken(true)).Wait();", "OperationCanceledException", false)]
+    [InlineData("_ = Task.FromCanceled<int>(new CancellationToken(true)).Result;", "AggregateException", true)]
+    [InlineData("_ = ValueTask.FromCanceled<int>(new CancellationToken(true)).Result;", "TaskCanceledException", true)]
+    [InlineData("_ = ValueTask.FromCanceled(new CancellationToken(true));", "OperationCanceledException", false)]
+    [InlineData("ValueTask.FromCanceled(default).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken()).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken(false)).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.FromCanceled(CancellationToken.None).GetAwaiter().GetResult();", "OperationCanceledException", false)]
+    [InlineData("Task.FromCanceled(new CancellationToken(Environment.TickCount > 0)).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.FromCanceled(FakeFactory.None).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.FromCanceled(FakeFactory.CanceledToken).GetAwaiter().GetResult();", "OperationCanceledException", true)]
+    [InlineData("Task.FromCanceled(FakeFactory.GetCanceledToken()).GetAwaiter().GetResult();", "OperationCanceledException", true)]
     [InlineData("Choose(true).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Choose(false).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Choose(Environment.TickCount > 0).GetAwaiter().GetResult();", "InvalidOperationException", true)]
@@ -93,6 +107,10 @@ public sealed partial class HttpRegistrationTests
 
             private static class FakeFactory
             {
+                internal static CancellationToken None => new(true);
+                internal static CancellationToken CanceledToken => new(true);
+
+                internal static CancellationToken GetCanceledToken() => new(true);
                 internal static Task FromException(Exception exception) => Task.CompletedTask;
             }
             """);

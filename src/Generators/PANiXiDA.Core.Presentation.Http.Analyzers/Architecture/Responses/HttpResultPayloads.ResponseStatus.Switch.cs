@@ -21,19 +21,53 @@ internal sealed partial class HttpResultPayloads
         var selected = SelectedResponseSection(selection, returnSite, model, scope);
         if (selected.HasValue)
         {
-            return selected.Value is { } section ? ResponseStatusInSection(section, model, scope, inspected, beforeSections) : beforeSections;
+            return selected.Value is { } section
+                ? ResponseStatusInSection(section, model, scope, inspected, beforeSections, includeLabels: true) : beforeSections;
         }
 
-        var capturesFaults = CapturesUnobservedFaults(scope);
-        return (beforeSections || IsExhaustiveResponseSwitch(selection, model)) && selection.Sections.All(section =>
-            !capturesFaults && SectionExitsBeforeResponse(section, returnSite, model)
-            || ResponseStatusInSection(section, model, scope, inspected, beforeSections));
+        return ResponseSwitchPathsPreserveStatus(selection, returnSite, model, scope, inspected, beforeSections);
     }
 
+    private bool ResponseSwitchPathsPreserveStatus(SwitchStatementSyntax selection, SyntaxNode? returnSite, SemanticModel model,
+        ResponseScope scope, List<ResponseScope> inspected, bool nonOk)
+    {
+        var operation = (ISwitchOperation)model.GetOperation(selection, cancellationToken)!;
+        var paths = HttpOperations.ReachableSwitchLabels(operation, operand => ResponseArgumentOrigin(operand, scope));
+        foreach (var (section, guard) in paths)
+        {
+            nonOk = nonOk && (guard is null || !MayRestoreOkIn(guard.Syntax, selection, returnSite, model, scope, inspected));
+            if (section is null)
+            {
+                if (guard is null && !nonOk && !CoversBothBooleanCases(selection, model))
+                {
+                    return false;
+                }
+            }
+            else if (!ResponseSectionPreservesStatus((SwitchSectionSyntax)section.Syntax, returnSite, model, scope, inspected, nonOk))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool ResponseSectionPreservesStatus(SwitchSectionSyntax section, SyntaxNode? returnSite, SemanticModel model, ResponseScope scope,
+        List<ResponseScope> inspected, bool nonOk) => !CapturesUnobservedFaults(scope) && SectionExitsBeforeResponse(section, returnSite, model)
+        || ResponseStatusInSection(section, model, scope, inspected, nonOk);
+
     private bool ResponseStatusInSection(SwitchSectionSyntax section, SemanticModel model, ResponseScope scope,
-        List<ResponseScope> inspected, bool nonOk) => ResponseNodes(section).OfType<GotoStatementSyntax>().Any()
-        ? nonOk && SwitchJumpsPreserveStatus(section, (SwitchStatementSyntax)section.Parent!, model, scope, inspected, [])
-        : ResponseStatusIn(section, section, model, scope, inspected, nonOk);
+        List<ResponseScope> inspected, bool nonOk, bool includeLabels = false)
+    {
+        if (ResponseNodes(section).OfType<GotoStatementSyntax>().Any())
+        {
+            return nonOk && SwitchJumpsPreserveStatus(section, (SwitchStatementSyntax)section.Parent!, model, scope, inspected, []);
+        }
+
+        return includeLabels
+            ? ResponseStatusIn(section, section, model, scope, inspected, nonOk)
+            : section.Statements.Aggregate(nonOk, (status, statement) => ResponseStatusIn(statement, section, model, scope, inspected, status));
+    }
 
     private bool SwitchJumpsPreserveStatus(SwitchSectionSyntax section, SwitchStatementSyntax selection, SemanticModel model,
         ResponseScope scope, List<ResponseScope> inspected, HashSet<SwitchSectionSyntax> visited)
@@ -78,12 +112,10 @@ internal sealed partial class HttpResultPayloads
         return selected.HasValue ? new Optional<SwitchSectionSyntax?>((SwitchSectionSyntax?)selected.Value?.Syntax) : default;
     }
 
-    private bool IsExhaustiveResponseSwitch(SwitchStatementSyntax selection, SemanticModel model) => selection.Sections.Any(HasDefaultResponseCase)
-        || HttpSymbols.Same(model.GetTypeInfo(selection.Expression, cancellationToken).Type, model.Compilation.GetSpecialType(SpecialType.System_Boolean))
-            && selection.Sections.Any(section => HasBooleanResponseCase(section, true, model))
-            && selection.Sections.Any(section => HasBooleanResponseCase(section, false, model));
-
-    private static bool HasDefaultResponseCase(SwitchSectionSyntax section) => section.Labels.OfType<DefaultSwitchLabelSyntax>().Any();
+    private bool CoversBothBooleanCases(SwitchStatementSyntax selection, SemanticModel model) =>
+        HttpSymbols.Same(model.GetTypeInfo(selection.Expression, cancellationToken).Type, model.Compilation.GetSpecialType(SpecialType.System_Boolean))
+        && selection.Sections.Any(section => HasBooleanResponseCase(section, true, model))
+        && selection.Sections.Any(section => HasBooleanResponseCase(section, false, model));
 
     private bool HasBooleanResponseCase(SwitchSectionSyntax section, bool match, SemanticModel model) => section.Labels.OfType<CaseSwitchLabelSyntax>()
         .Any(label => Equals(model.GetConstantValue(label.Value, cancellationToken).Value, match));
