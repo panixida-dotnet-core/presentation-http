@@ -41,13 +41,14 @@ internal static partial class HttpOperations
         return invocations.Select(syntax => model.GetOperation(syntax, cancellationToken)).OfType<IInvocationOperation>();
     }
 
-    internal static IOperation? Unwrap(IOperation? operation)
+    internal static IOperation? Unwrap(IOperation? operation, bool retainValueConversions = false)
     {
         while (true)
         {
             switch (operation)
             {
-                case IConversionOperation { IsImplicit: true, OperatorMethod: null } conversion:
+                case IConversionOperation { IsImplicit: true, OperatorMethod: null } conversion when !retainValueConversions
+                    || !(conversion.ConstantValue.HasValue || IsValueConversion(conversion)):
                     operation = conversion.Operand;
                     break;
                 case IDelegateCreationOperation creation:
@@ -59,12 +60,12 @@ internal static partial class HttpOperations
         }
     }
 
-    internal static IOperation? ResolveLocalValue(IOperation? operation, CancellationToken cancellationToken)
+    internal static IOperation? ResolveLocalValue(IOperation? operation, CancellationToken cancellationToken, bool retainValueConversions = false)
     {
-        var value = Unwrap(operation);
+        var value = Unwrap(operation, retainValueConversions);
         while (value is ILocalReferenceOperation local)
         {
-            value = Unwrap(LocalValue(local, cancellationToken));
+            value = Unwrap(LocalValue(local, cancellationToken), retainValueConversions);
         }
 
         return value;

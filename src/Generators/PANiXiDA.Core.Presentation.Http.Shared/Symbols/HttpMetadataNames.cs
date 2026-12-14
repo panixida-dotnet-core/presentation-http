@@ -18,6 +18,7 @@ internal static class HttpMetadataNames
     internal const string DependencyInjectionNamespace = "Microsoft.Extensions.DependencyInjection";
     private const string TasksNamespace = "System.Threading.Tasks";
 
+    internal const string AggregateException = "System.AggregateException";
     internal const string NullReferenceException = "System.NullReferenceException";
     internal const string TypeInitializationException = "System.TypeInitializationException";
 

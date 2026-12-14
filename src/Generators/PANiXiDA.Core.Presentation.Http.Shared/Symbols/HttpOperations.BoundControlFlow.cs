@@ -19,6 +19,9 @@ internal static partial class HttpOperations
     internal static IEnumerable<IThrowOperation> BoundThrows(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).OfType<IThrowOperation>();
 
+    internal static IEnumerable<IOperation> BoundTaskObservations(IOperation body, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).Where(operation => operation is IAwaitOperation or IInvocationOperation or IPropertyReferenceOperation);
+
     internal static IEnumerable<SyntaxNode> BoundSuspensions(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).Select(operation => operation.Syntax).Where(IsSuspension);
 

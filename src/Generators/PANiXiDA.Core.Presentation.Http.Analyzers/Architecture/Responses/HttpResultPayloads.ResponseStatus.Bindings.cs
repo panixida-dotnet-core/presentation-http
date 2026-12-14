@@ -37,7 +37,7 @@ internal sealed partial class HttpResultPayloads
 
     private (IOperation Operation, ResponseScope Scope) ResolveResponseArgument(IOperation operation, ResponseScope scope)
     {
-        var operand = HttpOperations.ResolveLocalValue(operation, cancellationToken) ?? operation;
+        var operand = HttpOperations.ResolveLocalValue(operation, cancellationToken, retainValueConversions: true) ?? operation;
         if (operand is not IParameterReferenceOperation parameter || !HttpOperations.IsUnmodified(parameter, cancellationToken))
         {
             return (operand, scope);

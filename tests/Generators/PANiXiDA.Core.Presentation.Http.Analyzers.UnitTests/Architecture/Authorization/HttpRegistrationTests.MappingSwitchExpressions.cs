@@ -5,6 +5,82 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Numeric switch selectors use the converted argument type")]
+    [InlineData("long", "1", "1", false, false, true)]
+    [InlineData("long", "2", "1", false, false, false)]
+    [InlineData("long", "1", "1", true, false, true)]
+    [InlineData("long", "2", "1", true, false, false)]
+    [InlineData("long", "1", "1", false, true, true)]
+    [InlineData("long", "2", "1", true, true, false)]
+    [InlineData("long?", "1", "1", true, false, true)]
+    [InlineData("long?", "1", "1", true, false, true, "long")]
+    [InlineData("long?", "null", "null", true, false, true, "int?")]
+    [InlineData("long?", "null", "null", false, false, true)]
+    [InlineData("long", "Environment.TickCount", "1", false, false, true)]
+    [InlineData("SwitchCode?", "0", "SwitchCode.Zero", false, false, true)]
+    [InlineData("double", "1", "1d", true, true, true)]
+    [InlineData("byte", "1", "1", false, false, true)]
+    [InlineData("long", "'A'", "65", true, true, true, "char")]
+    [InlineData("nint", "1", "1", true, false, true)]
+    [InlineData("nuint", "1u", "1", true, false, true, "uint")]
+    public async Task BoundNumericSwitchRegistration(string type, string argument, string label, bool forward, bool expression, bool missing,
+        string forwardType = "int")
+    {
+        var call = forward ? "Forward" : "Register";
+        var forwarder = forward ? $"private static void Forward(EndpointMapBuilder builder, {forwardType} code) => Register(builder, code);" : string.Empty;
+        var registration = expression
+            ? $$"""_ = code switch { {{label}} => builder.MapGet(builder.Route, TypedResults.NoContent), _ => null };"""
+            : $$"""switch (code) { case {{label}}: builder.MapGet(builder.Route, TypedResults.NoContent); break; }""";
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => {{call}}(builder, {{argument}});
+
+            {{forwarder}}
+
+            private enum SwitchCode : byte { Zero }
+
+            private static void Register(EndpointMapBuilder builder, {{type}} code)
+            {
+                {{registration}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Theory(DisplayName = "An unknown switch conversion keeps possible registrations reachable")]
+    [InlineData("(object)code", "257")]
+    [InlineData("unchecked((byte)code)", "1")]
+    [InlineData("(byte)new Code(code)", "1")]
+    public async Task BoundUnknownConversionSwitchRegistration(string selector, string label)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, 257);
+
+            private readonly record struct Code(int Value)
+            {
+                public static implicit operator byte(Code code) => (byte)code.Value;
+            }
+
+            private static void Register(EndpointMapBuilder builder, int code)
+            {
+                switch ({{selector}})
+                {
+                    case {{label}}: builder.MapGet(builder.Route, TypedResults.NoContent); break;
+                }
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe([HttpDiagnosticIds.Authorization]);
+    }
+
     [Theory(DisplayName = "A bound switch expression checks reachable registrations in the selector, guards and arms")]
     [InlineData("false", "enabled", "true", false)]
     [InlineData("true", "enabled", "true", true)]

@@ -1,0 +1,62 @@
+using PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Workspace;
+using PANiXiDA.Core.Presentation.Http.Shared.Architecture;
+
+namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
+
+public sealed partial class HttpRegistrationTests
+{
+    [Theory(DisplayName = "Observing a faulted task can bypass authorization in a synchronous helper")]
+    [InlineData("FailAsync().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("var pending = FailAsync(); pending.ConfigureAwait(false).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = FailAsync();", "InvalidOperationException", false)]
+    [InlineData("_ = FailWithResultAsync().Result;", "AggregateException", true)]
+    [InlineData("FailAsync().Wait();", "AggregateException", true)]
+    [InlineData("FailAsync().Wait();", "InvalidOperationException", false)]
+    [InlineData("Task.WaitAll([FailAsync()]);", "AggregateException", true)]
+    [InlineData("Task.WhenAll(FailAsync(), Task.CompletedTask).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch (InvalidOperationException) { }", "InvalidOperationException", false)]
+    [InlineData("ForwardFailure().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("AwaitFailure().GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    public async Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                try
+                {
+                    var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                    Authorize(route);
+                }
+                catch ({{caught}}) { }
+            }
+
+            private static void Authorize(RouteHandlerBuilder route)
+            {
+                {{observation}}
+                route.RequireAuthorization();
+            }
+
+            private static async Task FailAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
+
+            private static async Task<int> FailWithResultAsync()
+            {
+                await Task.CompletedTask;
+                throw new InvalidOperationException();
+            }
+
+            private static Task ForwardFailure() => FailAsync();
+
+            private static async Task AwaitFailure() => await FailAsync();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+}

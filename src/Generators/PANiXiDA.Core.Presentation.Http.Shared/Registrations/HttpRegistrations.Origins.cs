@@ -37,11 +37,11 @@ internal sealed partial class HttpRegistrations
         return branch.Syntax.Span.Contains(registration.Syntax.Span) && OriginatesAt(branch, registration);
     }
 
-    private IOperation? Origin(IOperation? value, bool resolveLocals = true)
+    private IOperation? Origin(IOperation? value, bool resolveLocals = true, bool retainValueConversions = false)
     {
         while (true)
         {
-            value = HttpOperations.Unwrap(value);
+            value = HttpOperations.Unwrap(value, retainValueConversions);
             switch (value)
             {
                 case ILocalReferenceOperation local when resolveLocals:

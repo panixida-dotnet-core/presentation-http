@@ -331,6 +331,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "WrapStatus(WrapStatus(WrapStatus(WrapStatus(setStatus))))();", false)]
     [InlineData("Results.Empty", "ForwardWrap(ForwardWrap(ForwardWrap(ForwardWrap(setStatus))))();", false)]
     [InlineData("Results.Empty", "ForwardWrap(ForwardWrap(ForwardWrap(ForwardWrap(() => { }))))();", true)]
+    [InlineData("Results.Empty", "Apply(context, 1); static void Apply(HttpContext target, long code) => target.Response.StatusCode = code switch { 1 => 404, _ => 200 };", false)]
+    [InlineData("Results.Empty", "Apply(context, 2); static void Apply(HttpContext target, long code) => target.Response.StatusCode = code switch { 1 => 404, _ => 200 };", true)]
     public async Task PaginationIgnoresResponseChangesOutsideTheHandler(string empty, string response, bool hasDiagnostic)
     {
         using var workspace = new HttpWorkspace();
