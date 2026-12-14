@@ -247,6 +247,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("TypedResults.Empty", "do { switch (Environment.TickCount) { default: break; } ApplyCode(context, 404); } while (false);", false)]
     [InlineData("TypedResults.Empty", "do { switch (Environment.TickCount) { default: continue; } ApplyCode(context, 404); } while (false);", true)]
     [InlineData("TypedResults.Empty", "do { while (Environment.TickCount > 0) { break; } ApplyCode(context, 404); } while (false);", false)]
+    [InlineData("TypedResults.Empty", "do { for (var index = 0; index < 1; index++) continue; ApplyCode(context, 404); } while (false);", false)]
     [InlineData("TypedResults.Empty", "do { if (Environment.TickCount > 0) break; } while (SetAndReportStatus(context) && false);", true)]
     [InlineData("TypedResults.Empty", "do { continue; } while (SetAndReportStatus(context) && false);", false)]
     [InlineData("TypedResults.NotFound()", "do { if (Environment.TickCount > 0) break; ApplyCode(context, 404); return Results.Empty; } while (false);", false)]

@@ -7,9 +7,10 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 
 internal static partial class HttpOperations
 {
-    private static bool IsSourceCall(IOperation operation) => operation is IConversionOperation conversion
-        ? conversion.OperatorMethod is not null : !operation.IsImplicit && operation switch
+    private static bool IsSourceCall(IOperation operation) => operation switch
     {
+        IConversionOperation conversion => conversion.OperatorMethod is not null,
+        { IsImplicit: true } => false,
         IInvocationOperation or IObjectCreationOperation { Constructor: not null } => true,
         IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod is not null,
         _ => WrittenProperty(operation)?.Property.SetMethod is not null
