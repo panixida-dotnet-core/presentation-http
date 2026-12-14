@@ -106,6 +106,42 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "Bound conditions can guarantee authorization in a helper")]
+    [InlineData("true", "if (enabled) route.RequireAuthorization();", false)]
+    [InlineData("true", "if (enabled) { route.RequireAuthorization(); }", false)]
+    [InlineData("false", "if (enabled) route.RequireAuthorization();", true)]
+    [InlineData("Environment.TickCount > 0", "if (enabled) route.RequireAuthorization();", true)]
+    [InlineData("false", "if (enabled) { } else route.RequireAuthorization();", false)]
+    [InlineData("false", "if (enabled) { } else { route.RequireAuthorization(); }", false)]
+    [InlineData("Environment.TickCount > 0", "if (enabled) { } else route.RequireAuthorization();", true)]
+    [InlineData("false", "if (enabled) route.RequireAuthorization(); goto Finished; Finished: _ = 0;", true)]
+    [InlineData("true", "if (enabled) { } else route.RequireAuthorization(); goto Finished; Finished: _ = 0;", true)]
+    [InlineData("true", "while (Environment.TickCount > 0) { route.RequireAuthorization(); break; }", true)]
+    [InlineData("true", "if (enabled) { if (enabled) route.RequireAuthorization(); }", false)]
+    [InlineData("true", "if (!enabled) return; if (enabled) route.RequireAuthorization();", false)]
+    [InlineData("true", "if (enabled) { if (Environment.TickCount > 0) return; route.RequireAuthorization(); }", true)]
+    public async Task BoundAuthorizationHelperEntry(string argument, string policy, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Authorize(route, {{argument}});
+            }
+
+            private static void Authorize(RouteHandlerBuilder route, bool enabled)
+            {
+                {{policy}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "Calling but not enumerating an iterator cannot declare authorization")]
     [InlineData("_ = Authorize(route);", true)]
     [InlineData("_ = Authorize(route); route.AllowAnonymous();", false)]

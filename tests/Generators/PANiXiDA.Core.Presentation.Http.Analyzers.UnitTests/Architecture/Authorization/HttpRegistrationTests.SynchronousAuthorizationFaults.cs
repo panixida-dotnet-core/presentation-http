@@ -91,6 +91,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterSubtraction(route, false); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterUnaryOperator(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundOperator(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundOutputConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundInputConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterCompoundOutputConversion(route); } catch (ArgumentException) { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterBoundInputConversion(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterBoundInputConversion(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterReassignedInputConversion(route, false); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterRepeatedInputConversion(route, false); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterJumpedInputConversion(route, false); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterPropertyInputConversion(route); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterBoundOutputConversion(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterIncrementOperator(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); _ = new ValidationToken() + 1; } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "_ = (ValidationToken?)null + 1; route.RequireAuthorization(); } catch { }", false)]
@@ -642,6 +652,96 @@ public sealed partial class HttpRegistrationTests
                     valid = new();
                     code = 0;
                 }
+            }
+
+            private static void AuthorizeAfterCompoundOutputConversion(RouteHandlerBuilder route)
+            {
+                var token = new OutputToken();
+                token += 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterCompoundInputConversion(RouteHandlerBuilder route)
+            {
+                var token = new InputToken();
+                token += 1;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterBoundInputConversion(RouteHandlerBuilder route, bool fail)
+            {
+                var value = fail;
+                value += new GuardedInput();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterBoundOutputConversion(RouteHandlerBuilder route)
+            {
+                var token = new GuardedOutput();
+                token += false;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterReassignedInputConversion(RouteHandlerBuilder route, bool fail)
+            {
+                var value = fail;
+                value = true;
+                value += new GuardedInput();
+                route.RequireAuthorization();
+            }
+
+            private static bool FailingInput
+            {
+                get => true;
+                set { }
+            }
+
+            private static void AuthorizeAfterPropertyInputConversion(RouteHandlerBuilder route)
+            {
+                FailingInput += new GuardedInput();
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterRepeatedInputConversion(RouteHandlerBuilder route, bool fail)
+            {
+                var value = fail;
+                for (var attempt = 0; attempt < 2; attempt++) { value += new GuardedInput(); }
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterJumpedInputConversion(RouteHandlerBuilder route, bool fail)
+            {
+                var value = fail;
+            Retry:
+                _ = 0;
+                value += new GuardedInput();
+                if (Environment.TickCount > 0) goto Retry;
+                route.RequireAuthorization();
+            }
+
+            private readonly struct OutputToken
+            {
+                public static int operator +(OutputToken left, int right) => right;
+                public static implicit operator OutputToken(int value) => throw new InvalidOperationException();
+            }
+
+            private readonly struct InputToken
+            {
+                public static implicit operator int(InputToken token) => throw new InvalidOperationException();
+                public static implicit operator InputToken(int value) => new();
+            }
+
+            private readonly struct GuardedInput
+            {
+                public static GuardedInput operator +(GuardedInput left, GuardedInput right) => left;
+                public static implicit operator GuardedInput(bool fail) => fail ? throw new InvalidOperationException() : new();
+                public static implicit operator bool(GuardedInput token) => true;
+            }
+
+            private readonly struct GuardedOutput
+            {
+                public static bool operator +(GuardedOutput token, bool fail) => fail ? throw new ArgumentException() : true;
+                public static implicit operator GuardedOutput(bool fail) => fail ? throw new InvalidOperationException() : new();
             }
 
             private readonly struct ValidationToken

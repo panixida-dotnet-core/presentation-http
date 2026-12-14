@@ -43,14 +43,15 @@ internal sealed partial class HttpRegistrations
         return IsContinuousRegion(flow, nested, block.Statements[last]);
     }
 
-    internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested, StatementSyntax? finalStatement = null)
+    internal static bool IsContinuousRegion(ControlFlowAnalysis flow, bool nested, StatementSyntax? finalStatement = null,
+        Func<SyntaxNode, bool>? isReachableExit = null)
     {
         if (!flow.Succeeded || !flow.EntryPoints.IsEmpty)
         {
             return false;
         }
 
-        return nested || flow.EndPointIsReachable && flow.ExitPoints.IsEmpty
+        return nested || flow.EndPointIsReachable && flow.ExitPoints.All(exit => isReachableExit is not null && !isReachableExit(exit))
             || finalStatement is ReturnStatementSyntax && flow.ExitPoints.SequenceEqual([finalStatement]);
     }
 

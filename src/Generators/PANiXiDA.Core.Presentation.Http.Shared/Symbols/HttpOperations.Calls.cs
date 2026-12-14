@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -27,6 +28,11 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
+        if (operation is ICompoundAssignmentOperation { InConversion.MethodSymbol: { } inputConversion })
+        {
+            yield return inputConversion;
+        }
+
         var truthOperator = ShortCircuitTruthOperator(operation, compilation);
         if (truthOperator is not null)
         {
@@ -34,10 +40,15 @@ internal static partial class HttpOperations
         }
 
         var (sourceOperator, first, second, lifted) = SourceOperator(operation);
-        if (sourceOperator is not null && (!lifted || !HasNullOperand(first!, second, resolve))
-            && !ReturnsOnlyBoolean(truthOperator, compilation, value: true))
+        var runsOperator = !lifted || !HasNullOperand(first!, second, resolve);
+        if (sourceOperator is not null && runsOperator && !ReturnsOnlyBoolean(truthOperator, compilation, value: true))
         {
             yield return sourceOperator;
+        }
+
+        if (runsOperator && operation is ICompoundAssignmentOperation { OutConversion.MethodSymbol: { } outputConversion })
+        {
+            yield return outputConversion;
         }
 
         if (OrdinarySourceMethod(operation) is { } method)
@@ -70,6 +81,9 @@ internal static partial class HttpOperations
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter, CancellationToken cancellationToken) => call switch
     {
+        ICompoundAssignmentOperation assignment when parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Conversion } conversion =>
+            HttpSymbols.Same(assignment.InConversion.MethodSymbol?.OriginalDefinition, conversion.OriginalDefinition)
+                ? [CompoundInputValue(assignment, cancellationToken)] : [],
         _ when parameter.ContainingSymbol is IMethodSymbol
         { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
             SourceOperands(call).Skip(parameter.Ordinal).Take(1),
@@ -79,6 +93,11 @@ internal static partial class HttpOperations
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
     };
+
+    private static IOperation CompoundInputValue(ICompoundAssignmentOperation assignment, CancellationToken cancellationToken) =>
+        assignment.Target is ILocalReferenceOperation local
+            ? LocalValue(local, cancellationToken, assignment.Syntax.Parent as ExpressionStatementSyntax) ?? local
+            : assignment.Target;
 
     internal static bool SameCallArgumentOrigins(IOperation? left, IOperation? right, Func<IOperation, IOperation> leftOrigin,
         Func<IOperation, IOperation> rightOrigin) => CallValues(left).Select(value => leftOrigin(value).Syntax.GetLocation())

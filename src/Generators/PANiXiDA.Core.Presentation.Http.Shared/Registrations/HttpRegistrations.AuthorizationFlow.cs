@@ -1,6 +1,8 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
 namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
@@ -33,17 +35,40 @@ internal sealed partial class HttpRegistrations
             return true;
         }
 
-        if (statement is not (ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax)
-            || statement.Parent is not BlockSyntax
-            { Parent: BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax } body)
+        return statement is ExpressionStatementSyntax or LocalDeclarationStatementSyntax or ReturnStatementSyntax
+            && EntryReachesStatement(statement, operation.Scope, symbols.Compilation.GetSemanticModel(syntax.SyntaxTree));
+    }
+
+    private bool EntryReachesStatement(StatementSyntax statement, MappingScope scope, SemanticModel model)
+    {
+        if (statement.Parent is BlockSyntax block)
         {
-            return false;
+            return EntryReachesBlockStatement(block, statement, scope, model)
+                && (block.Parent is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax
+                    || EntryReachesStatement(block, scope, model));
         }
 
-        var index = body.Statements.IndexOf(statement);
-        return index == 0 || IsContinuousRegion(symbols.Compilation.GetSemanticModel(body.SyntaxTree)
-            .AnalyzeControlFlow(body.Statements[0], body.Statements[index - 1]), nested: false);
+        return statement.Parent switch
+        {
+            IfStatementSyntax branch => EntryCondition(branch, scope, model) is true && EntryReachesStatement(branch, scope, model),
+            ElseClauseSyntax otherwise => EntryReachesElse((IfStatementSyntax)otherwise.Parent!, scope, model),
+            _ => false
+        };
     }
+
+    private bool EntryReachesElse(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
+        EntryCondition(branch, scope, model) is false && EntryReachesStatement(branch, scope, model);
+
+    private bool EntryReachesBlockStatement(BlockSyntax block, StatementSyntax statement, MappingScope scope, SemanticModel model)
+    {
+        var index = block.Statements.IndexOf(statement);
+        return index == 0 || IsContinuousRegion(model.AnalyzeControlFlow(block.Statements[0], block.Statements[index - 1]), nested: false,
+            isReachableExit: exit => HttpOperations.IsBoundReachable(model.GetOperation(block, cancellationToken)!, exit,
+                operand => BoundMappingOperand(scope, operand)));
+    }
+
+    private bool? EntryCondition(IfStatementSyntax branch, MappingScope scope, SemanticModel model) =>
+        HttpOperations.BoundBoolean(model.GetOperation(branch.Condition, cancellationToken), operand => BoundMappingOperand(scope, operand));
 
     private static SyntaxNode? ProjectSyntax(ScopedOperation operation, MappingScope ancestor)
     {

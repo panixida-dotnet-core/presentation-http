@@ -93,11 +93,17 @@ internal static partial class HttpOperations
         return HttpSymbols.Same(declaration.IsExtension ? declaration.ContainingType : declaration, type);
     }
 
-    internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken)
+    internal static IOperation? LocalValue(ILocalReferenceOperation local, CancellationToken cancellationToken, ExpressionStatementSyntax? compoundWrite = null)
     {
         if (LocalDeclaration(local, cancellationToken) is not { } declaration
-            || declaration.Variable.Initializer?.Value is not { } value
-            || !AreReferencesReadOnly(local.Local, declaration.Block, declaration.Model, cancellationToken))
+            || declaration.Variable.Initializer?.Value is not { } value)
+        {
+            return null;
+        }
+
+        var currentWrite = compoundWrite?.Parent == declaration.Block
+            && declaration.Model.AnalyzeControlFlow(declaration.Statement, compoundWrite).EntryPoints.IsEmpty ? local.Syntax : null;
+        if (!AreReferencesReadOnly(local.Local, declaration.Block, declaration.Model, cancellationToken, currentWrite))
         {
             return null;
         }
@@ -134,7 +140,8 @@ internal static partial class HttpOperations
             && AreReferencesReadOnly(reference.Parameter, model.SyntaxTree.GetRoot(cancellationToken), model, cancellationToken);
     }
 
-    private static bool AreReferencesReadOnly(ISymbol symbol, SyntaxNode scope, SemanticModel model, CancellationToken cancellationToken)
+    private static bool AreReferencesReadOnly(ISymbol symbol, SyntaxNode scope, SemanticModel model, CancellationToken cancellationToken,
+        SyntaxNode? ignoredReference = null)
     {
         foreach (var identifier in scope.DescendantNodes().OfType<IdentifierNameSyntax>().Where(node => node.Identifier.ValueText == symbol.Name))
         {
@@ -150,7 +157,7 @@ internal static partial class HttpOperations
                 continue;
             }
 
-            if (IsWriteReference(reference!, identifier, scope))
+            if (identifier.Span != ignoredReference?.Span && IsWriteReference(reference!, identifier, scope))
             {
                 return false;
             }
