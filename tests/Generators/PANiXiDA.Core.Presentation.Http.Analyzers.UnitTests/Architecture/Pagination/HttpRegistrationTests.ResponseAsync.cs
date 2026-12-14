@@ -87,6 +87,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = SetSynchronously(context); context.Response.StatusCode = 200; await pending;", true)]
     [InlineData("await Forward(context, Task.CompletedTask);", false)]
     [InlineData("var pending = ForwardLocal(context, Task.CompletedTask); await pending.ConfigureAwait(false);", false)]
+    [InlineData("await ReturnTask(SetAfterAwait(context, Task.Delay(1)));", false)]
+    [InlineData("ReturnTask(SetAfterAwait(context, Task.Delay(1))).GetAwaiter().GetResult();", false)]
+    [InlineData("await ReturnLocalTask(SetAfterAwait(context, Task.Delay(1)));", false)]
+    [InlineData("await ReturnTask(ReturnTask(SetAfterAwait(context, Task.Delay(1))));", false)]
+    [InlineData("await ConvertTask(SetViaValueTask(context, Task.Delay(1)));", false)]
+    [InlineData("await ConvertTask(IndeterminateValueTask);", true)]
+    [InlineData("await ReturnTask(Task.CompletedTask);", true)]
+    [InlineData("await ReplaceTask(SetAfterAwait(context, new TaskCompletionSource().Task));", true)]
+    [InlineData("await ReturnTaskWithReset(context, SetAfterAwait(context, Task.CompletedTask));", true)]
+    [InlineData("context.Response.StatusCode = 404; await ReturnTask(ResetLater(context, Task.Delay(1)));", true)]
     [InlineData("await ForwardOther(context, new TaskCompletionSource().Task);", true)]
     [InlineData("await ForwardAfterReset(context, Task.CompletedTask);", true)]
     [InlineData("var pending = Forward(context, Task.CompletedTask); context.Response.StatusCode = 200; await pending;", true)]
@@ -278,6 +288,30 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static Task Forward(HttpContext context, Task ready) => SetAfterAwait(context, ready);
+
+            private static Task ReturnTask(Task pending) => pending;
+
+            private static Task ReturnLocalTask(Task pending)
+            {
+                var local = pending;
+                return local;
+            }
+
+            private static Task ConvertTask(ValueTask pending) => pending.AsTask();
+
+            private static extern ValueTask IndeterminateValueTask { get; }
+
+            private static Task ReplaceTask(Task pending)
+            {
+                pending = Task.CompletedTask;
+                return pending;
+            }
+
+            private static Task ReturnTaskWithReset(HttpContext context, Task pending)
+            {
+                context.Response.StatusCode = 200;
+                return pending;
+            }
 
             private static Task ForwardWait(HttpContext context, CancellationToken token) => SetAfterAwait(context, Task.Delay(1)).WaitAsync(token);
 

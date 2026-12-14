@@ -12,14 +12,15 @@ internal sealed partial class HttpResultPayloads
         var value = operation is IAwaitOperation awaited
             ? HttpOperations.AwaitedValue(awaited.Operation, symbols.Compilation, Resolve, requireSynchronousContinuation: false, cancellationToken)
             : HttpOperations.BlockingTask(operation, symbols.Compilation, Resolve, cancellationToken);
-        return UnwrapResponseTask(value, scope);
+        return UnwrapResponseTask(value, scope) as IInvocationOperation;
 
         IOperation Resolve(IOperation operand) => ResponseArgumentOrigin(operand, scope);
     }
 
-    private IInvocationOperation? UnwrapResponseTask(IOperation? task, ResponseScope scope)
+    private IOperation? UnwrapResponseTask(IOperation? task, ResponseScope scope)
     {
-        while (HttpOperations.ResolveLocalValue(task, cancellationToken) is IInvocationOperation call)
+        task = HttpOperations.ResolveLocalValue(task, cancellationToken);
+        while (task is IInvocationOperation call)
         {
             var receiver = HttpOperations.ValueTaskAsTaskReceiver(call, symbols.Compilation)
                 ?? HttpOperations.UninterruptedWaitReceiver(call, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope));
@@ -28,10 +29,10 @@ internal sealed partial class HttpResultPayloads
                 return call;
             }
 
-            task = receiver;
+            task = HttpOperations.ResolveLocalValue(receiver, cancellationToken);
         }
 
-        return null;
+        return task;
     }
 
     private bool ObservesResponseStatus(SyntaxNode expression, ResponseScope scope, bool required)
@@ -91,28 +92,5 @@ internal sealed partial class HttpResultPayloads
 
         return resets.Length == 0 || resets.All(operation => operation is ISimpleAssignmentOperation)
             && AwaitsReleaseAfter(expression, declaration, scope, model, caller, resets.Select(operation => operation!.Syntax));
-    }
-
-    private bool ForwardedCompletionWritesStatus(ResponseScope scope, ResponseInvocation invocation, List<ResponseScope> inspected)
-    {
-        return InspectResponseMethod(scope, inspected, declaration =>
-        {
-            var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration, scope));
-            if (UnwrapResponseTask(returned, scope) is not { } forwarded)
-            {
-                return false;
-            }
-
-            var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-            return (invocation.MatchesAnyTarget || !MayResetAfterForwardedInvocation(declaration, forwarded, model, scope, inspected))
-                && InvocationWritesResponseStatus(invocation.ForwardCompletion(forwarded, scope), inspected);
-        });
-    }
-
-    private bool MayResetAfterForwardedInvocation(SyntaxNode declaration, IInvocationOperation forwarded, SemanticModel model,
-        ResponseScope scope, List<ResponseScope> inspected)
-    {
-        return ResponseExpressions(declaration).Any(expression => expression.Span.End > forwarded.Syntax.Span.End
-            && WritesResponseStatus(model.GetOperation(expression, cancellationToken), scope, inspected, mayWriteOk: true));
     }
 }

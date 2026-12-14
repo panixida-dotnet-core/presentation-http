@@ -11,6 +11,12 @@ internal sealed partial class HttpResultPayloads
     private bool IsResponseStatusProperty(IPropertyReferenceOperation property) => property.Property.Name == StatusCodeProperty
         && HttpSymbols.Same(property.Property.ContainingType, httpResponse);
 
+    private bool AssignmentWritesResponseStatus(IPropertyReferenceOperation property, IOperation value, ResponseScope scope, bool mayWriteOk)
+    {
+        var target = TargetsHandlerResponse(property.Instance!, scope);
+        return (mayWriteOk ? target is not false : target is true) && MayAssignOkStatus(value, scope) == mayWriteOk;
+    }
+
     private bool MayMutateResponseStatus(IOperation? operation, ResponseScope scope) => operation switch
     {
         ICompoundAssignmentOperation assignment => MutatesStatusTarget(assignment.Target, scope),
