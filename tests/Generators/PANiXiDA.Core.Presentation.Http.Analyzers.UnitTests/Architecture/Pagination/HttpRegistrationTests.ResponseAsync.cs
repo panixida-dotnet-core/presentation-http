@@ -91,6 +91,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = RejectAfterConstruction(context, false);", false)]
     [InlineData("_ = RejectAfterConstruction(context, usePage);", true)]
     [InlineData("_ = RejectAfterNestedConstruction(context);", true)]
+    [InlineData("_ = RejectAfterInheritedConstruction(context);", true)]
     [InlineData("_ = RejectAfterPropertyRead(context);", true)]
     [InlineData("_ = RejectAfterPropertyWrite(context);", false)]
     [InlineData("_ = RejectAfterPropertyName(context);", false)]
@@ -360,6 +361,13 @@ public sealed partial class HttpRegistrationTests
 
             private static void ConstructValidator() => _ = new Validator(true);
 
+            private static async Task RejectAfterInheritedConstruction(HttpContext context)
+            {
+                _ = new InheritedValidator();
+                context.Response.StatusCode = 404;
+                await Task.CompletedTask;
+            }
+
             private static async Task RejectAfterPropertyRead(HttpContext context)
             {
                 _ = Validation;
@@ -470,12 +478,17 @@ public sealed partial class HttpRegistrationTests
                 set => throw new InvalidOperationException();
             }
 
-            private sealed class Validator
+            private class Validator
             {
-                public Validator(bool fail)
+                public Validator(bool fail = true)
                 {
                     if (fail) throw new InvalidOperationException();
                 }
+            }
+
+            private sealed class InheritedValidator : Validator
+            {
+                public InheritedValidator() { }
             }
 
             private static async Task RejectDespiteAsyncValidation(HttpContext context)

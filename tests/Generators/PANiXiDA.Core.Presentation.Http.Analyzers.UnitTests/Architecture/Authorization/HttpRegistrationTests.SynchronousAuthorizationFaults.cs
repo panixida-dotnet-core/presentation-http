@@ -44,6 +44,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, Environment.TickCount > 0); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstruction(route, true); } catch (ArgumentException) { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterConstructorRecovery(route); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterInheritedConstruction(route, true); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterInheritedConstruction(route, false); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); _ = new InheritedValidator(); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterRecursiveConstruction(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterGetter(route); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "AuthorizeAfterIndexer(route, true); } catch { }", true)]
@@ -282,18 +285,35 @@ public sealed partial class HttpRegistrationTests
                 route.RequireAuthorization();
             }
 
+            private static void AuthorizeAfterInheritedConstruction(RouteHandlerBuilder route, bool useDefault)
+            {
+                if (useDefault) _ = new InheritedValidator();
+                else _ = new ExplicitValidator();
+                route.RequireAuthorization();
+            }
+
             private static void AuthorizeAfterRecursiveConstruction(RouteHandlerBuilder route)
             {
                 _ = new RecursiveValidator(false);
                 route.RequireAuthorization();
             }
 
-            private sealed class Validator
+            private class Validator
             {
-                public Validator(bool fail)
+                public Validator(bool fail = true)
                 {
                     if (fail) throw new InvalidOperationException();
                 }
+            }
+
+            private sealed class InheritedValidator : Validator
+            {
+                public InheritedValidator() { }
+            }
+
+            private sealed class ExplicitValidator : Validator
+            {
+                public ExplicitValidator() : base(false) { }
             }
 
             private sealed class RecursiveValidator

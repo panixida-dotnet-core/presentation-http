@@ -15,7 +15,7 @@ internal static partial class HttpOperations
             yield return (operation, sourceOperator);
         }
 
-        if (!operation.IsImplicit && OrdinarySourceMethod(operation) is { } method)
+        if (OrdinarySourceMethod(operation) is { } method)
         {
             yield return (operation, method);
         }
@@ -24,6 +24,7 @@ internal static partial class HttpOperations
     private static IMethodSymbol? OrdinarySourceMethod(IOperation call) => call switch
     {
         IInvocationOperation invocation => invocation.TargetMethod,
+        { IsImplicit: true } => null,
         IObjectCreationOperation creation => creation.Constructor,
         IEventAssignmentOperation { EventReference: IEventReferenceOperation reference } assignment =>
             assignment.Adds ? reference.Event.AddMethod : reference.Event.RemoveMethod,
