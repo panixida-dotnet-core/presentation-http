@@ -55,6 +55,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("(object)code", "257")]
     [InlineData("unchecked((byte)code)", "1")]
     [InlineData("(byte)new Code(code)", "1")]
+    [InlineData("code + Environment.TickCount", "257")]
     public async Task BoundUnknownConversionSwitchRegistration(string selector, string label)
     {
         using var workspace = new HttpWorkspace();

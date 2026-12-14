@@ -27,6 +27,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("_ = Task.FromException(new InvalidOperationException());", "InvalidOperationException", false)]
     [InlineData("Task.FromException(null!).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("FakeFactory.FromException(new InvalidOperationException()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Choose(true).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Choose(false).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Choose(Environment.TickCount > 0).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("ChooseBySwitch(1).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("ChooseBySwitch(2).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("ChooseFallback(null).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     public async Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -69,6 +75,16 @@ public sealed partial class HttpRegistrationTests
                 await Task.CompletedTask;
                 throw new InvalidOperationException();
             }
+
+            private static Task Choose(bool fail) => fail ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask;
+
+            private static Task ChooseBySwitch(int code) => code switch
+            {
+                1 => Task.FromException(new InvalidOperationException()),
+                _ => Task.CompletedTask
+            };
+
+            private static Task ChooseFallback(Task? task) => task ?? Task.FromException(new InvalidOperationException());
 
             private static class FakeFactory
             {

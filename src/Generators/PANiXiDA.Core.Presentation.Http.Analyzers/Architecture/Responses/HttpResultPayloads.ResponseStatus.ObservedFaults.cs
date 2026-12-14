@@ -19,6 +19,11 @@ internal sealed partial class HttpResultPayloads
         Func<HttpOperations.FaultType, bool> escapes)
     {
         var (operation, origin) = ResolveResponseArgument(observedTask, scope);
+        if (HttpOperations.TaskValueAlternatives(operation, operand => ResponseArgumentOrigin(operand, origin)) is { } alternatives)
+        {
+            return alternatives.Any(value => ObservedResponseTaskCanFault(value, origin, inspected, escapes));
+        }
+
         if (operation is not IInvocationOperation call)
         {
             return false;

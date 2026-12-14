@@ -17,7 +17,7 @@ internal static partial class HttpOperations
         var exactEnumeratorType = getEnumerator?.ReturnType is INamedTypeSymbol { IsSealed: true } enumeratorType ? enumeratorType : null;
         var moveNext = EnumerationImplementation(info.MoveNextMethod, exactEnumeratorType);
         var dispose = EnumerationImplementation(info.DisposeMethod, exactEnumeratorType);
-        var elementCalls = IsEmptyEnumeration(collection, compilation, resolve) || ReturnsOnlyBoolean(moveNext, compilation, value: false)
+        var elementCalls = IsEmptyEnumeration(collection, resolve) || ReturnsOnlyBoolean(moveNext, compilation, value: false)
             ? [] : EnumerationElementCalls(loop, info, exactEnumeratorType, resolve);
 
         return new[] { getEnumerator, moveNext }.OfType<IMethodSymbol>().Select(method => (loop.Collection, method)).Concat(elementCalls)
@@ -32,11 +32,10 @@ internal static partial class HttpOperations
             ? receiverType.FindImplementationForInterfaceMember(method) as IMethodSymbol
             : method;
 
-    private static bool IsEmptyEnumeration(IOperation collection, Compilation compilation, Func<IOperation, IOperation> resolve) => collection switch
+    private static bool IsEmptyEnumeration(IOperation collection, Func<IOperation, IOperation> resolve) => collection switch
     {
-        IArrayCreationOperation array => array.DimensionSizes.Any(size => resolve(size).ConstantValue.Value is 0),
-        IInvocationOperation { TargetMethod: { Name: nameof(Array.Empty) } method } =>
-            HttpSymbols.Same(method.ContainingType, compilation.GetSpecialType(SpecialType.System_Array)),
+        IArrayCreationOperation array => array.DimensionSizes.Any(size => BoundConstant(size, resolve).Value is 0),
+        IInvocationOperation { TargetMethod: { Name: nameof(Array.Empty), ContainingType.SpecialType: SpecialType.System_Array } } => true,
         _ => false
     };
 }

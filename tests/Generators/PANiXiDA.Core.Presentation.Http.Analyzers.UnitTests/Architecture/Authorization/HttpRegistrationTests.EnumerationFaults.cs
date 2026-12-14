@@ -23,6 +23,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("foreach (bool item in new ValidationToken[0]) { }", false)]
     [InlineData("foreach (bool item in new ValidationToken[Environment.ProcessorCount]) { }", true)]
     [InlineData("foreach (bool item in Array.Empty<ValidationToken>()) { }", false)]
+    [InlineData("foreach (var item in Array.Empty<int>()) { throw new InvalidOperationException(); }", false)]
+    [InlineData("foreach (var item in new int[1]) { throw new InvalidOperationException(); }", true)]
     [InlineData("foreach (bool item in Empty<ValidationToken>()) { }", true)]
     [InlineData("foreach (bool? item in new ValidationToken?[] { null }) { }", false)]
     [InlineData("foreach (bool? item in new ValidationToken?[1]) { }", false)]

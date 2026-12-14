@@ -118,7 +118,14 @@ internal static partial class HttpOperations
         yield return (fallback, null);
     }
 
-    private static (bool? Match, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected) =>
-        clause is IPatternCaseClauseOperation pattern ? (SwitchPatternMatches(pattern.Pattern, selected), pattern.Guard)
-            : (selected.HasValue ? Equals(((ISingleValueCaseClauseOperation)clause).Value.ConstantValue.Value, selected.Value) : null, null);
+    private static (bool? Match, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected)
+    {
+        if (clause is IPatternCaseClauseOperation pattern)
+        {
+            return (SwitchPatternMatches(pattern.Pattern, selected), pattern.Guard);
+        }
+
+        bool? match = selected.HasValue ? Equals(((ISingleValueCaseClauseOperation)clause).Value.ConstantValue.Value, selected.Value) : null;
+        return (match, null);
+    }
 }

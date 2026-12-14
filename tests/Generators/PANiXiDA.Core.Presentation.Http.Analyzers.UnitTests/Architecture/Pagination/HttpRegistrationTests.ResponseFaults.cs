@@ -64,6 +64,10 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (recover) { } " + RejectResponse, "", false)]
     [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (!recover) { } " + RejectResponse, "", true)]
     [InlineData("try { FailAsync().GetAwaiter().GetResult(); } catch when (FailFilter() || recover) { } " + RejectResponse, "", true)]
+    [InlineData("Choose(true).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Choose(false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("ChooseBySwitch(1).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("ChooseFallback(null).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic, string forwardedTask = "FailAsync()")
     {
         using var workspace = new HttpWorkspace();
@@ -128,6 +132,16 @@ public sealed partial class HttpRegistrationTests
             private static partial Task FailPartialAsync();
 
             private static async partial Task FailPartialAsync() => await FailAsync();
+
+            private static Task Choose(bool fail) => fail ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask;
+
+            private static Task ChooseBySwitch(int code) => code switch
+            {
+                1 => Task.FromException(new InvalidOperationException()),
+                _ => Task.CompletedTask
+            };
+
+            private static Task ChooseFallback(Task? task) => task ?? Task.FromException(new InvalidOperationException());
 
             private static async ValueTask<int> FailValueAsync()
             {

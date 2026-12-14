@@ -65,6 +65,8 @@ internal static partial class HttpOperations
             IWhileLoopOperation { ConditionIsTop: false } loop when SkipsLoopTail(loop, resolve) => [loop.Body],
             IForLoopOperation { Condition: { } condition } loop when BoundBoolean(condition, resolve) is false => [.. loop.Before, condition],
             IForLoopOperation loop when SkipsLoopTail(loop, resolve) => [.. loop.Before, .. new[] { loop.Condition, loop.Body }.OfType<IOperation>()],
+            IForEachLoopOperation { IsAsynchronous: false } loop when IsEmptyEnumeration(Unwrap(resolve(loop.Collection))!, resolve) =>
+                [loop.Collection],
             ISwitchOperation selection => BoundSwitchChildren(selection, resolve),
             ISwitchExpressionOperation selection => BoundSwitchExpressionChildren(selection, resolve),
             IBlockOperation block => BoundStatements(block.Operations, resolve),
@@ -98,11 +100,33 @@ internal static partial class HttpOperations
             { ConstantValue.Value: bool value } => value,
             IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation =>
                 !BoundBoolean(negation.Operand, resolve, requireKnownEvaluation),
-            IBinaryOperation
-            { OperatorMethod: null, Type.SpecialType: SpecialType.System_Boolean, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
-                binary => BoundConditionalBoolean(binary, resolve, requireKnownEvaluation),
+            IBinaryOperation { OperatorMethod: null } binary => BoundBinaryBoolean(binary, resolve, requireKnownEvaluation),
             _ => null
         };
+    }
+
+    private static bool? BoundBinaryBoolean(IBinaryOperation binary, Func<IOperation, IOperation> resolve, bool requireKnownEvaluation)
+    {
+        var boolean = binary.SemanticModel!.Compilation.GetSpecialType(SpecialType.System_Boolean);
+        if (!HttpSymbols.Same(binary.Type, boolean))
+        {
+            return null;
+        }
+
+        return binary.OperatorKind switch
+        {
+            BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr => BoundConditionalBoolean(binary, resolve, requireKnownEvaluation),
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals when HttpSymbols.Same(binary.LeftOperand.Type, boolean) =>
+                BoundBooleanComparison(binary, resolve, requireKnownEvaluation),
+            _ => null
+        };
+    }
+
+    private static bool? BoundBooleanComparison(IBinaryOperation comparison, Func<IOperation, IOperation> resolve, bool requireKnownEvaluation)
+    {
+        var left = BoundBoolean(comparison.LeftOperand, resolve, requireKnownEvaluation);
+        var right = BoundBoolean(comparison.RightOperand, resolve, requireKnownEvaluation);
+        return left.HasValue && right.HasValue ? (left == right) == (comparison.OperatorKind == BinaryOperatorKind.Equals) : null;
     }
 
     private static bool? BoundConditionalBoolean(IBinaryOperation binary, Func<IOperation, IOperation> resolve, bool requireKnownEvaluation)

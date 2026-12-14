@@ -8,6 +8,40 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 
 public sealed partial class HttpRegistrationTests
 {
+    [Theory(DisplayName = "Boolean comparisons bind the helper argument used to authorize a route")]
+    [InlineData("true", "enabled == true", false)]
+    [InlineData("false", "enabled != true", false)]
+    [InlineData("true", "enabled != true", true)]
+    [InlineData("false", "enabled == true", true)]
+    [InlineData("false", "enabled == false", false)]
+    [InlineData("true", "enabled == Enabled", true)]
+    [InlineData("Enabled", "enabled == true", true)]
+    [InlineData("true", "(object)enabled == (object)true", true)]
+    [InlineData("true", "enabled && DateTime.UtcNow == DateTime.UnixEpoch", true)]
+    public async Task AuthorizationWithBoundBooleanComparison(string argument, string condition, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var route = builder.MapGet(builder.Route, TypedResults.NoContent);
+                Authorize(route, {{argument}});
+            }
+
+            private static bool Enabled => Environment.TickCount > 0;
+
+            private static void Authorize(RouteHandlerBuilder route, bool enabled)
+            {
+                if ({{condition}}) route.RequireAuthorization();
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
+    }
+
     [Theory(DisplayName = "Bound exits between registration and authorization must be reachable to bypass policy")]
     [InlineData("true", false)]
     [InlineData("false", true)]

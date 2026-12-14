@@ -247,6 +247,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("register = register - new DelegateAdapter(); register();")]
     [InlineData("object slot = register; slot = (Action)(() => { }); ((Action)slot)();")]
     [InlineData("foreach (var callback in Array.Empty<Action>()) callback();")]
+    [InlineData("foreach (var callback in new[] { register }) callback();")]
     [InlineData("""Other(); register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); static void Other() { Action register = () => { }; register(); }""")]
     public async Task AuthorizationForOpaqueDelegateChanges(string changes)
     {

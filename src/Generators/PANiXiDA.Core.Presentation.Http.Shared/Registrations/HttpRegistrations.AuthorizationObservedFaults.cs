@@ -28,6 +28,11 @@ internal sealed partial class HttpRegistrations
     private IEnumerable<HttpOperations.FaultType> ObservedTaskFaultTypes(ScopedOperation task)
     {
         var origin = ScopedOrigin(task, expandFactories: false);
+        if (HttpOperations.TaskValueAlternatives(origin.Operation, operand => BoundMappingOperand(origin.Scope, operand)) is { } alternatives)
+        {
+            return alternatives.SelectMany(value => ObservedTaskFaultTypes(origin.With(value)));
+        }
+
         if (origin.Operation is not IInvocationOperation invocation)
         {
             return [];
