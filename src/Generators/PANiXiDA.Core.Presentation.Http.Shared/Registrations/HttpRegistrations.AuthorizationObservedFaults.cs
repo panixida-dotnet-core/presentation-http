@@ -61,7 +61,8 @@ internal sealed partial class HttpRegistrations
             return ParameterSource(scope, parameter) is { } source ? [(source.Operation, source.Scope)] : [];
         }
 
-        return ResultScopes(FaultSources(scope, (IInvocationOperation)operation)).SelectMany(ReachableReturnedValues)
-            .Select(value => (value.Operation, value.Scope));
+        var factories = operation is IInvocationOperation call ? FaultSources(scope, call)
+            : InspectFaultSource(scope, operation, ((IPropertyReferenceOperation)operation).Property.GetMethod!);
+        return ResultScopes(factories).SelectMany(ReachableReturnedValues).Select(value => (value.Operation, value.Scope));
     }
 }

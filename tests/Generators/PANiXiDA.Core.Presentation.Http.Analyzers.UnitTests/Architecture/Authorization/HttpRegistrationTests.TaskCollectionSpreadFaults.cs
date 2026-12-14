@@ -42,6 +42,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Task.WhenAll(ForwardTasks(false)).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("Task.WhenAll((Task[])[.. ForwardTasks(true)]).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("Task.WhenAll(RecursiveTasks()).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(FaultedTasks).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll((Task[])[.. FaultedTasks]).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(CompletedTasks).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(new TaskCollection()[fail: true]).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("Task.WhenAll(new TaskCollection()[fail: false]).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("Task.WhenAll(RecursiveCollection).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public Task AuthorizationAfterTaskCollectionSpread(string observation, string caught, bool missing) =>
         AssertAuthorizationAfterBlockingFault(observation, caught, missing);
 }

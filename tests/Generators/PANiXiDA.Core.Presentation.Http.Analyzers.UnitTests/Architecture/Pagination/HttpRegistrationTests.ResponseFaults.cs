@@ -62,6 +62,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("var pending = Task.CompletedTask; pending = Task.CompletedTask; JoinBoundTasks([pending]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("PollBoundTasks([FailAsync()]); " + RejectResponse, "", true)]
     [InlineData("PollBoundTasks([FailAsync(), new TaskCompletionSource().Task]); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(FaultedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.WhenAll(CompletedTasks).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(new TaskCollection()[fail: true]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("Task.WhenAll(new TaskCollection()[fail: false]).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
+    [InlineData("Task.WhenAll(RecursiveCollection).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll(ForwardTasks(true)).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("Task.WhenAll(ForwardTasks(false)).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("Task.WhenAll((Task[])[.. ForwardTasks(true)]).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
@@ -185,6 +190,19 @@ public sealed partial class HttpRegistrationTests
             private static Task JoinBoundSpread(Task[] tasks) => Task.WhenAll((Task[])[.. tasks]);
 
             private static void PollBoundTasks(Task[] tasks) => Task.WaitAll(tasks, millisecondsTimeout: 0);
+
+            private static Task[] FaultedTasks => [Task.FromException(new InvalidOperationException())];
+
+            private static Task[] CompletedTasks => [Task.CompletedTask];
+
+            private static Task[] RecursiveCollection => ForwardedCollection;
+
+            private static Task[] ForwardedCollection => RecursiveCollection;
+
+            private sealed class TaskCollection
+            {
+                public Task[] this[bool fail] => CreateTasks(fail);
+            }
 
             private static Task[] CreateTasks(bool fail) => fail ? [FailAsync()] : [Task.CompletedTask];
 

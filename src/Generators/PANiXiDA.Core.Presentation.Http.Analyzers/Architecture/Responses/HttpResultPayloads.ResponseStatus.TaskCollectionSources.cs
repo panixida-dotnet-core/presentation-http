@@ -5,7 +5,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Responses;
 
 internal sealed partial class HttpResultPayloads
 {
-    private IEnumerable<(IOperation Operation, ResponseScope Scope)> ResponseTaskCollectionSources(IOperation operation,
+    private List<(IOperation Operation, ResponseScope Scope)> ResponseTaskCollectionSources(IOperation operation,
         ResponseScope scope, List<ResponseScope> inspected)
     {
         if (operation is IParameterReferenceOperation parameter)
@@ -14,7 +14,9 @@ internal sealed partial class HttpResultPayloads
         }
 
         var values = new List<(IOperation Operation, ResponseScope Scope)>();
-        var invocation = new ResponseInvocation(operation, scope, readsReturnValue: true, matchesAnyTarget: true);
+        var invocation = operation is IPropertyReferenceOperation property
+            ? new ResponseInvocation(property, scope, property.Property.GetMethod!)
+            : new ResponseInvocation(operation, scope, readsReturnValue: true, matchesAnyTarget: true);
         _ = InspectResponseInvocation(invocation, inspected, target => !IsActiveResponseTaskCollection(target)
             && InspectResponseMethod(target, inspected, declaration =>
             {

@@ -132,6 +132,19 @@ public sealed partial class HttpRegistrationTests
 
             private static Task[] CreateFaultedTasks() => [Task.FromException(new InvalidOperationException())];
 
+            private static Task[] FaultedTasks => [Task.FromException(new InvalidOperationException())];
+
+            private static Task[] CompletedTasks => [Task.CompletedTask];
+
+            private static Task[] RecursiveCollection => ForwardedCollection;
+
+            private static Task[] ForwardedCollection => RecursiveCollection;
+
+            private sealed class TaskCollection
+            {
+                public Task[] this[bool fail] => CreateTasks(fail);
+            }
+
             private static Task[] CreateTasks(bool fail) => fail ? [FailAsync()] : [Task.CompletedTask];
 
             private static Task[] ForwardTasks(bool fail) => CreateTasks(fail);

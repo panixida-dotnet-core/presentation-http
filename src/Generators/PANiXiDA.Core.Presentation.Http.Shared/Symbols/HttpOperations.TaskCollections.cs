@@ -51,10 +51,8 @@ internal static partial class HttpOperations
                 ReadTaskCollection(conversion.Operand, scope, sourceValues, resolve, canComplete, cancellationToken),
             ILocalReferenceOperation { Local.Type: IArrayTypeSymbol } local =>
                 ReadTaskCollection(StableTaskCollection(local, cancellationToken), scope, sourceValues, resolve, canComplete, cancellationToken),
-            IParameterReferenceOperation parameter when sourceValues is not null =>
-                ReadTaskCollectionSources(parameter, scope, sourceValues, resolve, canComplete, cancellationToken),
-            IInvocationOperation call when sourceValues is not null =>
-                ReadTaskCollectionSources(call, scope, sourceValues, resolve, canComplete, cancellationToken),
+            IParameterReferenceOperation or IInvocationOperation or IPropertyReferenceOperation { Property.GetMethod: not null }
+                when sourceValues is not null => ReadTaskCollectionSources(argument, scope, sourceValues, resolve, canComplete, cancellationToken),
             _ => default(ImmutableArray<(IOperation Operation, TScope Scope)>)
         };
     }
