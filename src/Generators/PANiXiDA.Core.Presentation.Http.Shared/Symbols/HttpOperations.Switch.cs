@@ -14,7 +14,7 @@ internal static partial class HttpOperations
         return value.HasValue ? new Optional<ISwitchCaseOperation?>(ReachableSwitchLabels(selection, value, resolve).First().Section) : default;
     }
 
-    internal static IEnumerable<(ISwitchCaseOperation? Section, IOperation? Guard)> ReachableSwitchLabels(ISwitchOperation selection,
+    internal static IEnumerable<(ISwitchCaseOperation? Section, IPatternOperation? Pattern, IOperation? Guard)> ReachableSwitchLabels(ISwitchOperation selection,
         Func<IOperation, IOperation> resolve) => ReachableSwitchLabels(selection, BoundSwitchSelector(selection.Value, resolve), resolve);
 
     private static Optional<object?> BoundSwitchSelector(IOperation selector, Func<IOperation, IOperation> resolve)
@@ -45,6 +45,7 @@ internal static partial class HttpOperations
             var guard = arm.Guard is null ? true : BoundBoolean(arm.Guard, resolve);
             if (guard == false)
             {
+                yield return arm.Pattern;
                 yield return arm.Guard!;
                 continue;
             }
@@ -71,8 +72,13 @@ internal static partial class HttpOperations
         Func<IOperation, IOperation> resolve)
     {
         var included = new HashSet<ISwitchCaseOperation>();
-        foreach (var (section, guard) in ReachableSwitchLabels(selection, resolve))
+        foreach (var (section, pattern, guard) in ReachableSwitchLabels(selection, resolve))
         {
+            if (pattern is not null)
+            {
+                yield return pattern;
+            }
+
             if (guard is not null)
             {
                 yield return guard;
@@ -88,7 +94,7 @@ internal static partial class HttpOperations
         }
     }
 
-    private static IEnumerable<(ISwitchCaseOperation? Section, IOperation? Guard)> ReachableSwitchLabels(ISwitchOperation selection,
+    private static IEnumerable<(ISwitchCaseOperation? Section, IPatternOperation? Pattern, IOperation? Guard)> ReachableSwitchLabels(ISwitchOperation selection,
         Optional<object?> selected, Func<IOperation, IOperation> resolve)
     {
         ISwitchCaseOperation? fallback = null;
@@ -101,31 +107,31 @@ internal static partial class HttpOperations
                 continue;
             }
 
-            var (match, guard) = MatchSwitchLabel(clause, selected);
+            var (match, pattern, guard) = MatchSwitchLabel(clause, selected);
             if (match == false)
             {
                 continue;
             }
 
             var selectedGuard = guard is null ? true : BoundBoolean(guard, resolve);
-            yield return (selectedGuard == false ? null : section, guard);
+            yield return (selectedGuard == false ? null : section, pattern, guard);
             if (match == true && selectedGuard == true)
             {
                 yield break;
             }
         }
 
-        yield return (fallback, null);
+        yield return (fallback, null, null);
     }
 
-    private static (bool? Match, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected)
+    private static (bool? Match, IPatternOperation? Pattern, IOperation? Guard) MatchSwitchLabel(ICaseClauseOperation clause, Optional<object?> selected)
     {
         if (clause is IPatternCaseClauseOperation pattern)
         {
-            return (SwitchPatternMatches(pattern.Pattern, selected), pattern.Guard);
+            return (SwitchPatternMatches(pattern.Pattern, selected), pattern.Pattern, pattern.Guard);
         }
 
         bool? match = selected.HasValue ? Equals(((ISingleValueCaseClauseOperation)clause).Value.ConstantValue.Value, selected.Value) : null;
-        return (match, null);
+        return (match, null, null);
     }
 }

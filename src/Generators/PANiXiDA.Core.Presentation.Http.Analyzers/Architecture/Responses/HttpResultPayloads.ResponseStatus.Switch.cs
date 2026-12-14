@@ -33,7 +33,7 @@ internal sealed partial class HttpResultPayloads
     {
         var operation = (ISwitchOperation)model.GetOperation(selection, cancellationToken)!;
         var paths = HttpOperations.ReachableSwitchLabels(operation, operand => ResponseArgumentOrigin(operand, scope));
-        foreach (var (section, guard) in paths)
+        foreach (var (section, _, guard) in paths)
         {
             nonOk = nonOk && (guard is null || !MayRestoreOkIn(guard.Syntax, selection, returnSite, model, scope, inspected));
             if (section is null)

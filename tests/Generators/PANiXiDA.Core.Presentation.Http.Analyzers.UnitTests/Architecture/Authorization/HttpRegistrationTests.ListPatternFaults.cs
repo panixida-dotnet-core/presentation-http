@@ -8,9 +8,12 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "A list pattern can invoke the length getter before the mapping helper authorizes a route")]
     [InlineData("new Validator()", "[]", "throw new InvalidOperationException()", true)]
     [InlineData("new Validator()", "[0]", "throw new InvalidOperationException()", true)]
+    [InlineData("new Validator()", "[_]", "throw new InvalidOperationException()", true)]
     [InlineData("(new Validator(), true)", "([], true)", "throw new InvalidOperationException()", true)]
     [InlineData("new Validator()", "[]", "0", false)]
     [InlineData("new Validator()", "[..]", "throw new InvalidOperationException()", false)]
+    [InlineData("new Validator()", "[.. _]", "throw new InvalidOperationException()", false)]
+    [InlineData("new Validator()", "[.. var _]", "throw new InvalidOperationException()", false)]
     [InlineData("((Validator?)null)", "[]", "throw new InvalidOperationException()", false)]
     [InlineData("Array.Empty<int>()", "[]", "throw new InvalidOperationException()", false)]
     public async Task AuthorizationAfterListPatternLength(string operand, string pattern, string length, bool missing)

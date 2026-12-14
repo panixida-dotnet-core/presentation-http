@@ -23,17 +23,9 @@ internal static partial class HttpOperations
         IDeconstructionAssignmentOperation deconstruction => DeconstructMethods(DeconstructInfo(deconstruction)),
         IUsingOperation { IsAsynchronous: false } statement => DisposalMethods(statement.Resources, compilation, resolve),
         IUsingDeclarationOperation { IsAsynchronous: false } declaration => DisposalMethods(declaration.DeclarationGroup, compilation, resolve),
-        IListPatternOperation pattern => ListPatternLengthMethods(pattern, resolve),
+        IListPatternOperation pattern => ListPatternMethods(pattern, compilation, resolve),
         _ => OperatorAndOrdinaryCalls(operation, compilation, resolve)
     };
-
-    private static IEnumerable<IMethodSymbol> ListPatternLengthMethods(IListPatternOperation pattern, Func<IOperation, IOperation> resolve)
-    {
-        return pattern.LengthSymbol is IPropertySymbol { GetMethod: { } getter }
-            && !(pattern.Patterns.Length == 1 && pattern.Patterns[0] is ISlicePatternOperation { Pattern: null })
-            && (pattern.Parent is not IIsPatternOperation match || resolve(match.Value).ConstantValue is not { HasValue: true, Value: null })
-            ? [getter] : [];
-    }
 
     private static IEnumerable<IMethodSymbol> OperatorAndOrdinaryCalls(IOperation operation, Compilation compilation, Func<IOperation, IOperation> resolve)
     {
