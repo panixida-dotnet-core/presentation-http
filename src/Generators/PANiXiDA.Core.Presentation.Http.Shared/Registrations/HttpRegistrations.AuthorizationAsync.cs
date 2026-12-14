@@ -23,11 +23,10 @@ internal sealed partial class HttpRegistrations
 
         var declaration = MappingDeclaration(scope);
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return HttpOperations.ExecutableNodes(declaration).Any(node => node.Span.End < point.Span.End
-            && (registration is null || registration.Span.End < node.Span.End)
-            && HttpOperations.CanSuspend(node, model, operand => ScopedOrigin(new ScopedOperation(scope, operand), expandFactories: false).Operation,
-                cancellationToken)
-            && IsReachableMappingNode(node, declaration, model, scope));
+        return MappingBodies(scope).SelectMany(body => HttpOperations.BoundSuspensions(body, Resolve))
+            .Any(node => OccursBetween(node, registration, point) && HttpOperations.CanSuspend(node, model, Resolve, cancellationToken));
+
+        IOperation Resolve(IOperation operation) => BoundMappingOperand(scope, operation);
     }
 
     private bool ObservesMappingCompletion(MappingScope scope)

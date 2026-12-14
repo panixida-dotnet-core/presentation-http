@@ -25,6 +25,8 @@ internal static partial class HttpOperations
     {
         IInvocationOperation invocation => invocation.TargetMethod,
         IObjectCreationOperation creation => creation.Constructor,
+        IEventAssignmentOperation { EventReference: IEventReferenceOperation reference } assignment =>
+            assignment.Adds ? reference.Event.AddMethod : reference.Event.RemoveMethod,
         IPropertyReferenceOperation property when ReadsProperty(property) => property.Property.GetMethod,
         _ => WrittenProperty(call)?.Property.SetMethod
     };
@@ -34,8 +36,9 @@ internal static partial class HttpOperations
 
     internal static IEnumerable<IOperation> CallParameterValues(IOperation? call, IParameterSymbol parameter) => call switch
     {
-        _ when parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator } =>
-            OperatorOperands(call).Skip(parameter.Ordinal).Take(1),
+        _ when parameter.ContainingSymbol is IMethodSymbol
+        { MethodKind: MethodKind.Conversion or MethodKind.UserDefinedOperator or MethodKind.EventAdd or MethodKind.EventRemove } =>
+            SourceOperands(call).Skip(parameter.Ordinal).Take(1),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(argument => argument.Value)
     };
@@ -46,9 +49,12 @@ internal static partial class HttpOperations
 
     private static IEnumerable<IOperation> CallValues(IOperation? call)
     {
-        var values = OperatorOperands(call).Concat(CallArguments(call).Select(argument => argument.Value));
+        var values = SourceOperands(call).Concat(CallArguments(call).Select(argument => argument.Value));
         return WrittenProperty(call) is null ? values : values.Append(WrittenValue(call!));
     }
+
+    private static ImmutableArray<IOperation> SourceOperands(IOperation? operation) => operation is IEventAssignmentOperation assignment
+        ? [assignment.HandlerValue] : OperatorOperands(operation);
 
     private static ImmutableArray<IArgumentOperation> CallArguments(IOperation? call) => call switch
     {

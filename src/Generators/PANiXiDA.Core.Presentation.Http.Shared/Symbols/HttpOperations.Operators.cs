@@ -29,6 +29,8 @@ internal static partial class HttpOperations
     }
 
     private static bool HasNullOperand(IOperation first, IOperation? second, Func<IOperation, IOperation> resolve) =>
-        Unwrap(resolve(first))?.ConstantValue is { HasValue: true, Value: null }
-        || second is not null && Unwrap(resolve(second))?.ConstantValue is { HasValue: true, Value: null };
+        IsNullOperand(first, resolve) || second is not null && IsNullOperand(second, resolve);
+
+    private static bool IsNullOperand(IOperation operand, Func<IOperation, IOperation> resolve) =>
+        Unwrap(resolve(operand))!.ConstantValue is { HasValue: true, Value: null };
 }

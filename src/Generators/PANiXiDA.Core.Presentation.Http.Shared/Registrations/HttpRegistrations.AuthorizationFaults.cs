@@ -32,15 +32,6 @@ internal sealed partial class HttpRegistrations
     private static bool OccursBetween(SyntaxNode site, SyntaxNode? registration, SyntaxNode? policy) =>
         (registration is null || registration.Span.End < site.Span.End) && (policy is null || site.Span.End < policy.Span.End);
 
-    private bool IsReachableMappingNode(SyntaxNode node, SyntaxNode declaration, SemanticModel model, MappingScope scope)
-    {
-        return node.Ancestors().TakeWhile(ancestor => ancestor != declaration)
-            .Select(ancestor => model.GetOperation(ancestor, cancellationToken)).OfType<IConditionalOperation>()
-            .All(conditional => conditional.Condition.Syntax.Span.Contains(node.Span)
-                || HttpOperations.BoundBoolean(conditional.Condition, operand => BoundMappingOperand(scope, operand)) is not bool selected
-                || conditional.WhenTrue.Syntax.Span.Contains(node.Span) == selected);
-    }
-
     private bool CaughtBeforeMappingPolicy(SyntaxNode thrown, SyntaxNode? policy, SyntaxNode declaration, SemanticModel model, ITypeSymbol? faultType) => thrown.Ancestors()
         .TakeWhile(ancestor => ancestor != declaration).OfType<TryStatementSyntax>().Any(attempt =>
             attempt.Block.Span.Contains(thrown.Span) && (policy is null || !attempt.Block.Span.Contains(policy.Span))

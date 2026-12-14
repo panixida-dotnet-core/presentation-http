@@ -103,7 +103,9 @@ internal sealed partial class HttpResultPayloads
         return !required;
     }
 
-    private bool? ResponseCondition(ExpressionSyntax condition, SemanticModel model, ResponseScope scope) =>
-        model.GetOperation(condition, cancellationToken) is { } operation
-            && ResponseArgumentOrigin(operation, scope).ConstantValue is { HasValue: true, Value: bool selected } ? selected : null;
+    private bool? ResponseCondition(ExpressionSyntax condition, SemanticModel model, ResponseScope scope)
+    {
+        var expression = condition.DescendantNodesAndSelf().First(node => node is not (ParenthesizedExpressionSyntax or CheckedExpressionSyntax));
+        return HttpOperations.BoundBoolean(model.GetOperation(expression, cancellationToken), operand => ResponseArgumentOrigin(operand, scope));
+    }
 }

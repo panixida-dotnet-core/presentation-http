@@ -18,6 +18,9 @@ internal static partial class HttpOperations
     internal static IEnumerable<IThrowOperation> BoundThrows(IOperation body, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).OfType<IThrowOperation>();
 
+    internal static IEnumerable<SyntaxNode> BoundSuspensions(IOperation body, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).Select(operation => operation.Syntax).Where(IsSuspension);
+
     internal static bool IsBoundReachable(IOperation body, SyntaxNode site, Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).Any(operation => site.Span.Contains(operation.Syntax.Span));
 
@@ -78,13 +81,21 @@ internal static partial class HttpOperations
 
     private static IOperation? SelectedBranch(IConditionalOperation conditional, bool selected) => selected ? conditional.WhenTrue : conditional.WhenFalse;
 
-    internal static bool? BoundBoolean(IOperation condition, Func<IOperation, IOperation> resolve) => resolve(condition) switch
+    internal static bool? BoundBoolean(IOperation? condition, Func<IOperation, IOperation> resolve)
     {
-        { ConstantValue.Value: bool value } => value,
-        IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation => !BoundBoolean(negation.Operand, resolve),
-        IBinaryOperation binary => ShortCircuitValue(binary, resolve),
-        _ => null
-    };
+        if (condition is null)
+        {
+            return null;
+        }
+
+        return resolve(condition) switch
+        {
+            { ConstantValue.Value: bool value } => value,
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } negation => !BoundBoolean(negation.Operand, resolve),
+            IBinaryOperation binary => ShortCircuitValue(binary, resolve),
+            _ => null
+        };
+    }
 
     private static bool? ShortCircuitValue(IBinaryOperation binary, Func<IOperation, IOperation> resolve) =>
         binary is { OperatorMethod: null, OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }

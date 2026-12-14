@@ -93,6 +93,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("try { " + RegisterRoute + "_ = new ValidationToken() + (int?)1; route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { " + RegisterRoute + "_ = !(ValidationToken?)null; route.RequireAuthorization(); } catch { }", false)]
     [InlineData("try { " + RegisterRoute + "_ = !(ValidationToken?)new ValidationToken(); route.RequireAuthorization(); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventSubscription(route, Fail); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventSubscription(route, Pass); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventRemoval(route, Fail); } catch { }", true)]
+    [InlineData("try { " + RegisterRoute + "AuthorizeAfterEventRemoval(route, Pass); } catch { }", false)]
+    [InlineData("try { " + RegisterRoute + "route.RequireAuthorization(); ValidationRequested += Fail; } catch { }", false)]
     [InlineData(RegisterRoute + AuthorizeRoute, false)]
     [InlineData("try { " + RegisterRoute + "if (Environment.TickCount > 0) throw new InvalidOperationException(); route.RequireAuthorization(); } catch { }", true)]
     [InlineData("try { if (Environment.TickCount > 0) throw new InvalidOperationException(); " + RegisterRoute + "route.RequireAuthorization(); } catch { }", false)]
@@ -522,6 +527,28 @@ public sealed partial class HttpRegistrationTests
                 validation++;
                 route.RequireAuthorization();
             }
+
+            private static event Action ValidationRequested
+            {
+                add => value();
+                remove => value();
+            }
+
+            private static void AuthorizeAfterEventSubscription(RouteHandlerBuilder route, Action callback)
+            {
+                ValidationRequested += callback;
+                route.RequireAuthorization();
+            }
+
+            private static void AuthorizeAfterEventRemoval(RouteHandlerBuilder route, Action callback)
+            {
+                ValidationRequested -= callback;
+                route.RequireAuthorization();
+            }
+
+            private static void Pass() { }
+
+            private static void Fail() => throw new InvalidOperationException();
 
             private readonly struct ValidationToken
             {

@@ -11,6 +11,12 @@ public sealed partial class HttpRegistrationTests
     [InlineData("void", "_ = AfterOptionalWait(route, true);", true)]
     [InlineData("void", "_ = AfterOptionalWait(route, Environment.TickCount > 0);", true)]
     [InlineData("void", "AfterOptionalWait(route, true).Wait();", false)]
+    [InlineData("void", "_ = AfterOptionalLoopWait(route, false);", false)]
+    [InlineData("void", "_ = AfterOptionalLoopWait(route, true);", true)]
+    [InlineData("void", "_ = AfterOptionalLoopWait(route, Environment.TickCount > 0);", true)]
+    [InlineData("void", "AfterOptionalLoopWait(route, true).Wait();", false)]
+    [InlineData("void", "_ = AfterOptionalDoWait(route, true);", false)]
+    [InlineData("void", "_ = AfterOptionalDoWait(route, false);", true)]
     [InlineData("void", "_ = Before(route, new TaskCompletionSource().Task);", false)]
     [InlineData("void", "_ = After(route, new TaskCompletionSource().Task); route.AllowAnonymous();", false)]
     [InlineData("async void", "await After(route, Task.CompletedTask);", false)]
@@ -107,6 +113,29 @@ public sealed partial class HttpRegistrationTests
             private static async Task AfterOptionalWait(RouteHandlerBuilder route, bool wait)
             {
                 if (wait) await Task.Delay(1);
+                route.RequireAuthorization();
+            }
+
+            private static async Task AfterOptionalLoopWait(RouteHandlerBuilder route, bool wait)
+            {
+                while (wait)
+                {
+                    await Task.Delay(1);
+                    break;
+                }
+
+                route.RequireAuthorization();
+            }
+
+            private static async Task AfterOptionalDoWait(RouteHandlerBuilder route, bool skip)
+            {
+                do
+                {
+                    if (skip) break;
+                    await Task.Delay(1);
+                }
+                while (false);
+
                 route.RequireAuthorization();
             }
 

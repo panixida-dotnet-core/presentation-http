@@ -10,6 +10,12 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests.Architecture.Symbo
 
 public sealed class HttpOperationsTests
 {
+    [Fact(DisplayName = "A missing condition operation has no provable Boolean value")]
+    public void MissingCondition()
+    {
+        HttpOperations.BoundBoolean(null, operation => operation).ShouldBeNull();
+    }
+
     [Theory(DisplayName = "A local can supply a value only when its initializer is available and the value remains stable")]
     [InlineData("int value = 4; Use(value);", 4)]
     [InlineData("int value = checked(4); Use(value);", 4)]
