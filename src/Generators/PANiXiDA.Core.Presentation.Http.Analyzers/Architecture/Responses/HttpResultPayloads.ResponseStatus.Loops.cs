@@ -14,6 +14,10 @@ internal sealed partial class HttpResultPayloads
         node == loop.Declaration || node == loop.Condition || loop.Initializers.Any(initializer => initializer == node)
         || (!required || node == loop.Statement) && (loop.Condition is null || IsSelectedResponseBranch(loop.Condition, whenTrue: true, model, scope, required));
 
+    private bool RunsForEachRegion(CommonForEachStatementSyntax loop, SyntaxNode node, SemanticModel model, ResponseScope scope, bool required) =>
+        !required || node == loop.Expression || loop.AwaitKeyword == default
+            && HttpOperations.IsNonEmptyArray(model.GetOperation(loop.Expression, cancellationToken), operand => ResponseArgumentOrigin(operand, scope));
+
     private bool IsSkippedByBoundLoop(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope) =>
         expression.Ancestors().TakeWhile(ancestor => ancestor != declaration).Where(s_isLoop)
             .Select(loop => model.GetOperation(loop, cancellationToken)).OfType<ILoopOperation>()
@@ -30,6 +34,7 @@ internal sealed partial class HttpResultPayloads
         DoStatementSyntax => true,
         WhileStatementSyntax repeat => repeat.Statement.Span.Contains(expression.Span),
         ForStatementSyntax repeat => repeat.Statement.Span.Contains(expression.Span),
+        CommonForEachStatementSyntax repeat => repeat.Statement.Span.Contains(expression.Span),
         _ => false
     };
 
@@ -43,7 +48,7 @@ internal sealed partial class HttpResultPayloads
     private static bool JumpsPastLoopResponseWrite(SyntaxNode jump, SyntaxNode loop, SyntaxNode expression) => jump switch
     {
         BreakStatementSyntax => BreakExits(jump, loop),
-        ContinueStatementSyntax => loop is DoStatementSyntax repeat && repeat.Statement.Span.Contains(expression.Span)
+        ContinueStatementSyntax => (loop is CommonForEachStatementSyntax || loop is DoStatementSyntax repeat && repeat.Statement.Span.Contains(expression.Span))
             && jump.Ancestors().First(s_isLoop) == loop,
         _ => false
     };
