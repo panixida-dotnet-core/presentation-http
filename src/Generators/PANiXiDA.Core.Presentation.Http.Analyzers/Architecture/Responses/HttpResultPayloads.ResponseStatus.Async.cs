@@ -76,7 +76,7 @@ internal sealed partial class HttpResultPayloads
     {
         return InspectResponseMethod(scope, inspected, declaration =>
         {
-            var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration));
+            var returned = HttpSymbols.SingleOrDefaultIfUnique(ReturnedResponseValues(declaration, scope));
             if (HttpOperations.ResolveLocalValue(returned, cancellationToken) is not IInvocationOperation forwarded)
             {
                 return false;

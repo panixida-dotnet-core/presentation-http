@@ -68,6 +68,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Choose(false).GetAwaiter().GetResult(); " + RejectResponse, "", false)]
     [InlineData("ChooseBySwitch(1).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
     [InlineData("ChooseFallback(null).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("new ValueTask(Task.FromException(new InvalidOperationException())).GetAwaiter().GetResult(); " + RejectResponse, "", true)]
+    [InlineData("_ = new ValueTask<int>(Task.FromException<int>(new InvalidOperationException())).Result; " + RejectResponse, "", true)]
+    [InlineData("_ = new ValueTask<Task>(result: Task.FromException(new InvalidOperationException())).Result; " + RejectResponse, "", false)]
     public async Task PaginationChecksNestedResponseFaults(string writeStatus, string validate, bool hasDiagnostic, string forwardedTask = "FailAsync()")
     {
         using var workspace = new HttpWorkspace();

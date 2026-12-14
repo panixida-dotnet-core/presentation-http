@@ -153,4 +153,36 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A known switch guard limits registrations even with an unknown selector")]
+    [InlineData("false", "enabled", 0)]
+    [InlineData("true", "enabled", 1)]
+    [InlineData("true", "!enabled", 0)]
+    [InlineData("false", "Record(builder) && enabled", 1)]
+    public async Task BoundGuardsForUnknownSwitchSelector(string argument, string guard, int missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{argument}});
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                switch (Environment.TickCount)
+                {
+                    case 1 when {{guard}}: builder.MapGet(builder.Route, TypedResults.NoContent); break;
+                }
+            }
+
+            private static bool Record(EndpointMapBuilder builder)
+            {
+                builder.MapGet("/guard", TypedResults.NoContent);
+                return true;
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(Enumerable.Repeat(HttpDiagnosticIds.Authorization, missing));
+    }
 }

@@ -19,7 +19,7 @@ internal sealed partial class HttpResultPayloads
         Func<HttpOperations.FaultType, bool> escapes)
     {
         var (operation, origin) = ResolveResponseArgument(observedTask, scope);
-        if (HttpOperations.TaskValueAlternatives(operation, operand => ResponseArgumentOrigin(operand, origin)) is { } alternatives)
+        if (HttpOperations.TaskValueAlternatives(operation, symbols.Compilation, operand => ResponseArgumentOrigin(operand, origin)) is { } alternatives)
         {
             return alternatives.Any(value => ObservedResponseTaskCanFault(value, origin, inspected, escapes));
         }
@@ -53,8 +53,7 @@ internal sealed partial class HttpResultPayloads
                 (site, type) => !HandlesResponseFault(site, declaration, model, target, type) && escapes(type));
         }
 
-        return ResponseBody(declaration, model) is { } body
-            && HttpOperations.BoundReturnValues(body, symbols.Compilation, operand => ResponseArgumentOrigin(operand, target))
-                .OfType<IOperation>().Any(value => ObservedResponseTaskCanFault(value, target, inspected, escapes));
+        return ResponseReturnValues(ResponseBody(declaration, model), target)
+            .Any(value => ObservedResponseTaskCanFault(value, target, inspected, escapes));
     }
 }

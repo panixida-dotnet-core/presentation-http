@@ -10,7 +10,6 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
     Func<IOperation, HttpHandlerValue>? resolveHandlerValue = null, IReadOnlyList<HttpHandlerValue>? activeCallbacks = null)
 {
     private const string ResultArgument = "result";
-    private const string TaskArgument = "task";
     private const string ToHttpResult = "ToHttpResult";
     private const string SuccessCallbackArgument = "onSuccess";
 
@@ -110,7 +109,7 @@ internal sealed partial class HttpResultPayloads(HttpSymbols httpSymbols, Cancel
 
     private IEnumerable<Payload> ValueTaskPayloads(IObjectCreationOperation creation, ResultPath visited)
     {
-        if (creation.Arguments.FirstOrDefault(argument => argument.Parameter!.Name is ResultArgument or TaskArgument) is { } wrapped)
+        if (creation.Arguments.FirstOrDefault(argument => argument.Parameter!.Name is ResultArgument or HttpMemberNames.TaskParameter) is { } wrapped)
         {
             return ReadPayloads(wrapped.Value, visited);
         }

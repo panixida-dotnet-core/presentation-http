@@ -13,7 +13,7 @@ internal sealed partial class HttpResultPayloads
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
         var body = ResponseBody(declaration, model);
-        var returned = HttpOperations.ReturnValues(body, symbols.Compilation).OfType<IOperation>().ToArray();
+        var returned = ResponseReturnValues(body, scope).ToArray();
         var targets = returned.Where(ReturnsValue).ToArray();
         if (targets.Length > 0)
         {
@@ -24,11 +24,16 @@ internal sealed partial class HttpResultPayloads
             && !FactoryFaultMayLeaveResponse(invocation);
     }
 
-    private IEnumerable<IOperation> ReturnedResponseValues(SyntaxNode declaration)
+    private IEnumerable<IOperation> ReturnedResponseValues(SyntaxNode declaration, ResponseScope scope)
     {
         var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return HttpOperations.ReturnValues(ResponseBody(declaration, model), symbols.Compilation).OfType<IOperation>().Where(ReturnsValue);
+        return ResponseReturnValues(ResponseBody(declaration, model), scope).Where(ReturnsValue);
     }
+
+    private IEnumerable<IOperation> ResponseReturnValues(IOperation? body, ResponseScope scope) =>
+        (reachableOnly && body is not null
+            ? HttpOperations.BoundReturnValues(body, symbols.Compilation, operand => ResponseArgumentOrigin(operand, scope))
+            : HttpOperations.ReturnValues(body, symbols.Compilation)).OfType<IOperation>();
 
     private IOperation? ResponseBody(SyntaxNode declaration, SemanticModel model) => model.GetOperation(declaration, cancellationToken) switch
     {

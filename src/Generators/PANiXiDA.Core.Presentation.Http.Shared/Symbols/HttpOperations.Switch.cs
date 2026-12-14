@@ -61,11 +61,8 @@ internal static partial class HttpOperations
         _ => null
     };
 
-    private static IEnumerable<IOperation> BoundSwitchChildren(ISwitchOperation selection, Func<IOperation, IOperation> resolve)
-    {
-        var selected = BoundSwitchSelector(selection.Value, resolve);
-        return selected.HasValue ? BoundSwitchStatements(selection, selected, resolve).Prepend(selection.Value) : selection.ChildOperations;
-    }
+    private static IEnumerable<IOperation> BoundSwitchChildren(ISwitchOperation selection, Func<IOperation, IOperation> resolve) =>
+        BoundSwitchStatements(selection, BoundSwitchSelector(selection.Value, resolve), resolve).Prepend(selection.Value);
 
     private static IEnumerable<IOperation> BoundSwitchStatements(ISwitchOperation selection, Optional<object?> selected,
         Func<IOperation, IOperation> resolve)

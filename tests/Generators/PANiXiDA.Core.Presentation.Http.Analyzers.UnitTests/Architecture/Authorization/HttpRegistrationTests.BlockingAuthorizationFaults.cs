@@ -33,6 +33,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("ChooseBySwitch(1).GetAwaiter().GetResult();", "InvalidOperationException", true)]
     [InlineData("ChooseBySwitch(2).GetAwaiter().GetResult();", "InvalidOperationException", false)]
     [InlineData("ChooseFallback(null).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("new ValueTask(Task.FromException(new InvalidOperationException())).GetAwaiter().GetResult();", "InvalidOperationException", true)]
+    [InlineData("_ = new ValueTask<int>(task: Task.FromException<int>(new InvalidOperationException())).Result;", "InvalidOperationException", true)]
+    [InlineData("_ = new ValueTask<Task>(result: Task.FromException(new InvalidOperationException())).Result;", "InvalidOperationException", false)]
+    [InlineData("new ValueTask(Task.CompletedTask).GetAwaiter().GetResult();", "InvalidOperationException", false)]
+    [InlineData("var pending = new Task(() => { }); pending.RunSynchronously(); pending.GetAwaiter().GetResult();", "InvalidOperationException", false)]
     public async Task AuthorizationAfterBlockingAsyncFault(string observation, string caught, bool missing)
     {
         using var workspace = new HttpWorkspace();

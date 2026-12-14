@@ -23,4 +23,5 @@ internal static class HttpMemberNames
     internal const string RouteNameParameter = "routeName";
     internal const string ResponseTypeParameter = "responseType";
     internal const string StatusCodeParameter = "statusCode";
+    internal const string TaskParameter = "task";
 }

@@ -296,6 +296,9 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Results.Empty", "Func<Action> create = () => CreateForwardedSetter(setStatus); create()();", false)]
     [InlineData("Results.Empty", "CreateEither(usePage, setStatus)();", false)]
     [InlineData("TypedResults.Empty", "CreateEither(usePage, () => { })();", true)]
+    [InlineData("Results.Empty", "ChooseStatus(false)(context);", false)]
+    [InlineData("Results.Empty", "ChooseStatus(true)(context);", true)]
+    [InlineData("Results.Empty", "ChooseStatus(Environment.TickCount > 0)(context);", true)]
     [InlineData("TypedResults.Empty", "CreateStatusCallback(context)();", false)]
     [InlineData("TypedResults.Empty", "ThrowBeforeReturningCallback()();", false)]
     [InlineData("TypedResults.Empty", "Create()(); static Action Create() { throw new InvalidOperationException(); }", false)]
@@ -396,6 +399,12 @@ public sealed partial class HttpRegistrationTests
                 {
                     if (select) return callback;
                     return setStatus;
+                }
+
+                static Action<HttpContext> ChooseStatus(bool reset)
+                {
+                    if (reset) return target => target.Response.StatusCode = 200;
+                    return target => target.Response.StatusCode = 404;
                 }
 
                 void NoStatus(bool again)
