@@ -9,33 +9,46 @@ internal sealed partial class HttpResultPayloads
 {
     private bool CanFaultBefore(SyntaxNode expression, SyntaxNode declaration, SemanticModel model, ResponseScope scope)
     {
-        return HasResponseFault(declaration, model, scope, [], PrecedesEffect);
+        return HasResponseFault(declaration, model, scope, [], PrecedesEffect, (site, type) => !HandlesResponseFault(site, expression, type));
 
         bool PrecedesEffect(SyntaxNode site) => (site.Span.End < expression.SpanStart
                 || expression is ExpressionSyntax && expression.Span.Contains(site.Span) && expression.Span != site.Span)
-            && !RunsInFinallyAfter(expression, site) && !HandlesResponseFault(site, expression)
+            && !RunsInFinallyAfter(expression, site)
             && IsResponseExpression(site, declaration, expression, model, scope, required: false);
     }
 
-    private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected) =>
+    private bool ResponseHelperCanFault(ResponseInvocation invocation, List<ResponseScope> inspected, Func<HttpOperations.FaultType, bool> escapes) =>
         InspectResponseInvocation(invocation, inspected, target => !target.Method.IsAsync
             && InspectResponseMethod(target, inspected, declaration => HasResponseFault(declaration,
-                symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, site => !HandlesResponseFault(site, declaration))));
+                symbols.Compilation.GetSemanticModel(declaration.SyntaxTree), target, inspected, _ => true,
+                (site, type) => !HandlesResponseFault(site, declaration, type) && escapes(type))));
 
-    private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected, Func<SyntaxNode, bool> escapes)
+    private bool HasResponseFault(SyntaxNode declaration, SemanticModel model, ResponseScope scope, List<ResponseScope> inspected,
+        Func<SyntaxNode, bool> reachesFault, Func<SyntaxNode, HttpOperations.FaultType, bool> escapes)
     {
         if (ResponseBody(declaration, model) is not { } body)
         {
             return false;
         }
 
+        return HttpOperations.InstanceInitializers(scope.Method, symbols.Compilation, cancellationToken).Append(body).Any(ContainsFault);
+
         IOperation Resolve(IOperation operation) => ResponseArgumentOrigin(operation, scope);
-        return HttpOperations.BoundThrows(body, Resolve).Any(fault => escapes(fault.Syntax))
-            || HttpOperations.BoundCalls(body, Resolve).Any(call => escapes(HttpOperations.SourceCallSite(call.Operation))
-                && ResponseHelperCanFault(new ResponseInvocation(call.Operation, scope, call.Method), inspected));
+
+        bool ContainsFault(IOperation operation) => HttpOperations.BoundThrows(operation, Resolve).Any(fault => reachesFault(fault.Syntax)
+                && escapes(fault.Syntax, HttpOperations.ThrownType(fault, symbols.Compilation, Resolve)))
+            || HttpOperations.BoundCalls(operation, Resolve).Any(CallCanFault);
+
+        bool CallCanFault((IOperation Operation, IMethodSymbol Method) call)
+        {
+            var site = HttpOperations.SourceCallSite(call.Operation);
+            return reachesFault(site) && ResponseHelperCanFault(new ResponseInvocation(call.Operation, scope, call.Method), inspected,
+                type => escapes(site, type));
+        }
     }
 
-    private static bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect) => site.Ancestors().OfType<TryStatementSyntax>().Any(attempt =>
+    private bool HandlesResponseFault(SyntaxNode site, SyntaxNode effect, HttpOperations.FaultType type) => site.Ancestors().OfType<TryStatementSyntax>().Any(attempt =>
         attempt.Block.Span.Contains(site.Span) && !attempt.Block.Span.Contains(effect.Span)
-        && attempt.Catches.Any(clause => clause is { Declaration: null, Filter: null }));
+        && attempt.Catches.Any(clause => clause.Filter is null && HttpOperations.CatchMatchesFault(clause,
+            symbols.Compilation.GetSemanticModel(clause.SyntaxTree), type, cancellationToken)));
 }

@@ -1,0 +1,47 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+internal static partial class HttpOperations
+{
+    internal static FaultType ThrownType(IThrowOperation thrown, Compilation compilation, Func<IOperation, IOperation> resolve)
+    {
+        if (Unwrap(thrown.Exception) is not { } exception)
+        {
+            return default;
+        }
+
+        var value = resolve(exception);
+        return value.ConstantValue is { HasValue: true, Value: null }
+            ? new FaultType(compilation.GetTypeByMetadataName(HttpMetadataNames.NullReferenceException), isExact: true)
+            : new FaultType(value.Type, value is IObjectCreationOperation);
+    }
+
+    internal static bool CatchMatchesFault(CatchClauseSyntax clause, SemanticModel model, FaultType fault, CancellationToken cancellationToken,
+        bool possible = false)
+    {
+        if (clause.Declaration is null)
+        {
+            return true;
+        }
+
+        if (fault.Type is not { } faultType)
+        {
+            return possible;
+        }
+
+        var catchType = model.GetTypeInfo(clause.Declaration.Type, cancellationToken).Type!;
+        return CanCatch(faultType, catchType) || possible && !fault.IsExact && CanCatch(catchType, faultType);
+
+        bool CanCatch(ITypeSymbol source, ITypeSymbol target) => model.Compilation.ClassifyCommonConversion(source, target)
+            is { IsImplicit: true, IsReference: true } or { IsIdentity: true };
+    }
+
+    internal readonly struct FaultType(ITypeSymbol? type, bool isExact)
+    {
+        internal ITypeSymbol? Type { get; } = type;
+        internal bool IsExact { get; } = isExact;
+    }
+}

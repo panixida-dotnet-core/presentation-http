@@ -11,6 +11,16 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { throw; }", true)]
     [InlineData("try { Check(); " + RejectResponse + " } catch { }", "Fail();", true)]
     [InlineData("try { Check(); } catch (ArgumentException) { } " + RejectResponse, "Fail();", true)]
+    [InlineData("try { Check(); } catch (InvalidOperationException) { } " + RejectResponse, "Fail();", false)]
+    [InlineData("try { Check(); " + RejectResponse + " } catch (InvalidOperationException) { }", "Fail();", true)]
+    [InlineData("try { throw new InvalidOperationException(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("try { throw new InvalidOperationException(); } catch (Exception) { } " + RejectResponse, "", false)]
+    [InlineData("try { throw new InvalidOperationException(); } catch (ArgumentException) { } " + RejectResponse, "", true)]
+    [InlineData("var error = new InvalidOperationException(); try { throw error; } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
+    [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch (InvalidOperationException) { }", false)]
+    [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch (ArgumentException) { }", true)]
+    [InlineData("_ = new InitializerValidator(); " + RejectResponse, "", true)]
+    [InlineData("try { _ = new InitializerValidator(); } catch (InvalidOperationException) { } " + RejectResponse, "", false)]
     [InlineData("try { Check(); } catch when (false) { } " + RejectResponse, "Fail();", true)]
     [InlineData("Check(); " + RejectResponse, "try { Fail(); } catch { }", false)]
     [InlineData("_ = nameof(Check); " + RejectResponse, "Fail();", false)]
@@ -49,6 +59,14 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static void Fail() => throw new InvalidOperationException();
+
+            private sealed class InitializerValidator
+            {
+                private readonly int code = FailConstruction();
+                public InitializerValidator() { }
+            }
+
+            private static int FailConstruction() => throw new InvalidOperationException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
