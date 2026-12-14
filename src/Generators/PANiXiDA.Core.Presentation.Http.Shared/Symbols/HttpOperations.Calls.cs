@@ -29,6 +29,7 @@ internal static partial class HttpOperations
         ISpreadOperation spread => SpreadMethods(spread, compilation, resolve),
         IUsingOperation statement => DisposalMethods(statement.Resources, statement.IsAsynchronous, compilation, resolve),
         IUsingDeclarationOperation declaration => DisposalMethods(declaration.DeclarationGroup, declaration.IsAsynchronous, compilation, resolve),
+        IVariableDeclaratorOperation { Syntax.Parent.Parent: FixedStatementSyntax } variable => PinnableMethods(variable, resolve),
         IListPatternOperation pattern => ListPatternMethods(pattern, compilation, resolve),
         IRecursivePatternOperation pattern => PositionalPatternMethods(pattern, compilation, resolve),
         _ => OperatorAndOrdinaryCalls(operation, compilation, resolve)
@@ -111,6 +112,7 @@ internal static partial class HttpOperations
         IRecursivePatternOperation pattern => PositionalPatternArguments(pattern, parameter),
         IInvocationOperation factory when TaskFactoryCallbackState(factory) is { } state => [state],
         IUsingOperation or IUsingDeclarationOperation => OmittedParameterValue(call, parameter, cancellationToken),
+        IVariableDeclaratorOperation { Syntax.Parent.Parent: FixedStatementSyntax } variable => [PinnedValue(variable)!],
         _ when IsImplicitDefaultConstructor(OrdinarySourceMethod(call)) => OmittedParameterValue(call!, parameter, cancellationToken),
         _ when WrittenProperty(call) is { } property && parameter.Ordinal == property.Property.Parameters.Length => [WrittenValue(call!)],
         _ => CallArguments(call).Where(argument => MatchesCallParameter(call, argument, parameter)).Select(CallArgumentValue)

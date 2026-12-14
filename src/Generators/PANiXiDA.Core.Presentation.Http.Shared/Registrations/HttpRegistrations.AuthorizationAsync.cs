@@ -47,20 +47,14 @@ internal sealed partial class HttpRegistrations
         return caller.Caller is not null && (observation is not null || CompletesMappingInvocation(caller, scope)) && ObservesMappingCompletion(caller);
     }
 
-    private SyntaxNode? BlockingMappingObservation(MappingScope caller, IInvocationOperation invocation)
-    {
-        var declaration = MappingDeclaration(caller);
-        var model = symbols.Compilation.GetSemanticModel(declaration.SyntaxTree);
-        return HttpOperations.ExecutableNodes(declaration)
-            .Where(node => node is InvocationExpressionSyntax or MemberAccessExpressionSyntax)
-            .FirstOrDefault(node => ObservesMappingTask(
-                    HttpOperations.BlockingTask(model.GetOperation(node, cancellationToken), symbols.Compilation,
-                        operand => BoundMappingOperand(caller, operand), cancellationToken), invocation, caller)
-                && RunsWith(node, invocation.Syntax) && !FaultMayContinueMapping(node, caller));
-    }
-
     private bool ObservesMappingTask(IOperation? task, IInvocationOperation invocation, MappingScope caller, int resultDepth = 0)
     {
+        if (task is not null)
+        {
+            var origin = ScopedOrigin(new ScopedOperation(caller, task), expandFactories: false);
+            (task, caller) = (origin.Operation, origin.Scope);
+        }
+
         if (HttpOperations.SameSyntax(task, invocation))
         {
             return true;
