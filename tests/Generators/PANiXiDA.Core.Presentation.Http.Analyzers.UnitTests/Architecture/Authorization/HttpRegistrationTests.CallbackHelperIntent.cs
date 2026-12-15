@@ -126,4 +126,25 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A deferred callback with no resolved invocation uses its enclosing group policy")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthorizationForDeferredCallback(bool hasGroupPolicy)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        var policy = hasGroupPolicy ? "builder.Group.RequireAuthorization();" : string.Empty;
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{policy}}
+                Action deferred = () => builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(hasGroupPolicy ? [] : [HttpDiagnosticIds.Authorization]);
+    }
 }

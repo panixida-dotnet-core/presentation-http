@@ -7,28 +7,81 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    private IEnumerable<ScopedOperation> ExternalCallbackUses(MappingScope owner, IMethodSymbol method) =>
-        owner.AllCalls().Where(IsOpaqueCallbackInvocation)
-            .SelectMany(site => ((IInvocationOperation)site.Operation).Arguments.Select(site.With))
-            .Where(argument => PassesCallback(argument.With(((IArgumentOperation)argument.Operation).Value), owner, method));
+    private IEnumerable<MappingScope> ExternalCallbackScopes(MappingScope caller)
+    {
+        var arguments = caller.Calls.Where(IsOpaqueCallbackInvocation)
+            .SelectMany(site => ((IInvocationOperation)site.Operation).Arguments.Where(AcceptsCallback));
+        foreach (var argument in arguments)
+        {
+            var use = new ScopedOperation(caller, argument);
+            foreach (var (method, lambda, owner) in CallbackTargets(use.With(argument.Value)).Distinct())
+            {
+                if (!IsActiveExternalCallback(use, method))
+                {
+                    yield return MappingCalls(method, lambda: lambda, lexicalParent: owner, externalCallbackUse: use);
+                }
+            }
+        }
+    }
 
-    private static bool IsOpaqueCallbackInvocation(ScopedOperation site) =>
-        !site.Scope.Helpers.ContainsKey(site.Syntax.Span)
-        && !HttpOperations.IsFrameworkDelegateComposition(((IInvocationOperation)site.Operation).TargetMethod);
+    private static bool IsOpaqueCallbackInvocation(ScopedOperation site)
+    {
+        var method = ((IInvocationOperation)site.Operation).TargetMethod;
+        return !HttpOperations.IsFrameworkDelegateComposition(method)
+            && (method.IsExtern || !site.Scope.Helpers.ContainsKey(site.Syntax.Span));
+    }
 
-    private bool PassesCallback(ScopedOperation value, MappingScope owner, IMethodSymbol method)
+    private static bool AcceptsCallback(IArgumentOperation argument)
+    {
+        var type = argument.Parameter?.OriginalDefinition.Type;
+        return IsDelegateType(type) || type is ITypeParameterSymbol parameter && parameter.ConstraintTypes.Any(IsDelegateType);
+    }
+
+    private static bool IsDelegateType(ITypeSymbol? type) => type is { TypeKind: TypeKind.Delegate }
+        or { SpecialType: SpecialType.System_Delegate or SpecialType.System_MulticastDelegate };
+
+    private IEnumerable<(IMethodSymbol Method, IAnonymousFunctionOperation? Lambda, MappingScope Owner)> CallbackTargets(ScopedOperation value)
     {
         var origin = ScopedOrigin(value);
+        return origin.Operation switch
+        {
+            IAnonymousFunctionOperation lambda => [(lambda.Symbol, lambda, origin.Scope)],
+            IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference =>
+                [(reference.Method, null, DeclaringScope(origin.Scope, (IMethodSymbol)reference.Method.ContainingSymbol))],
+            _ => CallbackOperands(origin).SelectMany(CallbackTargets)
+        };
+    }
+
+    private IEnumerable<ScopedOperation> CallbackOperands(ScopedOperation origin)
+    {
         if (HttpOperations.CombinedDelegateOperands(origin.Operation, origin.Scope, MappingOperand, cancellationToken) is { } operands)
         {
-            return operands.Any(operand => PassesCallback(new ScopedOperation(operand.Scope, operand.Operation), owner, method));
+            return operands.Select(operand => new ScopedOperation(operand.Scope, operand.Operation));
         }
 
-        return origin.Scope == owner && origin.Operation switch
+        return origin.Operation switch
         {
-            IAnonymousFunctionOperation lambda => HttpSymbols.Same(HttpSymbols.MethodDefinition(lambda.Symbol), method),
-            IMethodReferenceOperation reference => HttpSymbols.Same(HttpSymbols.MethodDefinition(reference.Method), method),
-            _ => false
+            ISimpleAssignmentOperation assignment => [origin.With(assignment.Value)],
+            IConditionalOperation conditional => ConditionalValues(origin, conditional),
+            ISwitchExpressionOperation selection => SwitchValues(origin, selection),
+            ICoalesceOperation coalesce => CoalescedValues(origin, coalesce),
+            IInvocationOperation => FactoryValues(origin),
+            _ => []
         };
+    }
+
+    private static bool IsActiveExternalCallback(ScopedOperation use, IMethodSymbol method)
+    {
+        var definition = HttpSymbols.MethodDefinition(method);
+        for (var scope = use.Scope; scope is not null; scope = scope.Caller ?? scope.ExternalCallbackUse?.Scope)
+        {
+            if (scope.ExternalCallbackUse is { } previous && HttpOperations.SameSyntax(previous.Operation, use.Operation)
+                && HttpSymbols.Same(HttpSymbols.MethodDefinition(scope.Method), definition))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -154,4 +154,34 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "A nested callback checks the handler in every enclosing local function context")]
+    [InlineData("Array.ForEach(new[] { RuntimeHandler }, Register);", true)]
+    [InlineData("Array.ForEach(new[] { 0 }, _ => Register(Handle));", false)]
+    public async Task PaginationChecksNestedCallbackContexts(string callback, bool unresolved)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                Register(Handle);
+                {{callback}}
+
+                void Register(Func<NoContent> handler) => Array.ForEach(new[] { 0 },
+                    _ => builder.MapGet(builder.Route, handler).AllowAnonymous());
+            }
+
+            private static Func<NoContent> RuntimeHandler => Handle;
+            private static NoContent Handle() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
+        if (unresolved)
+        {
+            diagnostics[0].GetMessage().ShouldContain("Resolve the handler");
+        }
+    }
 }
