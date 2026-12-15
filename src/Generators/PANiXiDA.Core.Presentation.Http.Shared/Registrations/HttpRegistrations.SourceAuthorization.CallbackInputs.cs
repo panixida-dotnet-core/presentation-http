@@ -7,16 +7,16 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    private IEnumerable<IOperation?> ExternalCallbackInputs(IArgumentOperation callback)
+    private IEnumerable<ScopedOperation?> ExternalCallbackInputs(ScopedOperation use)
     {
-        var call = (IInvocationOperation)callback.Parent!;
-        if (call.TargetMethod is not { ContainingType.SpecialType: SpecialType.System_Array, Name: nameof(Array.ForEach) or nameof(Array.ConvertAll) })
+        var call = (IInvocationOperation)use.Operation.Parent!;
+        if (!IsKnownArrayCallback(call))
         {
             return [null];
         }
 
-        var array = HttpOperations.Unwrap(call.Arguments.First(argument => argument.Parameter!.Ordinal == 0).Value)!;
-        if (HttpOperations.IsEmptyEnumeration(array, static operand => operand))
+        var array = CallbackArrayOrigin(use.With(call.Arguments.First(argument => argument.Parameter!.Ordinal == 0).Value));
+        if (HttpOperations.IsEmptyEnumeration(array.Operation, static operand => operand))
         {
             return [];
         }
@@ -27,17 +27,21 @@ internal sealed partial class HttpRegistrations
             return [null];
         }
 
-        return array switch
+        return array.Operation switch
         {
-            IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues,
-            ICollectionExpressionOperation collection when collection.Elements.All(element => element is not ISpreadOperation) => collection.Elements,
-            _ => new IOperation?[] { null }
+            IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues.Select(element => (ScopedOperation?)array.With(element)),
+            ICollectionExpressionOperation collection when collection.Elements.All(element => element is not ISpreadOperation) =>
+                collection.Elements.Select(element => (ScopedOperation?)array.With(element)),
+            _ => [null]
         };
     }
 
-    private readonly struct ExternalCallbackInvocation(ScopedOperation site, IOperation? input)
+    private static bool IsKnownArrayCallback(IInvocationOperation call) => call.TargetMethod is
+    { ContainingType.SpecialType: SpecialType.System_Array, Name: nameof(Array.ForEach) or nameof(Array.ConvertAll) };
+
+    private readonly struct ExternalCallbackInvocation(ScopedOperation site, ScopedOperation? input)
     {
         internal ScopedOperation Site { get; } = site;
-        internal IOperation? Input { get; } = input;
+        internal ScopedOperation? Input { get; } = input;
     }
 }

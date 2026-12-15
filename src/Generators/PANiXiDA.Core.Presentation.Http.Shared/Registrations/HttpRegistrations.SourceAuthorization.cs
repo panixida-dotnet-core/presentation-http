@@ -43,6 +43,25 @@ internal sealed partial class HttpRegistrations
                 }
             }
         }
+
+        invoked ??= SourceInvocationScopes(endpoint, entry);
+        foreach (var location in MissingCallbackAuthorization(invoked.Values.SelectMany(scopes => scopes), entry, group))
+        {
+            yield return location;
+        }
+    }
+
+    private IEnumerable<Location> MissingCallbackAuthorization(IEnumerable<MappingScope> scopes, MappingScope entry, INamedTypeSymbol? group)
+    {
+        return scopes.GroupBy(InvocationRoot).Where(context => context.Key.ExternalCallback is not null)
+            .SelectMany(context =>
+            {
+                var authorization = context.Key.AllCalls().Where(IsScopedAuthorization).ToArray();
+                return context.SelectMany(scope => scope.Calls)
+                    .Where(site => IsRouteRegistration((IInvocationOperation)site.Operation))
+                    .Where(mapping => SourceRegistrationMissingIntent(mapping, entry, group, authorization))
+                    .Select(mapping => mapping.Syntax.GetLocation());
+            });
     }
 
     private bool IsSourceRegistration(IInvocationOperation call) =>
@@ -58,10 +77,15 @@ internal sealed partial class HttpRegistrations
         IInvocationOperation[] declarations)
     {
         var mapping = new ScopedOperation(scope, call);
-        var receiver = mapping.With(HttpOperations.Receiver(call)!);
         var authorization = declarations.Select(mapping.With).Concat(InvocationRoot(scope).AllCalls().Where(IsScopedAuthorization)).ToArray();
+        return SourceRegistrationMissingIntent(mapping, entry, group, authorization);
+    }
+
+    private bool SourceRegistrationMissingIntent(ScopedOperation mapping, MappingScope entry, INamedTypeSymbol? group, ScopedOperation[] authorization)
+    {
+        var receiver = mapping.With(HttpOperations.Receiver((IInvocationOperation)mapping.Operation)!);
         return AuthorizationPaths(receiver, []).Any(path => MissingIntent(path, mapping, entry, group, authorization)
-            && !SourceGroupAuthorized(path.Root, scope));
+            && !SourceGroupAuthorized(path.Root, mapping.Scope));
     }
 
     private bool IsScopedAuthorization(ScopedOperation site) => IsAuthorization((IInvocationOperation)site.Operation);

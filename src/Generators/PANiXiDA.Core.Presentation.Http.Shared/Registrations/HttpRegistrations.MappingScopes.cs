@@ -215,9 +215,9 @@ internal sealed partial class HttpRegistrations
             return new ScopedOperation(frame.Caller!, argument);
         }
 
-        if (frame.ExternalCallback is { Input: { } input } invocation)
+        if (frame.ExternalCallback is { Input: { } input })
         {
-            return invocation.Site.With(input);
+            return input;
         }
 
         return frame == scope ? null : new ScopedOperation(frame, reference);

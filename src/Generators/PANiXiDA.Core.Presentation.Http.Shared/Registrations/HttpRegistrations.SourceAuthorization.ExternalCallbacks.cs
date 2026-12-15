@@ -18,7 +18,7 @@ internal sealed partial class HttpRegistrations
             {
                 if (!IsActiveExternalCallback(use, method))
                 {
-                    foreach (var input in ExternalCallbackInputs(argument))
+                    foreach (var input in ExternalCallbackInputs(use))
                     {
                         var invocation = new ExternalCallbackInvocation(use, input);
                         yield return MappingCalls(method, lambda: lambda, lexicalParent: owner, externalCallback: invocation);

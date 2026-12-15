@@ -21,6 +21,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Array.ConvertAll(new[] { builder }, UnknownRegistrar.Register);", false, false)]
     [InlineData("Array.ConvertAll<Func<int, bool>, int>([index => index > 0], (new[] { 0 }).Count);", false, false)]
     [InlineData("Array.ConvertAll(new[] { 0 }, ((Func<int, int>)(index => index)).Invoke);", false, false)]
+    [InlineData("var targets = new[] { builder }; var alias = targets; Array.ConvertAll(alias, Register);", true, false)]
+    [InlineData("var targets = new[] { builder }; Forward(targets, RegisterAction);", true, false)]
+    [InlineData("var targets = new[] { builder }; Array.ForEach<IEndpointRouteBuilder>(targets, RegisterRouter); Array.ConvertAll(targets, Register);", true, false)]
+    [InlineData("Array.ForEach<IEndpointRouteBuilder>(new[] { builder }, RegisterRouter);", false, true)]
+    [InlineData("var targets = new[] { builder }; targets[0] = OtherBuilder; Array.ConvertAll(targets, Register);", true, true)]
+    [InlineData("var targets = new[] { builder }; Array.Copy(new[] { OtherBuilder }, targets, 1); Array.ConvertAll(targets, Register);", true, true)]
+    [InlineData("ForwardMutated(new[] { builder }, RegisterAction);", true, true)]
+    [InlineData("foreach (var targets in RuntimeBatches) Array.ConvertAll(targets, Register);", true, true)]
+    [InlineData("var targets = new[] { builder }; Escape(targets); Array.ConvertAll(targets, Register);", true, true)]
     [InlineData("InvokeOpaque(Register);", false, true)]
     public async Task AuthorizationForOrdinaryOpaqueCallbacks(string invocation, bool hasGroupPolicy, bool missing)
     {
@@ -40,13 +49,25 @@ public sealed partial class HttpRegistrationTests
                 target.MapGet(target.Route, TypedResults.NoContent);
 
             private static void RegisterAction(EndpointMapBuilder target) => Register(target);
+            private static void RegisterRouter(IEndpointRouteBuilder target) => target.MapGet("/router", TypedResults.NoContent);
 
             private static RouteHandlerBuilder RegisterProtected(EndpointMapBuilder target) => Register(target).AllowAnonymous();
 
             private static extern void InvokeOpaque(Converter<EndpointMapBuilder, RouteHandlerBuilder> callback);
+            private static extern void Escape(EndpointMapBuilder[] targets);
+
+            private static void Forward(EndpointMapBuilder[] targets, Action<EndpointMapBuilder> callback) =>
+                Array.ForEach(targets, callback);
+
+            private static void ForwardMutated(EndpointMapBuilder[] targets, Action<EndpointMapBuilder> callback)
+            {
+                targets[0] = OtherBuilder;
+                Array.ForEach(targets, callback);
+            }
 
             private static extern EndpointMapBuilder OtherBuilder { get; }
             private static extern EndpointMapBuilder[] RuntimeBuilders { get; }
+            private static extern EndpointMapBuilder[][] RuntimeBatches { get; }
             private static extern OpaqueRegistrar UnknownRegistrar { get; }
 
             private abstract class OpaqueRegistrar
@@ -60,10 +81,44 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
 
+    [Theory(DisplayName = "An external callback keeps its authorization scope across source types")]
+    [InlineData("RegistrationHelpers.Register(builder).AllowAnonymous(); Array.ConvertAll(new[] { builder }, RegistrationHelpers.Register);", true)]
+    [InlineData("builder.Group.RequireAuthorization(); RegistrationHelpers.Register(builder); Array.ConvertAll(new[] { builder }, RegistrationHelpers.Register);", false)]
+    [InlineData("Array.ConvertAll(new[] { builder }, RegistrationHelpers.Register);", true)]
+    [InlineData("Array.ConvertAll(new[] { builder }, RegistrationHelpers.RegisterProtected);", false)]
+    public async Task AuthorizationForCallbackInAnotherType(string mapping, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.Add("RegistrationHelpers.cs", """
+            internal static class RegistrationHelpers
+            {
+                internal static RouteHandlerBuilder Register(EndpointMapBuilder target) =>
+                    target.MapGet(target.Route, TypedResults.NoContent);
+
+                internal static RouteHandlerBuilder RegisterProtected(EndpointMapBuilder target) =>
+                    Register(target).AllowAnonymous();
+            }
+            """);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{mapping}}
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
     [Theory(DisplayName = "An ordinary callback checks each paginated handler received from an array")]
-    [InlineData("ReadPage", false)]
-    [InlineData("ReadPage, RuntimeHandler", true)]
-    public async Task PaginationForOrdinaryOpaqueCallbacks(string handlers, bool unresolved)
+    [InlineData("Array.ForEach<Func<PaginationParameters, IResult>>(action: Register, array: [ReadPage]);", false)]
+    [InlineData("Array.ForEach<Func<PaginationParameters, IResult>>(action: Register, array: [ReadPage, RuntimeHandler]);", true)]
+    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; Array.ForEach(handlers, Register);", false)]
+    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; Forward(handlers, Register);", false)]
+    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; handlers[0] = RuntimeHandler; Array.ForEach(handlers, Register);", true)]
+    public async Task PaginationForOrdinaryOpaqueCallbacks(string invocation, bool unresolved)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
@@ -71,8 +126,11 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder)
             {
                 Register(ReadPage);
-                Array.ForEach<Func<PaginationParameters, IResult>>(action: Register, array: [{{handlers}}]);
+                {{invocation}}
             }
+
+            private static void Forward(Func<PaginationParameters, IResult>[] handlers, Action<Func<PaginationParameters, IResult>> callback) =>
+                Array.ForEach(handlers, callback);
 
             private static void Register(Func<PaginationParameters, IResult> handler) =>
                 CurrentBuilder.MapGet(CurrentBuilder.Route, handler).AllowAnonymous().Produces<PaginationResult<string>>();
