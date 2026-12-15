@@ -63,8 +63,9 @@ public sealed partial class HttpCodeFixTests
                 internal static void RegisterOpaque(this EndpointMapBuilder builder) { }
             }
             """);
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PHTTP006");
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+        var diagnostic = diagnostics.Where(diagnostic => diagnostic.Id == "PHTTP006").ShouldHaveSingleItem();
+        diagnostics.Where(other => other != diagnostic).ShouldAllBe(other => other.Id == "PHTTP015");
 
         var actions = await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic);
 
@@ -76,7 +77,7 @@ public sealed partial class HttpCodeFixTests
 
         var solution = await HttpWorkspace.ApplyAsync(actions.ShouldHaveSingleItem());
         (await TextAsync(solution, endpoint)).ShouldContain(mapping);
-        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
+        (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldHaveSingleItem().Id.ShouldBe("PHTTP015");
     }
 
     [Theory(DisplayName = "Renaming a group preserves the prefix of its nested ASP.NET Core route group")]

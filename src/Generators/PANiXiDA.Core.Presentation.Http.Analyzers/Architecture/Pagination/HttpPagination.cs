@@ -13,6 +13,8 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations registrations, CancellationToken cancellationToken)
 {
     private const string AnonymousHandlerName = "the mapped handler";
+    private const string UnresolvedHandlerMessage =
+        "Resolve the handler on this registration by using a method group, a lambda or a delegate with a statically known target";
     private readonly HttpMappedHandlers handlers = new(symbols.Compilation, cancellationToken);
     private readonly HttpResultPayloads results = new(symbols, cancellationToken, reachableOnly: true);
     private readonly ConcurrentBag<RegistrationCheck> checks = [];
@@ -45,13 +47,21 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
             }
 
             var projected = registrationsAtLocation.Any(check => check.Projected);
-            var handler = registrationsAtLocation.Where(check => check.Projected == projected).Select(check => check.InvalidHandler)
-                .OfType<string>().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
-            if (handler is not null)
+            var registrationsToReport = registrationsAtLocation.Where(check => check.Projected == projected).ToArray();
+            var message = registrationsToReport.Any(check => check.Unresolved)
+                ? UnresolvedHandlerMessage : MismatchMessage(registrationsToReport);
+            if (message is not null)
             {
-                context.ReportDiagnostic(Diagnostic.Create(HttpRules.Pagination, registrationsAtLocation.Key, handler));
+                context.ReportDiagnostic(Diagnostic.Create(HttpRules.Pagination, registrationsAtLocation.Key, message));
             }
         }
+    }
+
+    private static string? MismatchMessage(IEnumerable<RegistrationCheck> registrationsToReport)
+    {
+        var handler = registrationsToReport.Select(check => check.InvalidHandler)
+            .OfType<string>().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
+        return handler is null ? null : $"Align {handler} on this registration: PaginationParameters, paginated Produces (HTTP 200), and the matching paginated TypedResults.Ok response must agree";
     }
 
     private void MarkReachability(Location location, bool reachable) =>
@@ -60,15 +70,16 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     private void Check(HttpRegistrations.PaginationRegistration registration, bool projected)
     {
         var pages = registration.Produces.Where(response => IsPage(response.Type, symbols)).ToArray();
-        var invalid = handlers.Resolve(registration.Handler).FirstOrDefault(handler => HasMismatch(handler, pages));
+        var candidates = handlers.Resolve(registration.Handler).ToArray();
+        var unresolved = candidates.Any(handler => handler is null);
+        var invalid = unresolved ? null : candidates.OfType<HttpMappedHandlers.Handler>().FirstOrDefault(handler => HasMismatch(handler, pages));
         var name = invalid switch
         {
             null => null,
-            { Expression: null } => invalid.Method.ContainingType.Name,
             { Method.Name.Length: 0 } => AnonymousHandlerName,
             _ => invalid.Method.Name
         };
-        checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, name));
+        checks.Add(new RegistrationCheck(registration.Call.Syntax.GetLocation(), projected, unresolved, name));
     }
 
     private bool HasMismatch(HttpMappedHandlers.Handler handler, HttpRegistrations.PaginationResponse[] declaredPages)
@@ -91,8 +102,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
             return declaredPages.Length > 0 || pages.Length > 0;
         }
 
-        return declared.Length == 0 || declared.Length != declaredPages.Length
-            || (handler.Expression is not null || ok.Length > 0) && !Matches(declared, ok.Length, pages);
+        return declared.Length == 0 || declared.Length != declaredPages.Length || !Matches(declared, ok.Length, pages);
     }
 
     private static bool Matches(ITypeSymbol[] declared, int okCount, ITypeSymbol[] pages) =>
@@ -131,10 +141,11 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
         return HttpSymbols.Same(type.OriginalDefinition, symbols.PageResult);
     }
 
-    private readonly struct RegistrationCheck(Location location, bool projected, string? invalidHandler)
+    private readonly struct RegistrationCheck(Location location, bool projected, bool unresolved, string? invalidHandler)
     {
         internal Location Location { get; } = location;
         internal bool Projected { get; } = projected;
+        internal bool Unresolved { get; } = unresolved;
         internal string? InvalidHandler { get; } = invalidHandler;
     }
 }

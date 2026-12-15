@@ -130,10 +130,10 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Action register = () => builder.MapGet("/first", TypedResults.NoContent){{firstPolicy}};
-                register {{assignment}} () => builder.MapGet("/second", TypedResults.NoContent);
+                Action register = () => ((IEndpointRouteBuilder)builder).MapGet("/first", TypedResults.NoContent){{firstPolicy}};
+                register {{assignment}} () => ((IEndpointRouteBuilder)builder).MapGet("/second", TypedResults.NoContent);
                 register();
-                register += () => builder.MapGet("/unused", TypedResults.NoContent);
+                register += () => ((IEndpointRouteBuilder)builder).MapGet("/unused", TypedResults.NoContent);
             }
             """);
 
@@ -168,8 +168,8 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Action first = () => builder.MapGet("/first", TypedResults.NoContent);
-                Action second = () => builder.MapGet("/second", TypedResults.NoContent);
+                Action first = () => ((IEndpointRouteBuilder)builder).MapGet("/first", TypedResults.NoContent);
+                Action second = () => ((IEndpointRouteBuilder)builder).MapGet("/second", TypedResults.NoContent);
                 {{composition}}
                 register?.Invoke();
             }
@@ -231,13 +231,13 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "Opaque assignment paths do not establish additional executed mapping callbacks")]
-    [InlineData("""if (false) register += () => builder.MapGet("/skipped", TypedResults.NoContent); register();""")]
-    [InlineData("""goto invoke; register += () => builder.MapGet("/skipped", TypedResults.NoContent); invoke: register();""")]
-    [InlineData("""Action ignore = () => { register += () => builder.MapGet("/unused", TypedResults.NoContent); }; register();""")]
-    [InlineData("""void InvokeCaptured() => register(); InvokeCaptured(); register += () => builder.MapGet("/unused", TypedResults.NoContent);""")]
+    [InlineData("""if (false) register += () => ((IEndpointRouteBuilder)builder).MapGet("/skipped", TypedResults.NoContent); register();""")]
+    [InlineData("""goto invoke; register += () => ((IEndpointRouteBuilder)builder).MapGet("/skipped", TypedResults.NoContent); invoke: register();""")]
+    [InlineData("""Action ignore = () => { register += () => ((IEndpointRouteBuilder)builder).MapGet("/unused", TypedResults.NoContent); }; register();""")]
+    [InlineData("""void InvokeCaptured() => register(); InvokeCaptured(); register += () => ((IEndpointRouteBuilder)builder).MapGet("/unused", TypedResults.NoContent);""")]
     [InlineData("IgnoreRef(ref register); register();")]
-    [InlineData("""Ignore(register = () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous()); register();""")]
-    [InlineData("""if (Environment.TickCount > 0) { register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); }""")]
+    [InlineData("""Ignore(register = () => ((IEndpointRouteBuilder)builder).MapGet("/known", TypedResults.NoContent).AllowAnonymous()); register();""")]
+    [InlineData("""if (Environment.TickCount > 0) { register += () => ((IEndpointRouteBuilder)builder).MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); }""")]
     [InlineData("register -= () => { }; register();")]
     [InlineData("register -= ReadCallback(); register += () => { }; register!();")]
     [InlineData("register += new DelegateAdapter(); register();")]
@@ -248,7 +248,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("object slot = register; slot = (Action)(() => { }); ((Action)slot)();")]
     [InlineData("foreach (var callback in Array.Empty<Action>()) callback();")]
     [InlineData("foreach (var callback in new[] { register }) callback();")]
-    [InlineData("""Other(); register += () => builder.MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); static void Other() { Action register = () => { }; register(); }""")]
+    [InlineData("""Other(); register += () => ((IEndpointRouteBuilder)builder).MapGet("/known", TypedResults.NoContent).AllowAnonymous(); register(); static void Other() { Action register = () => { }; register(); }""")]
     public async Task AuthorizationForOpaqueDelegateChanges(string changes)
     {
         using var workspace = new HttpWorkspace();
@@ -256,7 +256,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Action register = () => builder.MapGet("/safe", TypedResults.NoContent).AllowAnonymous();
+                Action register = () => ((IEndpointRouteBuilder)builder).MapGet("/safe", TypedResults.NoContent).AllowAnonymous();
                 {{changes}}
             }
 
@@ -286,7 +286,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Action unused = () => builder.MapGet("/unused", TypedResults.NoContent);
+                Action unused = () => ((IEndpointRouteBuilder)builder).MapGet("/unused", TypedResults.NoContent);
                 var register = (Action?)Delegate.Combine({{delegates}});
                 register?.Invoke();
             }
@@ -349,9 +349,9 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup(IntentGroupMapping);
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => Select(
-                second: () => builder.MapGet("/second", TypedResults.NoContent),
+                second: () => ((IEndpointRouteBuilder)builder).MapGet("/second", TypedResults.NoContent),
                 select: {{condition}},
-                first: () => builder.MapGet("/first", TypedResults.NoContent).AllowAnonymous());
+                first: () => ((IEndpointRouteBuilder)builder).MapGet("/first", TypedResults.NoContent).AllowAnonymous());
 
             private static void Select(bool select, Action first, Action second) => (select ? first : second)();
             """);
@@ -532,7 +532,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Action unused = () => builder.MapGet("/unused", TypedResults.NoContent);
+                Action unused = () => ((IEndpointRouteBuilder)builder).MapGet("/unused", TypedResults.NoContent);
                 {{statements}}
             }
 

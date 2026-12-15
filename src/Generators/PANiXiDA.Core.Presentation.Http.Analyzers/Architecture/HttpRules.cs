@@ -57,7 +57,7 @@ internal static class HttpRules
     private const string DuplicateAuthorizationMessage = "Remove the redundant '{0}' declaration after checking the effective policy";
 
     private const string PaginationTitle = "Match HTTP pagination input, metadata and body";
-    private const string PaginationMessage = "Align {0} on this registration: PaginationParameters, paginated Produces (HTTP 200), and the matching paginated TypedResults.Ok response must agree";
+    private const string PaginationMessage = "{0}";
 
     internal static readonly DiagnosticDescriptor GroupLayout = Create(
         HttpDiagnosticIds.GroupLayout, GroupLayoutTitle, GroupLayoutMessage);

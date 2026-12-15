@@ -15,8 +15,9 @@ internal sealed partial class HttpRegistrations
             return RunsWith(declaration.Syntax, projected, declaration.Scope) && RunsBeforeMappingSuspends(declaration, projected);
         }
 
-        return !declaration.Scope.Alternative && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
-            && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
+        return declaration.Scope.Caller is { } caller && !declaration.Scope.Alternative
+            && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
+            && RunTogether(new ScopedOperation(caller, declaration.Scope.Invocation!), mapping);
     }
 
     private bool RunsOnEntry(ScopedOperation operation)

@@ -8,12 +8,9 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Pagination;
 
 internal sealed class HttpMappedHandlers(Compilation compilation, CancellationToken cancellationToken)
 {
-    internal IEnumerable<Handler> Resolve(HttpHandlerValue argument)
-    {
-        return Resolve(argument, []);
-    }
+    internal IEnumerable<Handler?> Resolve(HttpHandlerValue argument) => Resolve(argument, []);
 
-    private IEnumerable<Handler> Resolve(HttpHandlerValue argument, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler?> Resolve(HttpHandlerValue argument, IReadOnlyList<IMethodSymbol> factories)
     {
         if (argument.FactoryReturns is { } mappedFactory)
         {
@@ -29,19 +26,20 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             ISwitchExpressionOperation selection => HttpOperations.ReachableSwitchArms(selection, operation => BoundOperand(argument, operation))
                 .SelectMany(arm => ResolveOperand(argument, arm.Value, factories)),
             ICoalesceOperation coalesce => CoalescingHandlers(argument, coalesce, factories),
+            IConversionOperation { OperatorMethod: null, Conversion.IsReference: true } conversion => ResolveOperand(argument, conversion.Operand, factories),
             IInvocationOperation call when CanInspectFactory(call.TargetMethod, factories) => FactoryHandlers(argument, call.TargetMethod, factories),
-            _ => HttpOperations.Unwrap(argument.Operation)!.Type is INamedTypeSymbol { DelegateInvokeMethod: { } signature }
-                ? [new Handler(signature, argument.WithOperation(null))] : []
+            IThrowOperation => [],
+            _ => [null]
         };
     }
 
-    private IEnumerable<Handler> CoalescingHandlers(HttpHandlerValue argument, ICoalesceOperation coalesce, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler?> CoalescingHandlers(HttpHandlerValue argument, ICoalesceOperation coalesce, IReadOnlyList<IMethodSymbol> factories)
     {
         var left = argument.Resolve?.Invoke(coalesce.Value).Operation ?? HttpOperations.ResolveLocalValue(coalesce.Value, cancellationToken);
         return HttpOperations.CoalesceOperands(coalesce, left).SelectMany(operand => ResolveOperand(argument, operand, factories));
     }
 
-    private IEnumerable<Handler> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler?> ConditionalHandlers(HttpHandlerValue argument, IConditionalOperation condition, IReadOnlyList<IMethodSymbol> factories)
     {
         if (HttpOperations.BoundBoolean(condition.Condition, operation => BoundOperand(argument, operation)) is { } value)
         {
@@ -54,10 +52,10 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
     private static IOperation BoundOperand(HttpHandlerValue argument, IOperation operation) =>
         argument.Resolve?.Invoke(operation).Operation ?? operation;
 
-    private IEnumerable<Handler> ResolveOperand(HttpHandlerValue argument, IOperation operand, IReadOnlyList<IMethodSymbol> factories) =>
+    private IEnumerable<Handler?> ResolveOperand(HttpHandlerValue argument, IOperation operand, IReadOnlyList<IMethodSymbol> factories) =>
         Resolve(argument.Resolve?.Invoke(operand) ?? argument.WithOperation(operand), factories);
 
-    private IEnumerable<Handler> FactoryHandlers(HttpHandlerValue argument, IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
+    private IEnumerable<Handler?> FactoryHandlers(HttpHandlerValue argument, IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
     {
         IMethodSymbol[] path = [.. factories, method];
         return HttpOperations.MethodBodies(method, compilation, cancellationToken)

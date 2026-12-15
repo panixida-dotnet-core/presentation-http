@@ -35,7 +35,7 @@ public sealed partial class HttpRegistrationTests
 
             private static bool Record(EndpointMapBuilder builder)
             {
-                builder.MapGet(builder.Route, TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent);
                 return Enabled;
             }
 
@@ -81,7 +81,7 @@ public sealed partial class HttpRegistrationTests
 
             private static string Record(EndpointMapBuilder builder)
             {
-                builder.MapGet(builder.Route, TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent);
                 return "name";
             }
             """);

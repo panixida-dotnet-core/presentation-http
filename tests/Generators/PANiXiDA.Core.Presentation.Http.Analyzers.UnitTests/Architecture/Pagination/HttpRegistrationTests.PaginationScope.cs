@@ -135,7 +135,7 @@ public sealed partial class HttpRegistrationTests
 
             private static void Register(EndpointMapBuilder builder, bool enabled)
             {
-                if (enabled) builder.MapGet(builder.Route, Handle);
+                if (enabled) builder.MapGet(builder.Route, Handle).AllowAnonymous();
             }
 
             private static IResult Handle([AsParameters] PaginationParameters paging) =>

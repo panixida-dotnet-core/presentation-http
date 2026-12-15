@@ -57,8 +57,8 @@ public sealed partial class HttpRegistrationTests
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();
     }
 
-    [Theory(DisplayName = "A compilation reference supplies the factory delegate signature without exposing its source")]
-    [InlineData("Factory.Create()", PageMetadata, false)]
+    [Theory(DisplayName = "A compilation reference resolves the method group and leaves the factory handler opaque")]
+    [InlineData("Factory.Create()", PageMetadata, true)]
     [InlineData("Factory.Create()", "", true)]
     [InlineData("Factory.Handle", PageMetadata, false)]
     [InlineData("Factory.Handle", "", true)]

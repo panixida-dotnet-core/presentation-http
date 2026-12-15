@@ -25,8 +25,8 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? ["PHTTP015"] : []);
     }
 
-    private const string FirstRoute = """() => builder.MapGet("/first", TypedResults.NoContent)""";
-    private const string SecondRoute = """() => builder.MapPost("/second", TypedResults.NoContent)""";
+    private const string FirstRoute = """() => ((IEndpointRouteBuilder)builder).MapGet("/first", TypedResults.NoContent)""";
+    private const string SecondRoute = """() => ((IEndpointRouteBuilder)builder).MapPost("/second", TypedResults.NoContent)""";
     private const string AllowedFirstRoute = FirstRoute + ".AllowAnonymous()";
 
     [Theory(DisplayName = "Invoked conditional and switch delegates check the selected registrations")]
@@ -140,7 +140,7 @@ public sealed partial class HttpRegistrationTests
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
-        const string coalesced = "optional ?? (() => builder.MapGet(builder.Route, TypedResults.NoContent))";
+        const string coalesced = "optional ?? (() => ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent))";
         var selection = alternative ? $"Environment.TickCount > 0 ? ({coalesced}) : {AllowedFirstRoute}" : coalesced;
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)

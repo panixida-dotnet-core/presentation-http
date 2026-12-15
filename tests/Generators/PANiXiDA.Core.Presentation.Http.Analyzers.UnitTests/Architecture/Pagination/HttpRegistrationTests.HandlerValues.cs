@@ -37,7 +37,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("UseFirst ? Good : Alternative", OtherOk, true)]
     [InlineData("UseFirst switch { true => Good, _ => Alternative }", PageOk, false)]
     [InlineData("UseFirst switch { true => Good, _ => Alternative }", OtherOk, true)]
-    [InlineData("UseFirst ? Good : SelectHandler()", PageOk, false)]
+    [InlineData("UseFirst ? Good : SelectHandler()", PageOk, true)]
     [InlineData("true ? Good : Alternative", OtherOk, false)]
     [InlineData("false ? Good : Alternative", OtherOk, true)]
     public async Task PaginationFromSelectedHandler(string selection, string alternative, bool invalid)
@@ -198,13 +198,13 @@ public sealed partial class HttpRegistrationTests
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
     }
 
-    [Theory(DisplayName = "A runtime delegate reports mismatches proven by its signature and metadata")]
-    [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()", false)]
-    [InlineData("PaginationParameters", "IResult", "", true)]
-    [InlineData("string", "IResult", ".Produces<PaginationResult<string>>()", true)]
-    [InlineData("PaginationParameters", "Ok<string>", ".Produces<PaginationResult<string>>()", true)]
-    [InlineData("PaginationParameters", "Ok<PaginationResult<string>>", ".Produces<PaginationResult<string>>()", false)]
-    public async Task PaginationFromRuntimeDelegate(string input, string output, string produces, bool invalid)
+    [Theory(DisplayName = "A delegate signature alone does not resolve a runtime handler")]
+    [InlineData("PaginationParameters", "IResult", ".Produces<PaginationResult<string>>()")]
+    [InlineData("PaginationParameters", "IResult", "")]
+    [InlineData("string", "IResult", ".Produces<PaginationResult<string>>()")]
+    [InlineData("PaginationParameters", "Ok<string>", ".Produces<PaginationResult<string>>()")]
+    [InlineData("PaginationParameters", "Ok<PaginationResult<string>>", ".Produces<PaginationResult<string>>()")]
+    public async Task PaginationFromRuntimeDelegate(string input, string output, string produces)
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
@@ -216,10 +216,12 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? ["PHTTP017"] : []);
+        var diagnostic = diagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe("PHTTP017");
+        diagnostic.GetMessage().ShouldContain("Resolve the handler");
     }
 
-    [Fact(DisplayName = "Opaque delegate factories are checked only when their contracts establish a mismatch")]
+    [Fact(DisplayName = "Registrations with opaque delegate factories need resolvable targets")]
     public async Task PaginationWithOpaqueFactories()
     {
         using var workspace = new HttpWorkspace();
@@ -252,7 +254,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Length.ShouldBe(3);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017");
+        diagnostics.Length.ShouldBe(5);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Id == "PHTTP017" && diagnostic.GetMessage().Contains("Resolve the handler", StringComparison.Ordinal));
     }
 }
