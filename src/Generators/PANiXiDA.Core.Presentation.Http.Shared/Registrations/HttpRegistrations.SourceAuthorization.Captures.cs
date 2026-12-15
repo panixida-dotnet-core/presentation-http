@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -18,7 +19,9 @@ internal sealed partial class HttpRegistrations
             }
 
             var declarations = parent.AllCalls().Where(IsScopedAuthorization).ToArray();
-            if (captures.All(capture => declarations.Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, path))))
+            var executesAfterArguments = current.ExternalCallback.HasValue;
+            if (captures.All(capture => declarations.Any(declaration =>
+                    CoversCapturedBuilderGroup(declaration, parent, capture, path, executesAfterArguments))))
             {
                 return true;
             }
@@ -31,7 +34,7 @@ internal sealed partial class HttpRegistrations
     {
         if (callback.ExternalCallback is { } invocation)
         {
-            return [invocation.Site.Syntax];
+            return [invocation.Site.Operation.Parent!.Syntax.ChildNodes().OfType<ArgumentListSyntax>().Single()];
         }
 
         if (callback.Call is { } call)
@@ -66,8 +69,9 @@ internal sealed partial class HttpRegistrations
         _ => false
     };
 
-    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, AuthorizationPath path) =>
-        ProjectSyntax(declaration, parent)!.Span.End < capture.SpanStart
+    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, AuthorizationPath path,
+        bool executesAfterArguments) =>
+        ProjectSyntax(declaration, parent)!.Span.End < (executesAfterArguments ? capture.Span.End : capture.SpanStart)
         && TargetsCapturedGroup(declaration, path)
         && RunTogether(declaration, scope => scope == parent ? capture : null);
 

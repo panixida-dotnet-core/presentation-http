@@ -52,4 +52,62 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A callback executes after authorization in its call arguments")]
+    [InlineData("Array.ForEach(new[] { builder.MapGroup(\"/inline\").RequireAuthorization() }, target => target.MapGet(\"/\", TypedResults.NoContent));", false)]
+    [InlineData("Array.ForEach(new[] { routes.RequireAuthorization() }, MapRoute);", false)]
+    [InlineData("Array.ForEach(action: MapRoute, array: new[] { routes.RequireAuthorization() });", false)]
+    [InlineData("Array.ForEach(action: MapRoute, array: new[] { Environment.TickCount > 0 ? routes.RequireAuthorization() : routes });", true)]
+    [InlineData("Array.ForEach(new[] { routes }, MapRoute); routes.RequireAuthorization();", true)]
+    [InlineData("Array.ForEach(new[] { routes }, _ => builder.MapGroup(\"/other\").MapGet(\"/\", TypedResults.NoContent)); routes.RequireAuthorization();", true)]
+    public async Task AuthorizationInCallbackArguments(string invocation, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var routes = builder.MapGroup("/nested");
+                {{invocation}}
+
+                void MapRoute(RouteGroupBuilder target) => target.MapGet("/", TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Theory(DisplayName = "Constructor arguments precede its callback but object initializers follow it")]
+    [InlineData("_ = new RegistrationJob(Register, builder.Group.RequireAuthorization());", false)]
+    [InlineData("_ = new RegistrationJob(Register) { Group = builder.Group.RequireAuthorization() };", true)]
+    public async Task AuthorizationAroundConstructorCallback(string invocation, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{invocation}}
+
+                void Register() => builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+
+            private sealed class RegistrationJob
+            {
+                internal RegistrationJob(Action callback, RouteGroupBuilder? group = null)
+                {
+                    Group = group;
+                    callback();
+                }
+
+                internal RouteGroupBuilder? Group { get; init; }
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }
