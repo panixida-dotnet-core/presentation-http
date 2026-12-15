@@ -18,7 +18,11 @@ internal sealed partial class HttpRegistrations
             {
                 if (!IsActiveExternalCallback(use, method))
                 {
-                    yield return MappingCalls(method, lambda: lambda, lexicalParent: owner, externalCallbackUse: use);
+                    foreach (var input in ExternalCallbackInputs(argument))
+                    {
+                        var invocation = new ExternalCallbackInvocation(use, input);
+                        yield return MappingCalls(method, lambda: lambda, lexicalParent: owner, externalCallback: invocation);
+                    }
                 }
             }
         }
@@ -46,8 +50,10 @@ internal sealed partial class HttpRegistrations
         return origin.Operation switch
         {
             IAnonymousFunctionOperation lambda => [(lambda.Symbol, lambda, origin.Scope)],
-            IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference =>
+            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.LocalFunction =>
                 [(reference.Method, null, DeclaringScope(origin.Scope, (IMethodSymbol)reference.Method.ContainingSymbol))],
+            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.Ordinary
+                && CanInspectHelper(reference.Method, invokedAsDelegate: true) => [(reference.Method, null, origin.Scope)],
             _ => CallbackOperands(origin).SelectMany(CallbackTargets)
         };
     }
@@ -73,9 +79,9 @@ internal sealed partial class HttpRegistrations
     private static bool IsActiveExternalCallback(ScopedOperation use, IMethodSymbol method)
     {
         var definition = HttpSymbols.MethodDefinition(method);
-        for (var scope = use.Scope; scope is not null; scope = scope.Caller ?? scope.ExternalCallbackUse?.Scope)
+        for (var scope = use.Scope; scope is not null; scope = scope.Caller ?? scope.ExternalCallback?.Site.Scope)
         {
-            if (scope.ExternalCallbackUse is { } previous && HttpOperations.SameSyntax(previous.Operation, use.Operation)
+            if (scope.ExternalCallback is { } previous && HttpOperations.SameSyntax(previous.Site.Operation, use.Operation)
                 && HttpSymbols.Same(HttpSymbols.MethodDefinition(scope.Method), definition))
             {
                 return true;

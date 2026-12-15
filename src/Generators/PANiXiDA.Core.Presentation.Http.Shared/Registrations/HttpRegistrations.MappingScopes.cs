@@ -14,9 +14,9 @@ internal sealed partial class HttpRegistrations
 
     private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IOperation? call = null,
         IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null,
-        ScopedOperation? externalCallbackUse = null)
+        ExternalCallbackInvocation? externalCallback = null)
     {
-        var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent, externalCallbackUse);
+        var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent, externalCallback);
         var invocations = MappingBodies(scope).SelectMany(body => HttpOperations.BoundInvocations(body, operand => BoundMappingOperand(scope, operand)));
         foreach (var invocation in invocations.OrderBy(operation => operation.Syntax.Span.End).ThenBy(operation => operation.Syntax.Span.Length))
         {
@@ -215,6 +215,11 @@ internal sealed partial class HttpRegistrations
             return new ScopedOperation(frame.Caller!, argument);
         }
 
+        if (frame.ExternalCallback is { Input: { } input } invocation)
+        {
+            return invocation.Site.With(input);
+        }
+
         return frame == scope ? null : new ScopedOperation(frame, reference);
     }
 
@@ -274,7 +279,7 @@ internal sealed partial class HttpRegistrations
             ? returned.Expression : null);
 
     private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IOperation? call, IAnonymousFunctionOperation? lambda,
-        bool alternative, MappingScope? lexicalParent, ScopedOperation? externalCallbackUse = null)
+        bool alternative, MappingScope? lexicalParent, ExternalCallbackInvocation? externalCallback = null)
     {
         internal IMethodSymbol Method { get; } = method;
         internal MappingScope? Caller { get; } = caller;
@@ -283,7 +288,7 @@ internal sealed partial class HttpRegistrations
         internal IInvocationOperation? Invocation { get; } = call as IInvocationOperation;
         internal Location? CreationSite { get; } = call?.Syntax.GetLocation();
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
-        internal ScopedOperation? ExternalCallbackUse { get; } = externalCallbackUse;
+        internal ExternalCallbackInvocation? ExternalCallback { get; } = externalCallback;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }
         internal MappingScope[] PrecedingDelegateTargets { get; set; } = [];

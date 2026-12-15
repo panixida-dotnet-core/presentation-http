@@ -53,7 +53,7 @@ internal static partial class HttpOperations
         };
     }
 
-    private static bool IsEmptyEnumeration(IOperation collection, Func<IOperation, IOperation> resolve) => collection switch
+    internal static bool IsEmptyEnumeration(IOperation collection, Func<IOperation, IOperation> resolve) => collection switch
     {
         IArrayCreationOperation array => array.DimensionSizes.Any(size => BoundConstant(size, resolve).Value is 0),
         IInvocationOperation { TargetMethod: { Name: nameof(Array.Empty), ContainingType.SpecialType: SpecialType.System_Array } } => true,

@@ -76,8 +76,8 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "An opaque callback may pass another callback that is already invoked directly")]
     [InlineData("RouteHandlerBuilder Register(int index) => builder.MapGet(builder.Route, TypedResults.NoContent);", "Array.ForEach(new[] { 0 }, _ => Array.ConvertAll(new[] { 0 }, Register));", true)]
     [InlineData("RouteHandlerBuilder Register(int index) => builder.MapGet(builder.Route, TypedResults.NoContent);", "Array.ForEach(new[] { 0 }, _ => { builder.Group.RequireAuthorization(); Array.ConvertAll(new[] { 0 }, Register); });", false)]
-    [InlineData("RouteHandlerBuilder Register(int index) { if (index > 0) Array.ConvertAll(new[] { 0 }, Register); return builder.MapGet(builder.Route, TypedResults.NoContent); }", "Register(1).AllowAnonymous();", true)]
-    [InlineData("RouteHandlerBuilder Register(int index) { if (index > 0) Array.ConvertAll<int, RouteHandlerBuilder>(new[] { 0 }, index > 1 ? Register : Ignore); return builder.MapGet(builder.Route, TypedResults.NoContent); } RouteHandlerBuilder Ignore(int index) => throw new NotSupportedException();", "Register(2).AllowAnonymous();", true)]
+    [InlineData("RouteHandlerBuilder Register(int index) { if (index > 0) Array.ConvertAll(RuntimeIndices, Register); return builder.MapGet(builder.Route, TypedResults.NoContent); }", "Register(1).AllowAnonymous();", true)]
+    [InlineData("RouteHandlerBuilder Register(int index) { if (index > 0) Array.ConvertAll<int, RouteHandlerBuilder>(RuntimeIndices, index > 1 ? Register : Ignore); return builder.MapGet(builder.Route, TypedResults.NoContent); } RouteHandlerBuilder Ignore(int index) => throw new NotSupportedException();", "Register(2).AllowAnonymous();", true)]
     public async Task AuthorizationForForwardedOpaqueCallbacks(string register, string externalUse, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -89,6 +89,8 @@ public sealed partial class HttpRegistrationTests
                 Register(0).AllowAnonymous();
                 {{externalUse}}
             }
+
+            private static int[] RuntimeIndices => throw new NotSupportedException();
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
