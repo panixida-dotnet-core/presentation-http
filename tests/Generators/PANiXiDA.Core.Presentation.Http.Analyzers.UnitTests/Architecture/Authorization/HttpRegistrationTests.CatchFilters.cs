@@ -64,13 +64,13 @@ public sealed partial class HttpRegistrationTests
             private static void Register(EndpointMapBuilder builder, bool enabled)
             {
                 try { throw new InvalidOperationException(); }
-                catch when ({{filter}}) { builder.MapGet(builder.Route, TypedResults.NoContent); }
+                catch when ({{filter}}) { ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent); }
                 catch { }
             }
 
             private static bool RecordInFilter(EndpointMapBuilder builder)
             {
-                builder.MapGet("/filter", TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet("/filter", TypedResults.NoContent);
                 return true;
             }
 

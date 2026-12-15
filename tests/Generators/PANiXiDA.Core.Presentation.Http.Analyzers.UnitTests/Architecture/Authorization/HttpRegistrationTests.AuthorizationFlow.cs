@@ -79,9 +79,9 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handler);
             """);
 
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostic.Id.ShouldBe("PHTTP015");
+        diagnostics.Select(diagnostic => diagnostic.Id).Order().ShouldBe(["PHTTP015", "PHTTP017"]);
     }
 
     [Theory(DisplayName = "Fallback RequestDelegate registrations require authorization intent")]

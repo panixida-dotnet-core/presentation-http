@@ -38,8 +38,8 @@ public sealed partial class HttpRegistrationTests
     [InlineData("false", "if (!new RuntimeChoice()) Forward(builder);", true)]
     [InlineData("false", "if (new RuntimeChoice()) Forward(builder);", true)]
     [InlineData("true", "if (enabled) goto Register; return; Register: Forward(builder);", true)]
-    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = builder.MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization(); break; }", false)]
-    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = builder.MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) break; route.RequireAuthorization(); break; }", true)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent); route.RequireAuthorization(); break; }", false)]
+    [InlineData("Environment.TickCount > 0", "switch (enabled) { case true: var route = ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent); if (Environment.TickCount > 0) break; route.RequireAuthorization(); break; }", true)]
     public async Task BoundMappingHelperCalls(string argument, string mapping, bool missing)
     {
         using var workspace = new HttpWorkspace();
@@ -58,7 +58,7 @@ public sealed partial class HttpRegistrationTests
                 }
             }
 
-            private static void Forward(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            private static void Forward(EndpointMapBuilder builder) => ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent);
 
             private sealed class RuntimeChoice
             {

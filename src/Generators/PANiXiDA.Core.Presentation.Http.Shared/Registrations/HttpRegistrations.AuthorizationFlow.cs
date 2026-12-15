@@ -8,15 +8,19 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    private bool RunTogether(ScopedOperation declaration, ScopedOperation mapping)
+    private bool RunTogether(ScopedOperation declaration, ScopedOperation mapping) =>
+        RunTogether(declaration, scope => ProjectSyntax(mapping, scope));
+
+    private bool RunTogether(ScopedOperation declaration, Func<MappingScope, SyntaxNode?> registration)
     {
-        if (ProjectSyntax(mapping, declaration.Scope) is { } projected)
+        if (registration(declaration.Scope) is { } projected)
         {
             return RunsWith(declaration.Syntax, projected, declaration.Scope) && RunsBeforeMappingSuspends(declaration, projected);
         }
 
-        return !declaration.Scope.Alternative && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
-            && RunTogether(new ScopedOperation(declaration.Scope.Caller!, declaration.Scope.Invocation!), mapping);
+        return declaration.Scope.Caller is { } caller && !declaration.Scope.Alternative
+            && RunsOnEntry(declaration) && RunsBeforeMappingSuspends(declaration)
+            && RunTogether(new ScopedOperation(caller, declaration.Scope.Invocation!), registration);
     }
 
     private bool RunsOnEntry(ScopedOperation operation)

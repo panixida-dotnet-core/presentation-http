@@ -22,16 +22,23 @@ internal sealed partial class HttpRegistrations
         var entry = MappingCalls(map);
         var calls = entry.AllCalls().ToArray();
         var declarations = calls.Where(site => IsAuthorization((IInvocationOperation)site.Operation)).ToArray();
+        var inspected = new HashSet<Location>();
         var reported = new HashSet<Location>();
         foreach (var mapping in calls.Where(site => IsRouteRegistration((IInvocationOperation)site.Operation)))
         {
             var receiver = mapping.With(HttpOperations.Receiver((IInvocationOperation)mapping.Operation)!);
             var location = mapping.Syntax.GetLocation();
+            inspected.Add(location);
             if (AuthorizationPaths(receiver, []).Any(path => MissingIntent(path, mapping, entry, group, declarations))
                 && reported.Add(location))
             {
                 yield return location;
             }
+        }
+
+        foreach (var location in MissingSourceAuthorization(endpoint, entry, group, inspected).Where(reported.Add))
+        {
+            yield return location;
         }
     }
 
@@ -53,10 +60,13 @@ internal sealed partial class HttpRegistrations
     {
         var receiver = ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!));
         return SelectsRegistration(receiver, mapping) && RunTogether(declaration, mapping)
-            || receiver.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
-                && TargetsBuilder(ScopedOrigin(receiver.With(property.Instance!)), builder) && RunTogether(declaration, mapping)
+            || TargetsBuilderGroup(receiver, builder) && RunTogether(declaration, mapping)
             || CoversGroup(declaration, receiver, mapping, path.Targets);
     }
+
+    private bool TargetsBuilderGroup(ScopedOperation receiver, ScopedOperation builder) =>
+        receiver.Operation is IPropertyReferenceOperation property && IsBuilderGroup(property)
+        && TargetsBuilder(ScopedOrigin(receiver.With(property.Instance!)), builder);
 
     private bool TargetsBuilder(ScopedOperation receiver, ScopedOperation builder) => receiver.Scope == builder.Scope
         && SameBuilder(receiver.Operation, builder.Operation);

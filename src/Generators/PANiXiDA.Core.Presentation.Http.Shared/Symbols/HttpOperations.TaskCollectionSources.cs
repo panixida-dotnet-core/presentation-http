@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace PANiXiDA.Core.Presentation.Http.Shared.Symbols;
@@ -51,26 +50,8 @@ internal static partial class HttpOperations
     }
 
     private static bool OnlyReadsTaskCollection(SyntaxNode declaration, SemanticModel model, ISymbol symbol, IOperation? consumed,
-        CancellationToken cancellationToken) => declaration.DescendantNodes().OfType<IdentifierNameSyntax>()
-        .Where(identifier => identifier.Identifier.ValueText == symbol.Name)
-        .Select(identifier => model.GetOperation(TaskCollectionReferenceExpression(identifier), cancellationToken)).OfType<IOperation>()
-        .Where(reference => HttpSymbols.Same(TaskCollectionReference(reference), symbol))
-        .All(reference => SameSyntax(consumed, reference) || IsTaskJoinArgument(reference, model.Compilation));
-
-    private static ExpressionSyntax TaskCollectionReferenceExpression(IdentifierNameSyntax identifier) => identifier.Parent switch
-    {
-        MemberAccessExpressionSyntax member when member.Name == identifier => member,
-        MemberBindingExpressionSyntax binding => binding,
-        _ => identifier
-    };
-
-    private static ISymbol? TaskCollectionReference(IOperation reference) => reference switch
-    {
-        ILocalReferenceOperation local => local.Local,
-        IParameterReferenceOperation parameter => parameter.Parameter,
-        IFieldReferenceOperation field => field.Field.OriginalDefinition,
-        _ => null
-    };
+        CancellationToken cancellationToken) => CollectionUsesAreKnown(declaration, model, symbol,
+        reference => SameSyntax(consumed, reference) || IsTaskJoinArgument(reference, model.Compilation), cancellationToken);
 
     private static bool IsTaskJoinArgument(IOperation reference, Compilation compilation)
     {

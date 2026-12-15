@@ -13,9 +13,15 @@ internal sealed partial class HttpRegistrations
     private readonly INamedTypeSymbol? conventionBuilder = httpSymbols.Compilation.GetTypeByMetadataName(HttpMetadataNames.EndpointConventionBuilder);
 
     private MappingScope MappingCalls(IMethodSymbol method, MappingScope? caller = null, IOperation? call = null,
-        IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null)
+        IAnonymousFunctionOperation? lambda = null, bool alternative = false, MappingScope? lexicalParent = null,
+        ExternalCallbackInvocation? externalCallback = null)
     {
-        var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent);
+        var scope = new MappingScope(method, caller, call, lambda, alternative, lexicalParent, externalCallback);
+        if (scope.NeverInvoked)
+        {
+            return scope;
+        }
+
         var invocations = MappingBodies(scope).SelectMany(body => HttpOperations.BoundInvocations(body, operand => BoundMappingOperand(scope, operand)));
         foreach (var invocation in invocations.OrderBy(operation => operation.Syntax.Span.End).ThenBy(operation => operation.Syntax.Span.Length))
         {
@@ -214,6 +220,11 @@ internal sealed partial class HttpRegistrations
             return new ScopedOperation(frame.Caller!, argument);
         }
 
+        if (frame.ExternalCallback is { Input: { } input })
+        {
+            return input;
+        }
+
         return frame == scope ? null : new ScopedOperation(frame, reference);
     }
 
@@ -273,7 +284,7 @@ internal sealed partial class HttpRegistrations
             ? returned.Expression : null);
 
     private sealed class MappingScope(IMethodSymbol method, MappingScope? caller, IOperation? call, IAnonymousFunctionOperation? lambda,
-        bool alternative, MappingScope? lexicalParent)
+        bool alternative, MappingScope? lexicalParent, ExternalCallbackInvocation? externalCallback = null)
     {
         internal IMethodSymbol Method { get; } = method;
         internal MappingScope? Caller { get; } = caller;
@@ -282,9 +293,12 @@ internal sealed partial class HttpRegistrations
         internal IInvocationOperation? Invocation { get; } = call as IInvocationOperation;
         internal Location? CreationSite { get; } = call?.Syntax.GetLocation();
         internal IAnonymousFunctionOperation? Lambda { get; } = lambda;
+        internal ExternalCallbackInvocation? ExternalCallback { get; } = externalCallback;
+        internal bool NeverInvoked { get; } = externalCallback?.NeverInvoked == true || (lexicalParent ?? caller)?.NeverInvoked == true;
         internal bool Alternative { get; } = alternative;
         internal bool DiscardsResult { get; set; }
         internal MappingScope[] PrecedingDelegateTargets { get; set; } = [];
+        internal Func<AuthorizationPath, bool>[] PrecedingExternalCallbacks { get; set; } = [];
         internal List<ScopedOperation> Calls { get; } = [];
         internal Dictionary<TextSpan, MappingScope[]> Helpers { get; } = [];
 

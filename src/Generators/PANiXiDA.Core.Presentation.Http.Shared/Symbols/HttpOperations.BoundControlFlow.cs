@@ -12,6 +12,12 @@ internal static partial class HttpOperations
     internal static IEnumerable<IInvocationOperation> BoundInvocations(IOperation body, Func<IOperation, IOperation>? resolve = null) =>
         BoundOperations(body, resolve is not null ? BoundResolver(body, resolve) : null).OfType<IInvocationOperation>().Where(call => !call.IsImplicit);
 
+    internal static IEnumerable<IDelegateCreationOperation> BoundDelegateCreations(IOperation body, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).OfType<IDelegateCreationOperation>();
+
+    internal static IEnumerable<IObjectCreationOperation> BoundObjectCreations(IOperation body, Func<IOperation, IOperation> resolve) =>
+        BoundOperations(body, BoundResolver(body, resolve)).OfType<IObjectCreationOperation>();
+
     internal static IEnumerable<(IOperation Operation, IMethodSymbol Method, bool AwaitsResult)> BoundCalls(IOperation body, Compilation compilation,
         Func<IOperation, IOperation> resolve) =>
         BoundOperations(body, BoundResolver(body, resolve)).SelectMany(operation => SourceCalls(operation, compilation, resolve));

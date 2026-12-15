@@ -29,8 +29,8 @@ public sealed partial class HttpRegistrationTests
         var call = forward ? "Forward" : "Register";
         var forwarder = forward ? $"private static void Forward(EndpointMapBuilder builder, {forwardType} code) => Register(builder, code);" : string.Empty;
         var registration = expression
-            ? $$"""_ = code switch { {{label}} => builder.MapGet(builder.Route, TypedResults.NoContent), _ => null };"""
-            : $$"""switch (code) { case {{label}}: builder.MapGet(builder.Route, TypedResults.NoContent); break; }""";
+            ? $$"""_ = code switch { {{label}} => ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent), _ => null };"""
+            : $$"""switch (code) { case {{label}}: ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent); break; }""";
         using var workspace = new HttpWorkspace();
         workspace.AddGroup(IntentGroupMapping);
         workspace.AddEndpoint("ListEndpoint", $$"""
@@ -103,7 +103,7 @@ public sealed partial class HttpRegistrationTests
             private static void Register(EndpointMapBuilder builder, {{selectorType}} code)
             {
                 switch ({{selector}}) { {{sections}} }
-                builder.MapGet(builder.Route, TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent);
             }
             """);
 
@@ -137,14 +137,14 @@ public sealed partial class HttpRegistrationTests
             {
                 _ = ({{selector}}) switch
                 {
-                    true when {{guard}} => builder.MapGet("/first", TypedResults.NoContent){{firstRoutePolicy}},
-                    _ => builder.MapGet(builder.Route, TypedResults.NoContent).RequireAuthorization()
+                    true when {{guard}} => ((IEndpointRouteBuilder)builder).MapGet("/first", TypedResults.NoContent){{firstRoutePolicy}},
+                    _ => ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent).RequireAuthorization()
                 };
             }
 
             private static bool Record(EndpointMapBuilder builder)
             {
-                builder.MapGet("/record", TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet("/record", TypedResults.NoContent);
                 return false;
             }
             """);
@@ -170,13 +170,13 @@ public sealed partial class HttpRegistrationTests
             {
                 switch (Environment.TickCount)
                 {
-                    case 1 when {{guard}}: builder.MapGet(builder.Route, TypedResults.NoContent); break;
+                    case 1 when {{guard}}: ((IEndpointRouteBuilder)builder).MapGet(builder.Route, TypedResults.NoContent); break;
                 }
             }
 
             private static bool Record(EndpointMapBuilder builder)
             {
-                builder.MapGet("/guard", TypedResults.NoContent);
+                ((IEndpointRouteBuilder)builder).MapGet("/guard", TypedResults.NoContent);
                 return true;
             }
             """);
