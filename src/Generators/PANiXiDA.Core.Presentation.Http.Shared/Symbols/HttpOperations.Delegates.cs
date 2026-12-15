@@ -44,12 +44,16 @@ internal static partial class HttpOperations
 
         return operation switch
         {
-            IInvocationOperation call when call.TargetMethod.ContainingType.SpecialType == SpecialType.System_Delegate =>
+            IInvocationOperation call when IsFrameworkDelegateComposition(call.TargetMethod) =>
                 FrameworkDelegateOperands(call, scope, resolve, cancellationToken),
             ILocalReferenceOperation local => DelegateLocalOperands(local, scope, resolve, cancellationToken),
             _ => null
         };
     }
+
+    internal static bool IsFrameworkDelegateComposition(IMethodSymbol method) =>
+        method.ContainingType.SpecialType == SpecialType.System_Delegate
+        && method.Name is nameof(Delegate.Combine) or nameof(Delegate.Remove) or nameof(Delegate.RemoveAll);
 
     internal static int LastDelegateOperand<TScope>((IOperation Operation, TScope Scope)[] operands,
         Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken) =>
@@ -79,14 +83,13 @@ internal static partial class HttpOperations
         Func<IOperation, TScope, (IOperation Operation, TScope Scope)> resolve, CancellationToken cancellationToken)
     {
         var arguments = call.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).Select(argument => (argument.Value, scope)).ToArray();
-        return call.TargetMethod.Name switch
+        var name = call.TargetMethod.Name;
+        if (name == nameof(Delegate.Combine))
         {
-            nameof(Delegate.Combine) when arguments.Length == 2 => arguments,
-            nameof(Delegate.Combine) => DelegateCollectionElements(
-                DelegateCollectionSource(arguments[0].Value, scope, resolve, cancellationToken), resolve, cancellationToken),
-            nameof(Delegate.Remove) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken),
-            nameof(Delegate.RemoveAll) => RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken, removeAll: true),
-            _ => null
-        };
+            return arguments.Length == 2 ? arguments : DelegateCollectionElements(
+                DelegateCollectionSource(arguments[0].Value, scope, resolve, cancellationToken), resolve, cancellationToken);
+        }
+
+        return RemoveDelegateOperands([arguments[0]], arguments[1], resolve, cancellationToken, removeAll: name == nameof(Delegate.RemoveAll));
     }
 }

@@ -91,4 +91,39 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A direct call cannot cover a second registration through an opaque callback")]
+    [InlineData("Register(0).AllowAnonymous(); Array.ConvertAll(new[] { 0 }, Register);", true, true)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); Array.ConvertAll(new[] { 0 }, register);", true, true)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = _ => builder.MapGet(builder.Route, TypedResults.NoContent); register(0).AllowAnonymous(); Array.ConvertAll(new[] { 0 }, register);", false, true)]
+    [InlineData("builder.Group.RequireAuthorization(); Register(0); Array.ConvertAll(new[] { 0 }, Register);", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); Protect(builder); Array.ConvertAll(new[] { 0 }, register);", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = _ => builder.MapGet(builder.Route, TypedResults.NoContent); register(0).AllowAnonymous(); Protect(builder); Array.ConvertAll(new[] { 0 }, register);", false, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous();", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = _ => builder.MapGet(builder.Route, TypedResults.NoContent); register(0).AllowAnonymous();", false, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; var combined = (Converter<int, RouteHandlerBuilder>)Delegate.Combine(null, register)!; combined(0).AllowAnonymous();", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); _ = Delegate.Remove(register, register);", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); _ = Delegate.RemoveAll(register, register);", true, false)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); var combined = (Converter<int, RouteHandlerBuilder>)Delegate.Combine(null, register)!; Array.ConvertAll(new[] { 0 }, combined);", true, true)]
+    [InlineData("Converter<int, RouteHandlerBuilder> register = Register; register(0).AllowAnonymous(); var combined = (Converter<int, RouteHandlerBuilder>)Delegate.Combine(null, register)!; Protect(builder); Array.ConvertAll(new[] { 0 }, combined);", true, false)]
+    public async Task AuthorizationForOpaqueAndDirectCallbackCalls(string statements, bool localFunction, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        var declaration = localFunction
+            ? "RouteHandlerBuilder Register(int ignored) => builder.MapGet(builder.Route, TypedResults.NoContent);" : string.Empty;
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{statements}}
+                {{declaration}}
+            }
+
+            private static void Protect(EndpointMapBuilder builder) => builder.Group.RequireAuthorization();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }

@@ -15,39 +15,47 @@ internal sealed partial class HttpRegistrations
         var declarations = SourceCallbackDeclarations(endpoint).ToArray();
         foreach (var callback in declarations.OfType<IAnonymousFunctionOperation>())
         {
-            if (scopes.ContainsKey(HttpSymbols.MethodDefinition(callback.Symbol)))
-            {
-                continue;
-            }
-
-            foreach (var root in LexicalScopes(callback.Symbol, scopes, entry, callback).ToArray())
-            {
-                IndexMappingScopes(root, scopes);
-            }
+            IndexSourceCallbackScopes(callback.Symbol, callback, scopes, entry);
         }
 
         foreach (var local in declarations.OfType<ILocalFunctionOperation>())
         {
-            IndexLocalCallbackScopes(local.Symbol, scopes, entry);
+            IndexSourceCallbackScopes(local.Symbol, null, scopes, entry);
         }
 
         return scopes;
     }
 
-    private void IndexLocalCallbackScopes(IMethodSymbol local, Dictionary<IMethodSymbol, List<MappingScope>> scopes, MappingScope entry)
+    private void IndexSourceCallbackScopes(IMethodSymbol callback, IAnonymousFunctionOperation? lambda,
+        Dictionary<IMethodSymbol, List<MappingScope>> scopes, MappingScope entry)
     {
-        var method = HttpSymbols.MethodDefinition(local);
-        if (scopes.ContainsKey(method))
+        var roots = SourceCallbackRoots(callback, lambda, scopes, entry).ToArray();
+        foreach (var root in roots)
         {
-            return;
+            IndexMappingScopes(root, scopes);
+        }
+    }
+
+    private IEnumerable<MappingScope> SourceCallbackRoots(IMethodSymbol callback, IAnonymousFunctionOperation? lambda,
+        Dictionary<IMethodSymbol, List<MappingScope>> scopes, MappingScope entry)
+    {
+        var known = scopes.ContainsKey(HttpSymbols.MethodDefinition(callback));
+        return callback.ContainingSymbol is IMethodSymbol owner
+            ? SourceScopes(owner, scopes, entry).SelectMany(parent => SourceCallbackRoots(callback, lambda, parent, known))
+            : [MappingCalls(callback, lambda: lambda)];
+    }
+
+    private IEnumerable<MappingScope> SourceCallbackRoots(IMethodSymbol callback, IAnonymousFunctionOperation? lambda, MappingScope parent, bool known)
+    {
+        var method = HttpSymbols.MethodDefinition(callback);
+        var opaqueUses = ExternalCallbackUses(parent, method).ToArray();
+        if (opaqueUses.Length > 0)
+        {
+            return opaqueUses.Select(use => MappingCalls(callback, lambda: lambda, lexicalParent: parent, externalCallbackUse: use));
         }
 
-        var parents = SourceScopes(local.ContainingSymbol, scopes, entry)
-            .Where(parent => LocalFunctionCaptures(parent, method).Any()).ToArray();
-        foreach (var parent in parents)
-        {
-            IndexMappingScopes(MappingCalls(local, lexicalParent: parent), scopes);
-        }
+        return !known && (lambda is not null || LocalFunctionCaptures(parent, method).Any())
+            ? [MappingCalls(callback, lambda: lambda, lexicalParent: parent)] : [];
     }
 
     private IEnumerable<IOperation> SourceCallbackDeclarations(INamedTypeSymbol endpoint)
