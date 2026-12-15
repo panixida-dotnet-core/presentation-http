@@ -110,4 +110,53 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Theory(DisplayName = "A multicast callback inherits only guaranteed policies from preceding targets")]
+    [InlineData("Protect", "Register", false)]
+    [InlineData("ProtectThroughHelper", "Register", false)]
+    [InlineData("Register", "Protect", true)]
+    [InlineData("choose ? Protect : Ignore", "Register", true)]
+    [InlineData("choose ? Protect : ProtectThroughHelper", "Register", false)]
+    [InlineData("choose ? Protect : ProtectOtherGroup", "Register", true)]
+    [InlineData("(Action<int>)Ignore + Protect", "Register", false)]
+    [InlineData("ProtectAsync", "Register", true)]
+    [InlineData("ProtectAlternatively", "Register", true)]
+    [InlineData("ProtectOtherGroup", "Register", true)]
+    public async Task AuthorizationForMulticastCallbacks(string first, string second, bool missing)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                var choose = Environment.TickCount > 0;
+                Action<int> callback = {{first}};
+                callback += {{second}};
+                Array.ForEach(new[] { 0 }, callback);
+
+                void Protect(int ignored) => builder.Group.RequireAuthorization();
+                void ProtectThroughHelper(int ignored) => Protect(ignored);
+                void Register(int ignored) => builder.MapGet(builder.Route, TypedResults.NoContent);
+                static void Ignore(int ignored) { }
+
+                void ProtectAlternatively(int value)
+                {
+                    Action<int> protect = Environment.TickCount > 0 ? Protect : Ignore;
+                    protect(value);
+                }
+
+                void ProtectOtherGroup(int ignored) => builder.Group.MapGroup("other").RequireAuthorization();
+
+                async void ProtectAsync(int ignored)
+                {
+                    await Task.Yield();
+                    builder.Group.RequireAuthorization();
+                }
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
 }

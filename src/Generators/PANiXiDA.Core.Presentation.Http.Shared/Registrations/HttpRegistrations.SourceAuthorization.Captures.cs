@@ -12,6 +12,11 @@ internal sealed partial class HttpRegistrations
     {
         for (var current = scope; (current.Caller ?? current.ExternalCallback?.Site.Scope ?? current.LexicalParent) is { } parent; current = parent)
         {
+            if (current.PrecedingExternalCallbacks.Any(authorizes => authorizes(path)))
+            {
+                return true;
+            }
+
             var captures = CallbackCaptures(current, parent).ToArray();
             if (captures.Length == 0)
             {
@@ -29,6 +34,13 @@ internal sealed partial class HttpRegistrations
 
         return false;
     }
+
+    private bool AuthorizesLaterCallback(MappingScope callback, AuthorizationPath path) => callback.AllCalls().Where(IsScopedAuthorization)
+        .Any(declaration => TargetsCapturedGroup(declaration, path) && RunsBeforeNextCallback(declaration));
+
+    private bool RunsBeforeNextCallback(ScopedOperation operation) => !operation.Scope.Alternative
+        && RunsOnEntry(operation) && RunsBeforeMappingSuspends(operation)
+        && (operation.Scope.Caller is not { } caller || RunsBeforeNextCallback(new ScopedOperation(caller, operation.Scope.Invocation!)));
 
     private IEnumerable<SyntaxNode> CallbackCaptures(MappingScope callback, MappingScope parent)
     {

@@ -38,9 +38,10 @@ internal sealed partial class HttpRegistrations
     private static bool IsKnownArrayCallback(IInvocationOperation call) => call.TargetMethod is
     { ContainingType.SpecialType: SpecialType.System_Array, Name: nameof(Array.ForEach) or nameof(Array.ConvertAll) };
 
-    private readonly struct ExternalCallbackInvocation(ScopedOperation site, ScopedOperation? input)
+    private readonly struct ExternalCallbackInvocation(ScopedOperation site, ScopedOperation? input, bool neverInvoked)
     {
         internal ScopedOperation Site { get; } = site;
         internal ScopedOperation? Input { get; } = input;
+        internal bool NeverInvoked { get; } = neverInvoked;
     }
 }

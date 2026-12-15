@@ -47,6 +47,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("InvokeDelegate(register);", true)]
     [InlineData("InvokeMulticastDelegate(register);", true)]
     [InlineData("InvokeGeneric(register);", true)]
+    [InlineData("InvokeUnconstrained(register);", true)]
     [InlineData("GC.KeepAlive(register);", false)]
     [InlineData("_ = Task.FromResult(register);", false)]
     [InlineData("ConsumeUntypedArguments(__arglist(register));", false)]
@@ -65,6 +66,7 @@ public sealed partial class HttpRegistrationTests
             private static extern void InvokeDelegate(Delegate callback);
             private static extern void InvokeMulticastDelegate(MulticastDelegate callback);
             private static extern void InvokeGeneric<TDelegate>(TDelegate callback) where TDelegate : Delegate;
+            private static extern void InvokeUnconstrained<T>(T callback);
             private static extern void ConsumeUntypedArguments(__arglist);
             """);
 

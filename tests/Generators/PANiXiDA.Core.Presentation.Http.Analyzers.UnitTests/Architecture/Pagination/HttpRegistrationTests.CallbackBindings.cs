@@ -101,4 +101,28 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "Pagination does not invent handler bindings for callbacks on a known empty array")]
+    [InlineData("Array.ForEach(Array.Empty<Func<NoContent>>(), handler => builder.MapGet(builder.Route, handler).AllowAnonymous());", false)]
+    [InlineData("Array.ForEach(Array.Empty<int>(), _ => Array.ForEach(RuntimeHandlers, handler => builder.MapGet(builder.Route, handler).AllowAnonymous()));", false)]
+    [InlineData("Array.ForEach(RuntimeHandlers, handler => builder.MapGet(builder.Route, handler).AllowAnonymous());", true)]
+    [InlineData("Array.ForEach(new Func<NoContent>[] { Handle }, handler => builder.MapGet(builder.Route, handler).AllowAnonymous());", false)]
+    public async Task PaginationForEmptyCallbackInputs(string registration, bool unresolved)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder)
+            {
+                {{registration}}
+            }
+
+            private static NoContent Handle() => TypedResults.NoContent();
+            private static extern Func<NoContent>[] RuntimeHandlers { get; }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }

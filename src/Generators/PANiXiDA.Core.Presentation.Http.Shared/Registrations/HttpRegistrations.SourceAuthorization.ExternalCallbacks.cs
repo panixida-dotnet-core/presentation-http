@@ -12,15 +12,13 @@ internal sealed partial class HttpRegistrations
         foreach (var argument in ExternalCallbackArguments(caller).Where(AcceptsCallback))
         {
             var use = new ScopedOperation(caller, argument);
-            foreach (var (method, lambda, owner) in CallbackTargets(use.With(argument.Value)).Distinct())
+            var inputs = ExternalCallbackInputs(use).ToArray();
+            foreach (var input in inputs.DefaultIfEmpty())
             {
-                if (!IsActiveExternalCallback(use, method))
+                var invocation = new ExternalCallbackInvocation(use, input, inputs.Length == 0);
+                foreach (var scope in BindExternalCallback(use.With(argument.Value), invocation).Targets)
                 {
-                    foreach (var input in ExternalCallbackInputs(use))
-                    {
-                        var invocation = new ExternalCallbackInvocation(use, input);
-                        yield return MappingCalls(method, lambda: lambda, lexicalParent: owner, externalCallback: invocation);
-                    }
+                    yield return scope;
                 }
             }
         }
@@ -43,44 +41,86 @@ internal sealed partial class HttpRegistrations
 
     private static bool AcceptsCallback(IArgumentOperation argument)
     {
-        var type = argument.Parameter?.OriginalDefinition.Type;
-        return IsDelegateType(type) || type is ITypeParameterSymbol parameter && parameter.ConstraintTypes.Any(IsDelegateType);
+        var parameter = argument.Parameter;
+        var type = parameter?.OriginalDefinition.Type;
+        return IsDelegateType(type) || type is ITypeParameterSymbol generic && AcceptsGenericCallback(generic, parameter!);
     }
+
+    private static bool AcceptsGenericCallback(ITypeParameterSymbol type, IParameterSymbol parameter) =>
+        type.ConstraintTypes.Any(IsDelegateType) || parameter.ContainingSymbol is IMethodSymbol { IsExtern: true } && IsDelegateType(parameter.Type);
 
     private static bool IsDelegateType(ITypeSymbol? type) => type is { TypeKind: TypeKind.Delegate }
         or { SpecialType: SpecialType.System_Delegate or SpecialType.System_MulticastDelegate };
 
-    private IEnumerable<(IMethodSymbol Method, IAnonymousFunctionOperation? Lambda, MappingScope Owner)> CallbackTargets(ScopedOperation value)
+    private ExternalCallbackBinding BindExternalCallback(ScopedOperation value, ExternalCallbackInvocation invocation)
     {
         var origin = ScopedOrigin(value);
-        return origin.Operation switch
+        var operands = HttpOperations.CombinedDelegateOperands(origin.Operation, origin.Scope, MappingOperand, cancellationToken);
+        if (operands is not null)
         {
-            IAnonymousFunctionOperation lambda => [(lambda.Symbol, lambda, origin.Scope)],
-            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.LocalFunction =>
-                [(reference.Method, null, DeclaringScope(origin.Scope, (IMethodSymbol)reference.Method.ContainingSymbol))],
-            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.Ordinary
-                && CanInspectHelper(reference.Method, invokedAsDelegate: true) => [(reference.Method, null, origin.Scope)],
-            _ => CallbackOperands(origin).SelectMany(CallbackTargets)
-        };
-    }
-
-    private IEnumerable<ScopedOperation> CallbackOperands(ScopedOperation origin)
-    {
-        if (HttpOperations.CombinedDelegateOperands(origin.Operation, origin.Scope, MappingOperand, cancellationToken) is { } operands)
-        {
-            return operands.Select(operand => new ScopedOperation(operand.Scope, operand.Operation));
+            return CombinedExternalCallbacks(operands, invocation);
         }
 
-        return origin.Operation switch
+        if (CallbackTarget(origin) is { } target)
         {
-            ISimpleAssignmentOperation assignment => [origin.With(assignment.Value)],
-            IConditionalOperation conditional => ConditionalValues(origin, conditional),
-            ISwitchExpressionOperation selection => SwitchValues(origin, selection),
-            ICoalesceOperation coalesce => CoalescedValues(origin, coalesce),
-            IInvocationOperation => FactoryValues(origin),
-            _ => []
-        };
+            if (IsActiveExternalCallback(invocation.Site, target.Method))
+            {
+                return new ExternalCallbackBinding([], static _ => false);
+            }
+
+            var scope = MappingCalls(target.Method, lambda: target.Lambda, lexicalParent: target.Owner, externalCallback: invocation);
+            return new ExternalCallbackBinding([scope], path => AuthorizesLaterCallback(scope, path));
+        }
+
+        var alternatives = CallbackOperands(origin).Select(operand => BindExternalCallback(operand, invocation)).ToArray();
+        return new ExternalCallbackBinding([.. alternatives.SelectMany(binding => binding.Targets)],
+            path => alternatives.Length > 0 && alternatives.All(binding => binding.Authorizes(path)));
     }
+
+    private ExternalCallbackBinding CombinedExternalCallbacks((IOperation Operation, MappingScope Scope)[] operands,
+        ExternalCallbackInvocation invocation)
+    {
+        var parts = operands.Select(operand => BindExternalCallback(new ScopedOperation(operand.Scope, operand.Operation), invocation)).ToArray();
+        var preceding = new List<Func<AuthorizationPath, bool>>();
+        foreach (var part in parts)
+        {
+            foreach (var target in part.Targets)
+            {
+                target.PrecedingExternalCallbacks = [.. preceding, .. target.PrecedingExternalCallbacks];
+            }
+
+            preceding.Add(part.Authorizes);
+        }
+
+        return new ExternalCallbackBinding([.. parts.SelectMany(binding => binding.Targets)], path => parts.Any(binding => binding.Authorizes(path)));
+    }
+
+    private readonly struct ExternalCallbackBinding(MappingScope[] targets, Func<AuthorizationPath, bool> authorizes)
+    {
+        internal MappingScope[] Targets { get; } = targets;
+        internal Func<AuthorizationPath, bool> Authorizes { get; } = authorizes;
+    }
+
+    private (IMethodSymbol Method, IAnonymousFunctionOperation? Lambda, MappingScope Owner)? CallbackTarget(ScopedOperation origin) =>
+        origin.Operation switch
+        {
+            IAnonymousFunctionOperation lambda => (lambda.Symbol, lambda, origin.Scope),
+            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.LocalFunction =>
+                (reference.Method, null, DeclaringScope(origin.Scope, (IMethodSymbol)reference.Method.ContainingSymbol)),
+            IMethodReferenceOperation reference when reference.Method.MethodKind == MethodKind.Ordinary
+                && CanInspectHelper(reference.Method, invokedAsDelegate: true) => (reference.Method, null, origin.Scope),
+            _ => null
+        };
+
+    private ScopedOperation[] CallbackOperands(ScopedOperation origin) => origin.Operation switch
+    {
+        ISimpleAssignmentOperation assignment => [origin.With(assignment.Value)],
+        IConditionalOperation conditional => ConditionalValues(origin, conditional),
+        ISwitchExpressionOperation selection => SwitchValues(origin, selection),
+        ICoalesceOperation coalesce => CoalescedValues(origin, coalesce),
+        IInvocationOperation => [.. FactoryValues(origin)],
+        _ => []
+    };
 
     private static bool IsActiveExternalCallback(ScopedOperation use, IMethodSymbol method)
     {

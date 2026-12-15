@@ -76,6 +76,11 @@ internal sealed partial class HttpRegistrations
             }
 
             invocations.Add(scope);
+            if (scope.NeverInvoked)
+            {
+                continue;
+            }
+
             foreach (var callback in ExternalCallbackScopes(scope))
             {
                 IndexMappingScopes(callback, scopes);

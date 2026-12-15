@@ -69,7 +69,7 @@ internal sealed partial class HttpRegistrations
 
     private static IEnumerable<MappingScope> SourceRegistrationContexts(IInvocationOperation call, MappingScope[] scopes, MappingScope entry, bool inspected) =>
         inspected ? scopes.Where(scope => InvocationRoot(scope) != entry
-            && scope.Calls.Any(site => HttpOperations.SameSyntax(site.Operation, call))) : scopes;
+            && scope.Calls.Any(site => HttpOperations.SameSyntax(site.Operation, call))) : scopes.Where(scope => !scope.NeverInvoked);
 
     private static IEnumerable<SyntaxNode> EndpointNodes(SyntaxNode root) => root.DescendantNodes(node => node == root || node is not TypeDeclarationSyntax);
 
