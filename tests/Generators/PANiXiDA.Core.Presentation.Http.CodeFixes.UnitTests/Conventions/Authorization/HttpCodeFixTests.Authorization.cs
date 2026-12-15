@@ -77,6 +77,29 @@ public sealed partial class HttpCodeFixTests
         (await HttpWorkspace.AnalyzeAsync(solution.GetProject(endpoint.Project.Id)!)).ShouldBeEmpty();
     }
 
+    [Fact(DisplayName = "A policy field shared with the group is reported without an automatic removal")]
+    public async Task DuplicatePolicyFieldHasNoFix()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.Add("Policies.cs", """
+            internal static class Policies
+            {
+                internal static readonly string Read = Environment.MachineName;
+            }
+            """);
+        workspace.AddGroup("EndpointMapper.MapGroupEndpoints<WidgetsEndpoints>(endpoints).RequireAuthorization(Policies.Read);");
+        var document = workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, TypedResults.NoContent)
+                .RequireAuthorization(Policies.Read);
+            """);
+
+        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+
+        diagnostic.Id.ShouldBe("PHTTP016");
+        (await HttpWorkspace.ActionsAsync(document, diagnostic)).ShouldBeEmpty();
+        (await HttpWorkspace.FixAllAsync(document, ["PHTTP016"], null, FixAllScope.Document)).ShouldBeNull();
+    }
+
     [Theory(DisplayName = "Authorization compares known attributes and leaves policy expressions to the author")]
     [InlineData("""[new Microsoft.AspNetCore.Authorization.AuthorizeAttribute("work") { Roles = "Editor" }]""", true)]
     [InlineData("""new Microsoft.AspNetCore.Authorization.AuthorizeAttribute("work") { Roles = Environment.MachineName }""", false)]

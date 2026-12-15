@@ -29,6 +29,7 @@ public sealed partial class HttpCodeFixTests
     [InlineData("builder.MapGet(OtherBuilder.Route, Handler);", false)]
     [InlineData("var route = builder.Route; if (Environment.TickCount > 0) route = builder.Name; builder.MapGet(route, Handler);", false)]
     [InlineData("""builder.MapGet("/list", Handler).RequireAuthorization("read");""", true)]
+    [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(Policy);", false)]
     [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(GetType().Name);", false)]
     [InlineData("var policy = GetType().Name; builder.MapGet(builder.Route, Handler).RequireAuthorization(policy);", false)]
     [InlineData("builder.MapGet(builder.Route, Handler).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Policy = GetType().Name });", false)]
@@ -49,6 +50,7 @@ public sealed partial class HttpCodeFixTests
         workspace.AddGroup();
         var endpoint = workspace.AddEndpoint("List", $$"""
             public void Map(EndpointMapBuilder builder) { {{mapping}} }
+            private static readonly string Policy = Environment.MachineName;
             private void Register(EndpointMapBuilder builder) => builder.MapGet(ComputeRoute(), Handler);
             private static void RegisterValue(int value) { }
             private static EndpointMapBuilder OtherBuilder => throw new NotSupportedException();

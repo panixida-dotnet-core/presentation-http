@@ -24,6 +24,7 @@ internal static class HttpMetadataNames
     internal const string NullReferenceException = "System.NullReferenceException";
     internal const string OperationCanceledException = "System.OperationCanceledException";
     internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";
+    internal const string ThreadStaticAttribute = "System.ThreadStaticAttribute";
     internal const string Timeout = "System.Threading.Timeout";
     internal const string TimeoutException = "System.TimeoutException";
     internal const string TimeSpan = "System.TimeSpan";
@@ -34,6 +35,7 @@ internal static class HttpMetadataNames
     internal const string AsParametersAttribute = AspNetHttpNamespace + NamespaceSeparator + "AsParametersAttribute";
     internal const string DefaultHttpContext = AspNetHttpNamespace + NamespaceSeparator + "DefaultHttpContext";
     internal const string AuthorizationEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "AuthorizationEndpointConventionBuilderExtensions";
+    internal const string AuthorizationPolicy = "Microsoft.AspNetCore.Authorization.AuthorizationPolicy";
     internal const string AuthorizeAttribute = "Microsoft.AspNetCore.Authorization.AuthorizeAttribute";
     internal const string CookieRedirectEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CookieRedirectEndpointConventionBuilderExtensions";
     internal const string CorsEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "CorsEndpointConventionBuilderExtensions";

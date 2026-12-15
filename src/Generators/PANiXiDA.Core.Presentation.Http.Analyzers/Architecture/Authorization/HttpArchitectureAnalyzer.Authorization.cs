@@ -21,14 +21,15 @@ public sealed partial class HttpArchitectureAnalyzer
         HttpRegistrations.Registration registration, IInvocationOperation[][] groupAuthorization, HashSet<TextSpan> reportedDuplicates)
     {
         var local = registration.Conventions.Where(registrations.IsAuthorization).OrderBy(call => call.Syntax.Span.End).ToArray();
+        var policyFields = new HttpAuthorization.PolicyFields(context.Compilation);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var call in local)
         {
-            var key = HttpAuthorization.Declaration(call);
+            var key = Declaration(call);
             if (key is not null && (!seen.Add(key)
-                || registration.GroupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key))
+                || registration.GroupAuthorization.All(calls => calls.Any(declaration => Declaration(declaration) == key))
                 || groupAuthorization.Length > 0
-                && groupAuthorization.All(calls => calls.Any(declaration => HttpAuthorization.Declaration(declaration) == key)))
+                && groupAuthorization.All(calls => calls.Any(declaration => Declaration(declaration) == key)))
                 && reportedDuplicates.Add(call.Syntax.Span))
             {
                 var properties = HttpAuthorization.CanRemove(call) && registrations.AppliesToSingleRegistration(call, registration.Call)
@@ -39,5 +40,7 @@ public sealed partial class HttpArchitectureAnalyzer
                 context.ReportDiagnostic(Diagnostic.Create(HttpRules.DuplicateAuthorization, name.GetLocation(), properties, call.TargetMethod.Name));
             }
         }
+
+        string? Declaration(IInvocationOperation call) => HttpAuthorization.Declaration(call, policyFields);
     }
 }
