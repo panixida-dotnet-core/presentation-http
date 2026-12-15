@@ -79,4 +79,26 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "Pagination distinguishes opaque factories from factories that cannot return a handler")]
+    [InlineData("private static extern Func<NoContent> GetHandler();", true)]
+    [InlineData("private static Func<NoContent> GetHandler() => throw new InvalidOperationException();", false)]
+    [InlineData("private static Func<NoContent> GetHandler() => Handle;", false)]
+    public async Task PaginationForHandlerFactories(string factory, bool unresolved)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                builder.MapGet(builder.Route, GetHandler()).AllowAnonymous();
+
+            {{factory}}
+
+            private static NoContent Handle() => TypedResults.NoContent();
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }

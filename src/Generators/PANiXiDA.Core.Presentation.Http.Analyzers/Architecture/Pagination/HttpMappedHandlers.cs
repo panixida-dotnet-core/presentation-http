@@ -83,7 +83,7 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
     private bool CanInspectFactory(IMethodSymbol method, IReadOnlyList<IMethodSymbol> factories)
     {
         return method.ReturnType is INamedTypeSymbol { TypeKind: TypeKind.Delegate }
-            && !method.IsGenericMethod && !method.ContainingType.IsGenericType
+            && !method.IsGenericMethod && !method.ContainingType.IsGenericType && !HttpSymbols.MethodImplementation(method).IsExtern
             && HttpOperations.CanInspectImplementation(method, compilation) && !factories.Any(previous => HttpSymbols.Same(previous, method));
     }
 

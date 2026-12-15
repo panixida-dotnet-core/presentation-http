@@ -64,6 +64,10 @@ For a created response, pass the destination's endpoint name
 as a named argument, for example `TypedResults.CreatedAtRoute(routeName: new GetOrderEndpoint().Name)`.
 The analyzer requires statically known `Route` and `Name` on endpoint and group classes, and `Summary` on endpoint classes.
 
+When a handler factory cannot be resolved statically, pass a method group, a lambda,
+or a delegate with a known target. When a callback maps a route, apply
+`RequireAuthorization()` or `AllowAnonymous()` to the registration or its group.
+
 Apply available fixes in the IDE or run `dotnet format analyzers` from the solution root.
 Use `dotnet format analyzers --verify-no-changes` to check for formatter changes and
 `dotnet build` to enforce diagnostics configured as errors.
