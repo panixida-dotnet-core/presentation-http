@@ -125,4 +125,33 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
     }
+
+    [Theory(DisplayName = "Pagination resolves helper arguments captured by a local function used as an external callback")]
+    [InlineData("ReadPage", false)]
+    [InlineData("RuntimeHandler", true)]
+    public async Task PaginationResolvesLocalCallbackHelperArguments(string handler, bool unresolved)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) => Register(builder, {{handler}});
+
+            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, IResult> handler)
+            {
+                Array.ForEach(new[] { 0 }, RegisterRoute);
+
+                void RegisterRoute(int ignored) =>
+                    builder.MapGet(builder.Route, handler).Produces<PaginationResult<string>>();
+            }
+
+            private static IResult ReadPage(PaginationParameters parameters) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+
+            private static extern Func<PaginationParameters, IResult> RuntimeHandler { get; }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }

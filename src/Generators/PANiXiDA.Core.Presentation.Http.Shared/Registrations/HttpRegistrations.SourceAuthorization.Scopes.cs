@@ -12,7 +12,8 @@ internal sealed partial class HttpRegistrations
     {
         var scopes = new Dictionary<IMethodSymbol, List<MappingScope>>(SymbolEqualityComparer.Default);
         IndexMappingScopes(entry, scopes);
-        foreach (var callback in SourceCallbacks(endpoint))
+        var declarations = SourceCallbackDeclarations(endpoint).ToArray();
+        foreach (var callback in declarations.OfType<IAnonymousFunctionOperation>())
         {
             if (scopes.ContainsKey(HttpSymbols.MethodDefinition(callback.Symbol)))
             {
@@ -25,17 +26,38 @@ internal sealed partial class HttpRegistrations
             }
         }
 
+        foreach (var local in declarations.OfType<ILocalFunctionOperation>())
+        {
+            IndexLocalCallbackScopes(local.Symbol, scopes, entry);
+        }
+
         return scopes;
     }
 
-    private IEnumerable<IAnonymousFunctionOperation> SourceCallbacks(INamedTypeSymbol endpoint)
+    private void IndexLocalCallbackScopes(IMethodSymbol local, Dictionary<IMethodSymbol, List<MappingScope>> scopes, MappingScope entry)
+    {
+        var method = HttpSymbols.MethodDefinition(local);
+        if (scopes.ContainsKey(method))
+        {
+            return;
+        }
+
+        var parents = SourceScopes(local.ContainingSymbol, scopes, entry)
+            .Where(parent => LocalFunctionCaptures(parent, method).Any()).ToArray();
+        foreach (var parent in parents)
+        {
+            IndexMappingScopes(MappingCalls(local, lexicalParent: parent), scopes);
+        }
+    }
+
+    private IEnumerable<IOperation> SourceCallbackDeclarations(INamedTypeSymbol endpoint)
     {
         return endpoint.DeclaringSyntaxReferences.SelectMany(reference =>
         {
             var root = reference.GetSyntax(cancellationToken);
             var model = symbols.Compilation.GetSemanticModel(root.SyntaxTree);
-            return EndpointNodes(root).OfType<AnonymousFunctionExpressionSyntax>()
-                .Select(node => model.GetOperation(node, cancellationToken)).OfType<IAnonymousFunctionOperation>();
+            return EndpointNodes(root).Where(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+                .Select(node => model.GetOperation(node, cancellationToken)).OfType<IOperation>();
         });
     }
 
