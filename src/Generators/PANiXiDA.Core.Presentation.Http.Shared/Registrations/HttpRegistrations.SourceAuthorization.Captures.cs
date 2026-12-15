@@ -1,0 +1,64 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
+
+namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
+
+internal sealed partial class HttpRegistrations
+{
+    private bool SourceGroupAuthorized(ScopedOperation builder, MappingScope scope)
+    {
+        for (var current = scope; current.LexicalParent is { } parent; current = parent)
+        {
+            var captures = CallbackCaptures(current, parent).ToArray();
+            if (captures.Length == 0)
+            {
+                break;
+            }
+
+            var declarations = parent.AllCalls().Where(IsScopedAuthorization).ToArray();
+            if (captures.All(capture => declarations.Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, builder))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private IEnumerable<SyntaxNode> CallbackCaptures(MappingScope callback, MappingScope parent)
+    {
+        if (callback.Lambda is { } lambda)
+        {
+            return [lambda.Syntax.Parent!];
+        }
+
+        return callback.Method.MethodKind == MethodKind.LocalFunction
+            ? LocalFunctionCaptures(parent, HttpSymbols.MethodDefinition(callback.Method)) : [];
+    }
+
+    private IEnumerable<SyntaxNode> LocalFunctionCaptures(MappingScope owner, IMethodSymbol method) =>
+        MappingBodies(owner)
+            .SelectMany(body => HttpOperations.BoundDelegateCreations(body, operand => BoundMappingOperand(owner, operand)))
+            .Where(creation => CapturesLocalFunction(creation.Target, method))
+            .Select(creation => creation.Syntax.Parent!);
+
+    private static bool CapturesLocalFunction(IOperation target, IMethodSymbol method) => target switch
+    {
+        IAnonymousFunctionOperation lambda => lambda.Body.DescendantsAndSelf().Any(operation => RefersToMethod(operation, method)),
+        _ => RefersToMethod(target, method)
+    };
+
+    private static bool RefersToMethod(IOperation operation, IMethodSymbol method) => operation switch
+    {
+        IInvocationOperation call => HttpSymbols.Same(HttpSymbols.MethodDefinition(call.TargetMethod), method),
+        IMethodReferenceOperation reference => HttpSymbols.Same(HttpSymbols.MethodDefinition(reference.Method), method),
+        _ => false
+    };
+
+    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, ScopedOperation builder) =>
+        ProjectSyntax(declaration, parent)!.Span.End < capture.SpanStart
+        && TargetsBuilderGroup(ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), builder)
+        && RunTogether(declaration, scope => scope == parent ? capture : null);
+}

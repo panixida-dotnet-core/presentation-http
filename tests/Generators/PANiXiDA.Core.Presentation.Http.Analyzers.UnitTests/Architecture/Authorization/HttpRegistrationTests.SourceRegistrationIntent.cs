@@ -23,6 +23,15 @@ public sealed partial class HttpRegistrationTests
     [InlineData("if (Environment.TickCount > 0) Protect(builder); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, true)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle)); Protect(builder);", false, true)]
     [InlineData("Protect(Other); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, true)]
+    [InlineData("builder.Group.RequireAuthorization(); Array.ForEach(new[] { 0 }, Register); void Register(int ignored) => builder.MapGet(builder.Route, Handle);", false, false)]
+    [InlineData("void Register(int ignored) => builder.MapGet(builder.Route, Handle); Protect(builder); Array.ForEach(new[] { 0 }, Register);", false, false)]
+    [InlineData("Array.ForEach(new[] { 0 }, Register); Protect(builder); Array.ForEach(new[] { 1 }, Register); void Register(int ignored) => builder.MapGet(builder.Route, Handle);", false, true)]
+    [InlineData("Protect(Other); Array.ForEach(new[] { 0 }, Register); void Register(int ignored) => builder.MapGet(builder.Route, Handle);", false, true)]
+    [InlineData("Protect(builder); Array.ForEach(new[] { 0 }, index => Register(index)); void Register(int ignored) => builder.MapGet(builder.Route, Handle);", false, false)]
+    [InlineData("Protect(builder); Array.ForEach(new[] { 0 }, _ => Array.ForEach(new[] { 0 }, Register)); void Register(int ignored) => builder.MapGet(builder.Route, Handle);", false, false)]
+    [InlineData("Array.ForEach(new[] { 0 }, Ignore); Protect(builder); Array.ForEach(new[] { 0 }, Register); void Register(int ignored) => builder.MapGet(builder.Route, Handle); static void Ignore(int ignored) { }", false, false)]
+    [InlineData("Protect(builder); void Register() => builder.MapGet(builder.Route, Handle);", false, true)]
+    [InlineData("Protect(builder); Array.ForEach(new[] { 0 }, _ => Array.ForEach(new[] { 0 }, ignored => builder.MapGet(builder.Route, Handle)));", false, false)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => Apply(builder.MapGet(builder.Route, Handle)));", false, false)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => { var route = builder.MapGet(builder.Route, Handle); if (Environment.TickCount > 0) route.RequireAuthorization(); });", false, true)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => { builder.MapGet(builder.Route, Handle); builder.MapGet(\"/other\", Handle).RequireAuthorization(); });", false, true)]
@@ -120,5 +129,24 @@ public sealed partial class HttpRegistrationTests
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
+    }
+
+    [Fact(DisplayName = "A source EndpointMapBuilder registration remains in scope when a helper invocation cannot reach it")]
+    public async Task SourceRegistrationInSkippedHelper()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder) => Register(builder, false);
+
+            private static void Register(EndpointMapBuilder builder, bool enabled)
+            {
+                if (enabled) builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.ShouldHaveSingleItem().Id.ShouldBe(HttpDiagnosticIds.Authorization);
     }
 }

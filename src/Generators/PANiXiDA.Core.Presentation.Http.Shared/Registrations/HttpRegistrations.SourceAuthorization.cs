@@ -81,24 +81,5 @@ internal sealed partial class HttpRegistrations
             && !SourceGroupAuthorized(path.Root, scope));
     }
 
-    private bool SourceGroupAuthorized(ScopedOperation builder, MappingScope scope)
-    {
-        for (var current = scope; current.Lambda is { } lambda && current.LexicalParent is { } parent; current = parent)
-        {
-            var capture = lambda.Syntax.Parent!;
-            if (parent.AllCalls().Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, builder)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, ScopedOperation builder) =>
-        IsScopedAuthorization(declaration) && ProjectSyntax(declaration, parent)!.Span.End < capture.SpanStart
-        && TargetsBuilderGroup(ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), builder)
-        && RunTogether(declaration, scope => scope == parent ? capture : null);
-
     private bool IsScopedAuthorization(ScopedOperation site) => IsAuthorization((IInvocationOperation)site.Operation);
 }
