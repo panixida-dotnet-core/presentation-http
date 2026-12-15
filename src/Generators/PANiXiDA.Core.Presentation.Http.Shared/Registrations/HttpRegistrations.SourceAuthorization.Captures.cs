@@ -9,7 +9,7 @@ internal sealed partial class HttpRegistrations
 {
     private bool SourceGroupAuthorized(ScopedOperation builder, MappingScope scope)
     {
-        for (var current = scope; current.LexicalParent is { } parent; current = parent)
+        for (var current = scope; (current.Caller ?? current.LexicalParent) is { } parent; current = parent)
         {
             var captures = CallbackCaptures(current, parent).ToArray();
             if (captures.Length == 0)
@@ -29,13 +29,17 @@ internal sealed partial class HttpRegistrations
 
     private IEnumerable<SyntaxNode> CallbackCaptures(MappingScope callback, MappingScope parent)
     {
+        if (callback.Call is { } call)
+        {
+            return [call.Syntax];
+        }
+
         if (callback.Lambda is { } lambda)
         {
             return [lambda.Syntax.Parent!];
         }
 
-        return callback.Method.MethodKind == MethodKind.LocalFunction
-            ? LocalFunctionCaptures(parent, HttpSymbols.MethodDefinition(callback.Method)) : [];
+        return LocalFunctionCaptures(parent, HttpSymbols.MethodDefinition(callback.Method));
     }
 
     private IEnumerable<SyntaxNode> LocalFunctionCaptures(MappingScope owner, IMethodSymbol method) =>
