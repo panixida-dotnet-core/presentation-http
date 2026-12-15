@@ -9,8 +9,7 @@ internal sealed partial class HttpRegistrations
 {
     private IEnumerable<ScopedOperation?> ExternalCallbackInputs(ScopedOperation use)
     {
-        var call = (IInvocationOperation)use.Operation.Parent!;
-        if (!IsKnownArrayCallback(call))
+        if (use.Operation.Parent is not IInvocationOperation call || !IsKnownArrayCallback(call))
         {
             return [null];
         }
@@ -21,7 +20,7 @@ internal sealed partial class HttpRegistrations
             return [];
         }
 
-        var inputType = call.TargetMethod.TypeArguments[0];
+        var inputType = HttpTypeArguments.Bind(call.TargetMethod.TypeArguments[0], symbols.Compilation, use.Scope.MethodPath());
         if (!IsDelegateType(inputType) && !IsBuilderType(inputType, routeBuilder))
         {
             return [null];

@@ -9,9 +9,7 @@ internal sealed partial class HttpRegistrations
 {
     private IEnumerable<MappingScope> ExternalCallbackScopes(MappingScope caller)
     {
-        var arguments = caller.Calls.Where(IsOpaqueCallbackInvocation)
-            .SelectMany(site => ((IInvocationOperation)site.Operation).Arguments.Where(AcceptsCallback));
-        foreach (var argument in arguments)
+        foreach (var argument in ExternalCallbackArguments(caller).Where(AcceptsCallback))
         {
             var use = new ScopedOperation(caller, argument);
             foreach (var (method, lambda, owner) in CallbackTargets(use.With(argument.Value)).Distinct())
@@ -26,6 +24,14 @@ internal sealed partial class HttpRegistrations
                 }
             }
         }
+    }
+
+    private IEnumerable<IArgumentOperation> ExternalCallbackArguments(MappingScope caller)
+    {
+        var calls = caller.Calls.Where(IsOpaqueCallbackInvocation).SelectMany(site => ((IInvocationOperation)site.Operation).Arguments);
+        var creations = MappingBodies(caller).SelectMany(body => HttpOperations.BoundObjectCreations(body, operand => BoundMappingOperand(caller, operand)))
+            .SelectMany(creation => creation.Arguments);
+        return calls.Concat(creations);
     }
 
     private static bool IsOpaqueCallbackInvocation(ScopedOperation site)

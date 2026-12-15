@@ -85,7 +85,7 @@ internal sealed partial class HttpRegistrations
     {
         var receiver = mapping.With(HttpOperations.Receiver((IInvocationOperation)mapping.Operation)!);
         return AuthorizationPaths(receiver, []).Any(path => MissingIntent(path, mapping, entry, group, authorization)
-            && !SourceGroupAuthorized(path.Root, mapping.Scope));
+            && !SourceGroupAuthorized(path, mapping.Scope));
     }
 
     private bool IsScopedAuthorization(ScopedOperation site) => IsAuthorization((IInvocationOperation)site.Operation);

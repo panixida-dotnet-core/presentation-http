@@ -17,8 +17,14 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             return mappedFactory().SelectMany(value => Resolve(value, factories));
         }
 
-        var value = HttpOperations.ResolveLocalValue(argument.Operation, cancellationToken);
-        return value switch
+        if (HttpOperations.Unwrap(argument.Operation) is ILocalReferenceOperation local
+            && HttpOperations.CombinedDelegateOperands(local, argument, DelegateOperand, cancellationToken) is { Length: 1 } operands)
+        {
+            var (target, binding) = operands[0];
+            return ResolveOperand(binding, target, factories);
+        }
+
+        return HttpOperations.ResolveLocalValue(argument.Operation, cancellationToken) switch
         {
             IMethodReferenceOperation method => [new Handler(method.Method, argument.WithOperation(method))],
             IAnonymousFunctionOperation lambda => [new Handler(lambda.Symbol, argument.WithOperation(lambda))],
@@ -31,6 +37,17 @@ internal sealed class HttpMappedHandlers(Compilation compilation, CancellationTo
             IThrowOperation => [],
             _ => [null]
         };
+    }
+
+    private static (IOperation Operation, HttpHandlerValue Scope) DelegateOperand(IOperation operation, HttpHandlerValue argument)
+    {
+        if (argument.Resolve is not { } resolve)
+        {
+            return (HttpOperations.Unwrap(operation)!, argument);
+        }
+
+        var value = resolve(operation);
+        return (value.Operation!, value);
     }
 
     private IEnumerable<Handler?> CoalescingHandlers(HttpHandlerValue argument, ICoalesceOperation coalesce, IReadOnlyList<IMethodSymbol> factories)

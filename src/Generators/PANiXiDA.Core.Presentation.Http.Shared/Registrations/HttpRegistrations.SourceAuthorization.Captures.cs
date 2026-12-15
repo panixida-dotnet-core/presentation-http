@@ -7,7 +7,7 @@ namespace PANiXiDA.Core.Presentation.Http.Shared.Registrations;
 
 internal sealed partial class HttpRegistrations
 {
-    private bool SourceGroupAuthorized(ScopedOperation builder, MappingScope scope)
+    private bool SourceGroupAuthorized(AuthorizationPath path, MappingScope scope)
     {
         for (var current = scope; (current.Caller ?? current.ExternalCallback?.Site.Scope ?? current.LexicalParent) is { } parent; current = parent)
         {
@@ -18,7 +18,7 @@ internal sealed partial class HttpRegistrations
             }
 
             var declarations = parent.AllCalls().Where(IsScopedAuthorization).ToArray();
-            if (captures.All(capture => declarations.Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, builder))))
+            if (captures.All(capture => declarations.Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, path))))
             {
                 return true;
             }
@@ -66,8 +66,14 @@ internal sealed partial class HttpRegistrations
         _ => false
     };
 
-    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, ScopedOperation builder) =>
+    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, AuthorizationPath path) =>
         ProjectSyntax(declaration, parent)!.Span.End < capture.SpanStart
-        && TargetsBuilderGroup(ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), builder)
+        && TargetsCapturedGroup(declaration, path)
         && RunTogether(declaration, scope => scope == parent ? capture : null);
+
+    private bool TargetsCapturedGroup(ScopedOperation declaration, AuthorizationPath path)
+    {
+        var receiver = ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!));
+        return TargetsBuilderGroup(receiver, path.Root) || path.Targets.Any(target => SelectsRegistration(receiver, target));
+    }
 }
