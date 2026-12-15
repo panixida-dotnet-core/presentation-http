@@ -159,4 +159,33 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [HttpDiagnosticIds.Authorization] : []);
     }
+
+    [Fact(DisplayName = "A recursive external callback does not imply authorization for the next multicast target")]
+    public async Task AuthorizationForRecursiveMulticastCallbacks()
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup(IntentGroupMapping);
+        workspace.AddEndpoint("ListEndpoint", """
+            public void Map(EndpointMapBuilder builder)
+            {
+                Array.ForEach(new[] { 2 }, Dispatch);
+
+                void Dispatch(int remaining)
+                {
+                    if (remaining > 0)
+                    {
+                        Action<int> onElement = Dispatch;
+                        onElement += Register;
+                        Array.ForEach(new[] { remaining - 1 }, onElement);
+                    }
+                }
+
+                void Register(int ignored) => builder.MapGet(builder.Route, TypedResults.NoContent);
+            }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe([HttpDiagnosticIds.Authorization]);
+    }
 }
