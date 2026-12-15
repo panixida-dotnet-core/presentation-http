@@ -86,7 +86,7 @@ internal sealed partial class HttpRegistrations
         for (var current = scope; current.Lambda is { } lambda && current.LexicalParent is { } parent; current = parent)
         {
             var capture = lambda.Syntax.Parent!;
-            if (parent.Calls.Any(declaration => CoversCapturedBuilderGroup(declaration, capture, builder)))
+            if (parent.AllCalls().Any(declaration => CoversCapturedBuilderGroup(declaration, parent, capture, builder)))
             {
                 return true;
             }
@@ -95,10 +95,10 @@ internal sealed partial class HttpRegistrations
         return false;
     }
 
-    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, SyntaxNode capture, ScopedOperation builder) =>
-        declaration.Syntax.Span.End < capture.SpanStart && IsScopedAuthorization(declaration)
+    private bool CoversCapturedBuilderGroup(ScopedOperation declaration, MappingScope parent, SyntaxNode capture, ScopedOperation builder) =>
+        IsScopedAuthorization(declaration) && ProjectSyntax(declaration, parent)!.Span.End < capture.SpanStart
         && TargetsBuilderGroup(ScopedOrigin(declaration.With(HttpOperations.Receiver((IInvocationOperation)declaration.Operation)!)), builder)
-        && RunsWith(declaration.Syntax, capture, declaration.Scope) && RunsBeforeMappingSuspends(declaration, capture);
+        && RunTogether(declaration, scope => scope == parent ? capture : null);
 
     private bool IsScopedAuthorization(ScopedOperation site) => IsAuthorization((IInvocationOperation)site.Operation);
 }

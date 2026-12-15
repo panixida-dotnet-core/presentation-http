@@ -18,6 +18,11 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Array.ForEach(new[] { 0 }, _ => { builder.Group.AllowAnonymous(); builder.MapGet(builder.Route, Handle); });", false, false)]
     [InlineData("builder.Group.RequireAuthorization(); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, false)]
     [InlineData("if (Environment.TickCount > 0) builder.Group.RequireAuthorization(); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, true)]
+    [InlineData("Protect(builder); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, false)]
+    [InlineData("ForwardPolicy(builder); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, false)]
+    [InlineData("if (Environment.TickCount > 0) Protect(builder); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, true)]
+    [InlineData("Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle)); Protect(builder);", false, true)]
+    [InlineData("Protect(Other); Array.ForEach(new[] { 0 }, _ => builder.MapGet(builder.Route, Handle));", false, true)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => Apply(builder.MapGet(builder.Route, Handle)));", false, false)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => { var route = builder.MapGet(builder.Route, Handle); if (Environment.TickCount > 0) route.RequireAuthorization(); });", false, true)]
     [InlineData("Array.ForEach(new[] { 0 }, _ => { builder.MapGet(builder.Route, Handle); builder.MapGet(\"/other\", Handle).RequireAuthorization(); });", false, true)]
@@ -36,6 +41,9 @@ public sealed partial class HttpRegistrationTests
 
             private static NoContent Handle() => TypedResults.NoContent();
             private static void Apply(RouteHandlerBuilder route) => route.AllowAnonymous();
+            private static void Protect(EndpointMapBuilder routes) => routes.Group.RequireAuthorization();
+            private static void ForwardPolicy(EndpointMapBuilder routes) => Protect(routes);
+            private static extern EndpointMapBuilder Other { get; }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
