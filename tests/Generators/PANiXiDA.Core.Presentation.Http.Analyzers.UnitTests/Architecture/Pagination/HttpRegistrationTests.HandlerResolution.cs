@@ -100,4 +100,29 @@ public sealed partial class HttpRegistrationTests
 
         diagnostics.ShouldBeEmpty();
     }
+
+    [Theory(DisplayName = "Pagination binds helper arguments inside source callbacks")]
+    [InlineData("ReadPage", false)]
+    [InlineData("RuntimeHandler", true)]
+    public async Task PaginationResolvesCallbackHelperArguments(string handler, bool unresolved)
+    {
+        using var workspace = new HttpWorkspace();
+        workspace.AddGroup();
+        workspace.AddEndpoint("ListEndpoint", $$"""
+            public void Map(EndpointMapBuilder builder) =>
+                Array.ForEach(new[] { 0 }, _ => Register(builder, {{handler}}));
+
+            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, IResult> handler) =>
+                builder.MapGet(builder.Route, handler).Produces<PaginationResult<string>>();
+
+            private static IResult ReadPage(PaginationParameters parameters) =>
+                TypedResults.Ok((PaginationResult<string>)null!);
+
+            private static extern Func<PaginationParameters, IResult> RuntimeHandler { get; }
+            """);
+
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
+
+        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(unresolved ? [HttpDiagnosticIds.Pagination] : []);
+    }
 }

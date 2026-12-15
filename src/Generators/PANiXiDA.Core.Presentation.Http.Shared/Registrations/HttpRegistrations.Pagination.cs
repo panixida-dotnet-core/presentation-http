@@ -16,7 +16,7 @@ internal sealed partial class HttpRegistrations
             yield break;
         }
 
-        var scopes = MappingCalls(map).SelfAndHelpers().ToArray();
+        var scopes = SourceInvocationScopes(endpoint, MappingCalls(map)).Values.SelectMany(invocations => invocations).ToArray();
         var calls = scopes.SelectMany(scope => scope.Calls).ToArray();
         var mappings = calls.Where(site => IsRouteRegistration((IInvocationOperation)site.Operation)).ToArray();
         MarkPaginationReachability(scopes, mappings, markReachability);

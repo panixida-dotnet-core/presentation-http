@@ -36,7 +36,7 @@ internal sealed partial class HttpRegistrations
             }
         }
 
-        foreach (var location in MissingSourceAuthorization(endpoint, entry, group, inspected))
+        foreach (var location in MissingSourceAuthorization(endpoint, entry, group, inspected).Where(reported.Add))
         {
             yield return location;
         }
