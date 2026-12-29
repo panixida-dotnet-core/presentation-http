@@ -8,6 +8,8 @@ public sealed partial class HttpRegistrationTests
     [Theory(DisplayName = "Mapped page handlers require the Core sorting parameter, including lambdas and private methods")]
     [InlineData("Handle", "", true)]
     [InlineData("Handle", ", string sorting", true)]
+    [InlineData("Handle", ", in SortingParameters sorting", true)]
+    [InlineData("Handle", ", Foreign.SortingParameters sorting", true)]
     [InlineData("Handle", ", SortingParameters sorting", false)]
     [InlineData("(PaginationParameters paging) => Page()", "", true)]
     [InlineData("(SortingParameters sorting, PaginationParameters paging) => Page()", "", false)]
@@ -15,6 +17,7 @@ public sealed partial class HttpRegistrationTests
     {
         using var workspace = new HttpWorkspace();
         workspace.AddGroup();
+        workspace.Add("Foreign.cs", "namespace Foreign; public sealed class SortingParameters;");
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {

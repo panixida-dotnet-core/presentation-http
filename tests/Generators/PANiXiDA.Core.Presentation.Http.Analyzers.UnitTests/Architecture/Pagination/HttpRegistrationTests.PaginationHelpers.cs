@@ -76,17 +76,19 @@ public sealed partial class HttpRegistrationTests
             using Microsoft.AspNetCore.Http;
             using Microsoft.AspNetCore.Http.HttpResults;
             using PANiXiDA.Core.Application.Querying.Pagination;
+            using PANiXiDA.Core.Application.Querying.Sorting;
 
             public static class Factory
             {
                 public static Func<PaginationParameters, SortingParameters, Task<IResult>> Create() =>
-                    _ => Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
+                    (_, _) => Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
 
                 public static Task<Ok<PaginationResult<string>>> Handle(PaginationParameters paging, SortingParameters sorting) =>
                     Task.FromResult(TypedResults.Ok((PaginationResult<string>)null!));
             }
             """, cancellationToken: HttpWorkspace.Token)], compilation.References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
+        external.GetDiagnostics(HttpWorkspace.Token).ShouldNotContain(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var diagnostics = await HttpWorkspace.AnalyzeAsync(compilation.AddReferences(external.ToMetadataReference()), workspace.Project.AnalyzerOptions);
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
