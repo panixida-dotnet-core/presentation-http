@@ -125,7 +125,7 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static extern RouteHandlerBuilder? MaybeOther();
-            private static IResult Read(PaginationParameters paginationParameters) =>
+            private static IResult Read(PaginationParameters paginationParameters, SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
             """);
 

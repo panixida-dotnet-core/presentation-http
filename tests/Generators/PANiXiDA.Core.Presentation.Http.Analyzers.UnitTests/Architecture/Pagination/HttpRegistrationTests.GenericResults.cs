@@ -16,7 +16,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static {{returnType}} Handle([AsParameters] PaginationParameters parameters) => {{response}};
+            private static {{returnType}} Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => {{response}};
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             private static T Identity<T>(T result) where T : IResult => result;
             private static T Carry<T>(T result) => result;

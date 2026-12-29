@@ -61,7 +61,7 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
     {
         var handler = registrationsToReport.Select(check => check.InvalidHandler)
             .OfType<string>().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
-        return handler is null ? null : $"Align {handler} on this registration: PaginationParameters, paginated Produces (HTTP 200), and the matching paginated TypedResults.Ok response must agree";
+        return handler is null ? null : $"Align {handler} on this registration: PaginationParameters with SortingParameters, paginated Produces (HTTP 200), and the matching paginated TypedResults.Ok response must agree";
     }
 
     private void MarkReachability(Location location, bool reachable) =>
@@ -102,7 +102,9 @@ internal sealed class HttpPagination(HttpSymbols symbols, HttpRegistrations regi
             return declaredPages.Length > 0 || pages.Length > 0;
         }
 
-        return declared.Length == 0 || declared.Length != declaredPages.Length || !Matches(declared, ok.Length, pages);
+        var hasSorting = handler.Method.Parameters.Any(parameter => parameter.RefKind == RefKind.None
+            && HttpSymbols.Same(HttpTypeArguments.Bind(parameter.Type, symbols.Compilation, path), symbols.SortingParameters));
+        return !hasSorting || declared.Length == 0 || declared.Length != declaredPages.Length || !Matches(declared, ok.Length, pages);
     }
 
     private static bool Matches(ITypeSymbol[] declared, int okCount, ITypeSymbol[] pages) =>

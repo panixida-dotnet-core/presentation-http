@@ -48,7 +48,7 @@ public sealed partial class HttpRegistrationTests
             "builder.MapPost(builder.Route, Handle).AllowAnonymous().Produces<PaginationResult<ItemResponse>>()");
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) { _ = {{mapping}}; }
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
@@ -75,7 +75,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
                 {{(producesFirst ? produces : "")}}.{{convention}}.RequireAuthorization(){{(producesFirst ? "" : produces)}};
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

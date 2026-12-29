@@ -16,7 +16,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage)
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, HttpContext context, bool usePage)
             {
                 if (usePage)
                 {
@@ -368,7 +368,7 @@ public sealed partial class HttpRegistrationTests
                 });
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage, Action? runtime = null)
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, HttpContext context, bool usePage, Action? runtime = null)
             {
                 if (usePage)
                 {
@@ -586,8 +586,8 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) =>
                 builder.MapGet(builder.Route, Wrap({{callback}})).Produces<PaginationResult<string>>();
 
-            private static Func<PaginationParameters, HttpContext, bool, IResult> Wrap(Action<HttpContext> setStatus) =>
-                (parameters, context, usePage) =>
+            private static Func<PaginationParameters, SortingParameters, HttpContext, bool, IResult> Wrap(Action<HttpContext> setStatus) =>
+                (parameters, sorting, context, usePage) =>
                 {
                     if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
                     setStatus(context);

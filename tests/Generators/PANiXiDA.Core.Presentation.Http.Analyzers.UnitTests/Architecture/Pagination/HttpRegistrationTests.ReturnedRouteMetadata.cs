@@ -28,7 +28,7 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static bool Enabled => Environment.TickCount > 0;
-            private static IResult Handle(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -57,7 +57,7 @@ public sealed partial class HttpRegistrationTests
                 return second;
             }
 
-            private static IResult Handle(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

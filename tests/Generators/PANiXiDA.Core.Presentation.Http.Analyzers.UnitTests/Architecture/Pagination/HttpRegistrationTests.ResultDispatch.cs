@@ -5,7 +5,7 @@ namespace PANiXiDA.Core.Presentation.Http.Analyzers.UnitTests;
 public sealed partial class HttpRegistrationTests
 {
     [Theory(DisplayName = "Only a known mapped handler implementation can establish a paginated response")]
-    [InlineData("virtual", "internal sealed class AlternateFactory : PageFactory { public override IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(\"wrong\"); }", "AlternateFactory", true)]
+    [InlineData("virtual", "internal sealed class AlternateFactory : PageFactory { public override IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(\"wrong\"); }", "AlternateFactory", true)]
     [InlineData("", "", "PageFactory", false)]
     public async Task PaginationHandlerDispatch(string modifier, string overrideType, string implementation, bool hasDiagnostic)
     {
@@ -20,7 +20,7 @@ public sealed partial class HttpRegistrationTests
             internal sealed record ItemResponse(string Name);
             internal class PageFactory
             {
-                public {{modifier}} IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(ReadPage());
+                public {{modifier}} IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(ReadPage());
                 private static PaginationResult<ItemResponse> ReadPage() => throw new NotImplementedException();
             }
             {{overrideType}}
@@ -40,7 +40,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static IResult Handle([AsParameters] PaginationParameters parameters, [Microsoft.AspNetCore.Mvc.FromServices] PageFactory factory) =>
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, [Microsoft.AspNetCore.Mvc.FromServices] PageFactory factory) =>
                 ReadPage().ToHttpResult(onSuccess: factory.Create);
             private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
             """);
@@ -71,7 +71,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             private readonly PageFactory factory = new();
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<ItemResponse>>();
-            private IResult Handle([AsParameters] PaginationParameters parameters) => ReadPage().ToHttpResult(onSuccess: factory.Create);
+            private IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => ReadPage().ToHttpResult(onSuccess: factory.Create);
             private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/Contracts.cs", $$"""
@@ -79,7 +79,7 @@ public sealed partial class HttpRegistrationTests
             internal sealed record ItemResponse(string Name);
             internal class PageFactory
             {
-                public virtual Ok<{{payload}}> Handle([AsParameters] PaginationParameters parameters) => throw new NotImplementedException();
+                public virtual Ok<{{payload}}> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => throw new NotImplementedException();
                 public virtual Ok<{{payload}}> Create(PaginationResult<ItemResponse> page) => throw new NotImplementedException();
             }
             """);

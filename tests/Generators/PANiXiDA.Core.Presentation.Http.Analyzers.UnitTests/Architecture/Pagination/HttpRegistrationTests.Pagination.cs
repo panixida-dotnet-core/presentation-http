@@ -16,9 +16,9 @@ public sealed partial class HttpRegistrationTests
                 builder.MapPost(builder.Route, Invalid).Produces<TwoPagesResponse>();
                 builder.MapPatch(builder.Route, Hidden).Produces<HidesPageResponse>();
             }
-            private static IResult Valid([AsParameters] PaginationParameters paging) => TypedResults.Ok(new InheritedResponse());
-            private static IResult Invalid([AsParameters] PaginationParameters paging) => TypedResults.Ok(new TwoPagesResponse());
-            private static IResult Hidden([AsParameters] PaginationParameters paging) => TypedResults.Ok(new HidesPageResponse());
+            private static IResult Valid([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) => TypedResults.Ok(new InheritedResponse());
+            private static IResult Invalid([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) => TypedResults.Ok(new TwoPagesResponse());
+            private static IResult Hidden([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) => TypedResults.Ok(new HidesPageResponse());
             """);
         workspace.Add("Features/Widgets/Read/List/Contracts.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
@@ -58,16 +58,16 @@ public sealed partial class HttpRegistrationTests
                 builder.MapDelete(builder.Route, () => TypedResults.Ok(Page())).Produces<WrappedResponse>();
             }
 
-            private static IResult Valid(PaginationParameters parameters) =>
+            private static IResult Valid(PaginationParameters parameters, SortingParameters sorting) =>
                 TypedResults.Ok(new WrappedResponse(Page(), 7));
 
-            private static IResult UnrelatedOk(PaginationParameters parameters)
+            private static IResult UnrelatedOk(PaginationParameters parameters, SortingParameters sorting)
             {
                 _ = TypedResults.Ok(new WrappedResponse(Page(), 7));
                 return TypedResults.Ok(0);
             }
 
-            private static IResult InvalidWrapper(PaginationParameters parameters) =>
+            private static IResult InvalidWrapper(PaginationParameters parameters, SortingParameters sorting) =>
                 TypedResults.Ok(new InvalidResponse(Page(), Page()));
 
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
@@ -95,7 +95,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
 
-            private static IResult Handle([AsParameters] PaginationParameters parameters)
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting)
             {
                 Func<PaginationResult<ItemResponse>, IResult> map = page => TypedResults.Ok(page);
                 {{reassignment}}
@@ -134,10 +134,10 @@ public sealed partial class HttpRegistrationTests
                 builder.MapPost(builder.Route, Wrap).Produces<WrappedResponse<ItemResponse>>();
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters parameters) =>
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 ReadPage().ToHttpResult(onSuccess: PassThrough);
 
-            private static IResult Wrap([AsParameters] PaginationParameters parameters) =>
+            private static IResult Wrap([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 ReadPage().ToHttpResult(onSuccess: PageMapper<ItemResponse>.Wrap);
 
             private static IResult PassThrough<T>(T value) => TypedResults.Ok(value);

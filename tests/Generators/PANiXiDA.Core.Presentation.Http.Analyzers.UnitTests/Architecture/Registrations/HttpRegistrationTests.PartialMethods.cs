@@ -51,14 +51,14 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", """
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static partial IResult Handle([AsParameters] PaginationParameters page);
+            private static partial IResult Handle([AsParameters] PaginationParameters page, [AsParameters] SortingParameters sorting);
             private static partial IResult Wrap<T>(T page);
             """, modifiers: "internal sealed partial");
         workspace.Add("Features/Widgets/Read/List/ListEndpoint.Handlers.cs", """
             namespace Sample.Presentation.Features.Widgets.Read.List;
             internal sealed partial class ListEndpoint
             {
-                private static partial IResult Handle(PaginationParameters page) => Wrap(ReadPage());
+                private static partial IResult Handle(PaginationParameters page, SortingParameters sorting) => Wrap(ReadPage());
                 private static partial IResult Wrap<T>(T page) => TypedResults.Ok(page);
                 private static PaginationResult<ItemResponse> ReadPage() => throw new NotImplementedException();
             }

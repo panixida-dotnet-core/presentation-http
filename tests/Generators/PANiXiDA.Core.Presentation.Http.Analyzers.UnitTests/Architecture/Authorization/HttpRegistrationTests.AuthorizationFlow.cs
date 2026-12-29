@@ -112,7 +112,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
                 {{filter}}.RequireAuthorization().Produces<PaginationResult<ItemResponse>>();
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             private sealed class PassThroughFilter : IEndpointFilter
             {

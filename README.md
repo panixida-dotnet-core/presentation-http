@@ -492,6 +492,8 @@ token format.
 
 ### Dynamic sorting
 
+A mapped page handler must accept both `PaginationParameters` and `SortingParameters`. PHTTP017 checks the registered handler, HTTP 200 metadata and the returned page. Sorting alone is valid for an unpaged result.
+
 Accept `SortingParameters` directly with `[AsParameters]` and pass it to the application layer:
 
 ```csharp

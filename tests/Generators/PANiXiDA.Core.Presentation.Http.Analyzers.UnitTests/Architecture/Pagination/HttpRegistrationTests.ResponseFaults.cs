@@ -179,7 +179,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) =>
                 builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
 
-            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, HttpContext context, bool usePage)
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, HttpContext context, bool usePage)
             {
                 if (usePage)
                 {

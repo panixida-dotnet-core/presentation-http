@@ -186,7 +186,7 @@ public sealed partial class HttpRegistrationTests
                 builder.ApplyMetadata(group.MapGet(builder.Route, Handle)).Produces<PaginationResult<ItemResponse>>();
                 builder.ApplyMetadata(builder.Group.MapPost(builder.Route, Handle)).RequireAuthorization();
             }
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
@@ -218,7 +218,7 @@ public sealed partial class HttpRegistrationTests
                 {{authorization}}
                 {{(nestedBlock ? "{ " + mapping + " }" : mapping)}}
             }
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

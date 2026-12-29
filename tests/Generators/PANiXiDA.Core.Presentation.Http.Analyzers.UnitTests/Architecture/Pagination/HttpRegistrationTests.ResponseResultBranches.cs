@@ -26,7 +26,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters parameters, HttpContext context, bool usePage, bool reject)
+            private static IResult Handle(PaginationParameters parameters, SortingParameters sorting, HttpContext context, bool usePage, bool reject)
             {
                 {{body}}
             }
@@ -59,7 +59,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", """
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters parameters, HttpContext context, bool usePage, int choice)
+            private static IResult Handle(PaginationParameters parameters, SortingParameters sorting, HttpContext context, bool usePage, int choice)
             {
                 if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
                 context.Response.StatusCode = 404;
