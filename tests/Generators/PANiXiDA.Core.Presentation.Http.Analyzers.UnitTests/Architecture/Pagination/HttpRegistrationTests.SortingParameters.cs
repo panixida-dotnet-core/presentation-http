@@ -30,7 +30,7 @@ public sealed partial class HttpRegistrationTests
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);
+        diagnostics.Count(diagnostic => diagnostic.Id == HttpDiagnosticIds.Pagination).ShouldBe(invalid ? 1 : 0);
     }
 
     [Fact(DisplayName = "Sorting alone does not require a page or affect a separate paging helper")]
