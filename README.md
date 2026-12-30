@@ -60,6 +60,8 @@ dotnet_analyzer_diagnostic.category-PHttp.severity = error
 Use `Features/<Feature>/{Read,Write}/<Scenario>` for HTTP scenarios and the assembly
 name as the root namespace. Authored groups, endpoints, and scenario components use
 matching folders and namespaces. Generated declarations follow the namespace convention.
+In `*.Presentation` assemblies, declare classes and record classes named `*Endpoint`, `*Request`,
+`*Response` or `*Mapper` in `Features` namespaces as `internal` (`PHTTP018`). This includes static mappers.
 For a created response, pass the destination's endpoint name
 as a named argument, for example `TypedResults.CreatedAtRoute(routeName: new GetOrderEndpoint().Name)`.
 The analyzer requires statically known `Route` and `Name` on endpoint and group classes, and `Summary` on endpoint classes.
@@ -290,7 +292,7 @@ public void Map(IEndpointRouteBuilder endpoints)
 An endpoint implements `IEndpoint<TGroup>`, where `TGroup` is the endpoint group it belongs to.
 Endpoint metadata is declared as public properties so it can be required by the interface and applied by `EndpointMapper`.
 
-Keep each group and its endpoints in the same assembly. Use non-generic `public` or `internal` classes with one public constructor; for multiple constructors, mark one with `[ActivatorUtilitiesConstructor]`. Dependencies are resolved from DI, including keyed services and optional parameters.
+Keep each group and its endpoints in the same assembly. Use non-generic `internal` endpoint classes with one public constructor; for multiple constructors, mark one with `[ActivatorUtilitiesConstructor]`. Dependencies are resolved from DI, including keyed services and optional parameters.
 
 Place this endpoint in `Features/Orders/Read/GetOrder/GetOrderEndpoint.cs`.
 
@@ -302,7 +304,7 @@ using PANiXiDA.Core.Presentation.Http.Endpoints;
 
 namespace Shop.Presentation.Features.Orders.Read.GetOrder;
 
-public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpoints>
+internal sealed class GetOrderEndpoint : IEndpoint<OrdersEndpoints>
 {
     public string Route { get; } = "/{id:guid}";
 
@@ -319,7 +321,7 @@ public sealed class GetOrderEndpoint : IEndpoint<OrdersEndpoints>
     }
 }
 
-public sealed record OrderResponse(Guid Id);
+internal sealed record OrderResponse(Guid Id);
 ```
 
 Use standard ASP.NET Core mapping methods, for example `builder.MapGet(builder.Route, Handle)` or `builder.MapMethods(builder.Route, ["HEAD", "OPTIONS"], Handle)`. Name and summary are applied automatically; standard endpoint conventions can override them.
@@ -393,7 +395,7 @@ Validation error fields are used as `ValidationProblem` keys. If a validation er
 Use defaults for optional constructor parameters:
 
 ```csharp
-public sealed record CreateRequest(
+internal sealed record CreateRequest(
     string Name,
     string? RequiredNote,
     int? Shots = null);

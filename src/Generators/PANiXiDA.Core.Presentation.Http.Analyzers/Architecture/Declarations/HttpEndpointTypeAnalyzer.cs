@@ -11,7 +11,7 @@ using PANiXiDA.Core.Presentation.Http.Shared.Symbols;
 namespace PANiXiDA.Core.Presentation.Http.Analyzers.Architecture.Declarations;
 
 /// <summary>
-/// Checks declarations of HTTP endpoints, groups, and mappers, including generated types.
+/// Checks declarations of HTTP endpoints, groups, requests, responses and mappers, including generated types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
@@ -21,7 +21,8 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix, HttpRules.MetadataFormat, HttpRules.CreatedRoute, HttpRules.MediatorMapping];
+        [HttpRules.GroupProperty, HttpRules.EndpointSuffix, HttpRules.Sealed, HttpRules.MapperSuffix,
+            HttpRules.MetadataFormat, HttpRules.CreatedRoute, HttpRules.MediatorMapping, HttpRules.FeatureVisibility];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -47,6 +48,7 @@ public sealed partial class HttpEndpointTypeAnalyzer : DiagnosticAnalyzer
         if (isClass)
         {
             AnalyzeMapper(context, type, mapperAttribute);
+            AnalyzeFeatureVisibility(context, type);
         }
 
         if (!HttpSymbols.IsConcrete(type))

@@ -19,6 +19,7 @@ internal static class HttpDiagnosticIds
     internal const string Authorization = "PHTTP015";
     internal const string DuplicateAuthorization = "PHTTP016";
     internal const string Pagination = "PHTTP017";
+    internal const string FeatureVisibility = "PHTTP018";
 
     internal const string UnsupportedRegistrationType = "PHTTP101";
     internal const string AmbiguousRegistrationConstructor = "PHTTP102";
