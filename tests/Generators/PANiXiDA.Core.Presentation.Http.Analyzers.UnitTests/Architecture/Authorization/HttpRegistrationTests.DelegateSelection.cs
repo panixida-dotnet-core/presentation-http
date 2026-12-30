@@ -84,7 +84,7 @@ public sealed partial class HttpRegistrationTests
             }
 
             private static bool Enabled => Environment.TickCount > 0;
-            private static IResult Handle(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();

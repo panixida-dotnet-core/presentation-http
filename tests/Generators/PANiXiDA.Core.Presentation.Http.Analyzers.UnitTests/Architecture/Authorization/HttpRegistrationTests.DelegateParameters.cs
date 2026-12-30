@@ -327,7 +327,7 @@ public sealed partial class HttpRegistrationTests
                 register!().AllowAnonymous().Produces<PaginationResult<string>>();
             }
 
-            private static IResult Read(PaginationParameters paginationParameters) =>
+            private static IResult Read(PaginationParameters paginationParameters, SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
@@ -377,7 +377,7 @@ public sealed partial class HttpRegistrationTests
 
             private static RouteHandlerBuilder Register(Func<RouteHandlerBuilder> create) => Invoke(create);
             private static RouteHandlerBuilder Invoke(Func<RouteHandlerBuilder> create) => create();
-            private static IResult Handle(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
         (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldBeEmpty();

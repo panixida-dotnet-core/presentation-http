@@ -30,7 +30,7 @@ public sealed partial class HttpRegistrationTests
                     builder.MapPost("/missing", Handle);
                 }
 
-                private static Task<IResult> Handle([AsParameters] PaginationParameters paging) =>
+                private static Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                     Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
             }
             """;
@@ -76,7 +76,7 @@ public sealed partial class HttpRegistrationTests
                 }
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters paging) =>
+            private static IResult Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
 
             private static class Other
@@ -102,7 +102,7 @@ public sealed partial class HttpRegistrationTests
             {
                 internal static void Add(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
 
-                private static async Task<IResult> Handle([AsParameters] PaginationParameters paging)
+                private static async Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting)
                 {
                     await Task.CompletedTask;
                     return TypedResults.Ok((PaginationResult<string>)null!);
@@ -138,7 +138,7 @@ public sealed partial class HttpRegistrationTests
                 if (enabled) builder.MapGet(builder.Route, Handle).AllowAnonymous();
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters paging) =>
+            private static IResult Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
@@ -166,7 +166,7 @@ public sealed partial class HttpRegistrationTests
                     if (enabled) builder.MapGet(builder.Route, Handle);
                 }
 
-                private static IResult Handle([AsParameters] PaginationParameters paging) =>
+                private static IResult Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                     TypedResults.Ok((PaginationResult<string>)null!);
             }
             """);
@@ -187,9 +187,9 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, CreateHandler())
                 .Produces<PaginationResult<string>>();
 
-            private static Func<PaginationParameters, Task<IResult>> CreateHandler() => Handle;
+            private static Func<PaginationParameters, SortingParameters, Task<IResult>> CreateHandler() => Handle;
 
-            private static async Task<IResult> Handle([AsParameters] PaginationParameters paging)
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting)
             {
                 await Task.CompletedTask;
                 return {{result}};

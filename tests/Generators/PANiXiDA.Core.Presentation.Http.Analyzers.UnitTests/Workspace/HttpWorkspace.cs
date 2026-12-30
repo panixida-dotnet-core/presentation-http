@@ -51,6 +51,7 @@ internal sealed class HttpWorkspace : IDisposable
             global using PANiXiDA.Core.Application.Messaging.Mediator;
             global using PANiXiDA.Core.Application.Messaging.Mediator.Contracts;
             global using PANiXiDA.Core.Application.Querying.Pagination;
+            global using PANiXiDA.Core.Application.Querying.Sorting;
             global using PANiXiDA.Core.Presentation.Http.Endpoints;
             global using PANiXiDA.Core.Presentation.Http.Helpers;
             global using PANiXiDA.Core.ResultPattern;

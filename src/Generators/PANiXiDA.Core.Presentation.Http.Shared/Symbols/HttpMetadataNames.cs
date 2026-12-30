@@ -69,6 +69,7 @@ internal static class HttpMetadataNames
     internal const string Mediator = ApplicationNamespace + NamespaceSeparator + "Messaging.Mediator.IMediator";
     internal const string OpenApiRouteHandlerBuilderExtensions = AspNetHttpNamespace + NamespaceSeparator + "OpenApiRouteHandlerBuilderExtensions";
     internal const string OutputCacheConventionBuilderExtensions = DependencyInjectionNamespace + NamespaceSeparator + "OutputCacheConventionBuilderExtensions";
+    internal const string SortingParameters = ApplicationNamespace + NamespaceSeparator + "Querying.Sorting.SortingParameters";
     internal const string PaginationParameters = PaginationNamespace + NamespaceSeparator + "PaginationParameters";
     internal const string PaginationResult = PaginationNamespace + NamespaceSeparator + "PaginationResult`1";
     internal const string RateLimiterEndpointConventionBuilderExtensions = AspNetBuilderNamespace + NamespaceSeparator + "RateLimiterEndpointConventionBuilderExtensions";

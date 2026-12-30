@@ -23,7 +23,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters parameters, HttpContext context, bool usePage, bool flag, bool skip)
+            private static IResult Handle(PaginationParameters parameters, SortingParameters sorting, HttpContext context, bool usePage, bool flag, bool skip)
             {
                 if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
                 {{statements}}

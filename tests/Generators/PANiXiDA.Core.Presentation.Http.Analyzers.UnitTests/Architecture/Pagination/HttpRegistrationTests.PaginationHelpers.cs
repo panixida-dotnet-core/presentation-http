@@ -29,7 +29,7 @@ public sealed partial class HttpRegistrationTests
             private static RouteHandlerBuilder Register({{receiver}} routes, string route) =>
                 routes.MapGet(route, Handle);
 
-            private static Task<IResult> Handle([AsParameters] PaginationParameters paging) =>
+            private static Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
             """);
 
@@ -50,7 +50,7 @@ public sealed partial class HttpRegistrationTests
                 map().Produces<PaginationResult<string>>();
             }
 
-            private static Task<IResult> Handle([AsParameters] PaginationParameters paging) =>
+            private static Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
             """);
 
@@ -76,17 +76,19 @@ public sealed partial class HttpRegistrationTests
             using Microsoft.AspNetCore.Http;
             using Microsoft.AspNetCore.Http.HttpResults;
             using PANiXiDA.Core.Application.Querying.Pagination;
+            using PANiXiDA.Core.Application.Querying.Sorting;
 
             public static class Factory
             {
-                public static Func<PaginationParameters, Task<IResult>> Create() =>
-                    _ => Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
+                public static Func<PaginationParameters, SortingParameters, Task<IResult>> Create() =>
+                    (_, _) => Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
 
-                public static Task<Ok<PaginationResult<string>>> Handle(PaginationParameters paging) =>
+                public static Task<Ok<PaginationResult<string>>> Handle(PaginationParameters paging, SortingParameters sorting) =>
                     Task.FromResult(TypedResults.Ok((PaginationResult<string>)null!));
             }
             """, cancellationToken: HttpWorkspace.Token)], compilation.References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
+        external.GetDiagnostics(HttpWorkspace.Token).ShouldNotContain(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var diagnostics = await HttpWorkspace.AnalyzeAsync(compilation.AddReferences(external.ToMetadataReference()), workspace.Project.AnalyzerOptions);
 
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(invalid ? [HttpDiagnosticIds.Pagination] : []);

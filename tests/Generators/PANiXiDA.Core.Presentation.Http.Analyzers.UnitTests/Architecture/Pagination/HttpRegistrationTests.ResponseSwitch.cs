@@ -33,7 +33,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters parameters, HttpContext context, bool usePage)
+            private static IResult Handle(PaginationParameters parameters, SortingParameters sorting, HttpContext context, bool usePage)
             {
                 if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
                 Apply(context, {{argument}});
@@ -70,7 +70,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters parameters, bool usePage)
+            private static IResult Handle(PaginationParameters parameters, SortingParameters sorting, bool usePage)
             {
                 if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);
                 {{selection}}

@@ -17,7 +17,7 @@ public sealed partial class HttpRegistrationTests
             "Environment.TickCount > 0", "builder.MapGet(builder.Route, Handle)", "builder.MapPost(builder.Route, Handle)");
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) { {{statement}} }
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => TypedResults.Ok(Page());
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.Ok(Page());
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

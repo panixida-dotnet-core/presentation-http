@@ -20,7 +20,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle)
                 .Produces<PaginationResult<string>>();
 
-            private static async Task<IResult> Handle([AsParameters] PaginationParameters paging)
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting)
             {
                 await Task.CompletedTask;
                 {{body}}
@@ -49,9 +49,9 @@ public sealed partial class HttpRegistrationTests
                 .Produces<PaginationResult<string>>();
 
             private static bool UseFirst => Environment.TickCount > 0;
-            private static Func<PaginationParameters, Task<IResult>> SelectHandler() => {{selection}};
-            private static Task<IResult> Good(PaginationParameters paging) => Task.FromResult<IResult>({{PageOk}});
-            private static Task<IResult> Alternative(PaginationParameters paging) => Task.FromResult<IResult>({{alternative}});
+            private static Func<PaginationParameters, SortingParameters, Task<IResult>> SelectHandler() => {{selection}};
+            private static Task<IResult> Good(PaginationParameters paging, SortingParameters sorting) => Task.FromResult<IResult>({{PageOk}});
+            private static Task<IResult> Alternative(PaginationParameters paging, SortingParameters sorting) => Task.FromResult<IResult>({{alternative}});
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -75,13 +75,13 @@ public sealed partial class HttpRegistrationTests
                 builder.MapGet("/callback", ChooseCallback({{condition}})).Produces<PaginationResult<string>>();
             }
 
-            private static Func<PaginationParameters, IResult> ChooseHandler(bool select) => select ? Good : Wrong;
-            private static Func<PaginationParameters, IResult> ChooseResult(bool select) => paging => select ? Good(paging) : Wrong(paging);
-            private static Func<PaginationParameters, IResult> ChooseCallback(bool select) => paging =>
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseHandler(bool select) => select ? Good : Wrong;
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseResult(bool select) => (paging, sorting) => select ? Good(paging, sorting) : Wrong(paging, sorting);
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseCallback(bool select) => (paging, sorting) =>
                 Result.Success(Page()).ToHttpResult(onSuccess: select ? Match : Mismatch);
 
-            private static IResult Good(PaginationParameters paging) => TypedResults.Ok(Page());
-            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static IResult Good(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(Page());
+            private static IResult Wrong(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(1);
             private static IResult Match(PaginationResult<string> page) => TypedResults.Ok(page);
             private static IResult Mismatch(PaginationResult<string> page) => TypedResults.Ok(1);
             private static PaginationResult<string> Page() => throw new NotImplementedException();
@@ -111,27 +111,27 @@ public sealed partial class HttpRegistrationTests
                 builder.MapGet("/callback", ChooseCallback({{selector}}, {{guard}})).Produces<PaginationResult<string>>();
             }
 
-            private static Func<PaginationParameters, IResult> ChooseHandler(bool select, bool include) => select switch
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseHandler(bool select, bool include) => select switch
             {
                 true when include => Good,
                 _ => Wrong
             };
 
-            private static Func<PaginationParameters, IResult> ChooseResult(bool select, bool include) => paging => select switch
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseResult(bool select, bool include) => (paging, sorting) => select switch
             {
-                true when include => Good(paging),
-                _ => Wrong(paging)
+                true when include => Good(paging, sorting),
+                _ => Wrong(paging, sorting)
             };
 
-            private static Func<PaginationParameters, IResult> ChooseCallback(bool select, bool include) => paging =>
+            private static Func<PaginationParameters, SortingParameters, IResult> ChooseCallback(bool select, bool include) => (paging, sorting) =>
                 Result.Success(Page()).ToHttpResult(onSuccess: select switch
                 {
                     true when include => Match,
                     _ => Mismatch
                 });
 
-            private static IResult Good(PaginationParameters paging) => TypedResults.Ok(Page());
-            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static IResult Good(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(Page());
+            private static IResult Wrong(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(1);
             private static IResult Match(PaginationResult<string> page) => TypedResults.Ok(page);
             private static IResult Mismatch(PaginationResult<string> page) => TypedResults.Ok(1);
             private static PaginationResult<string> Page() => throw new NotImplementedException();
@@ -162,13 +162,13 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Choose({{selection}}))
                 .Produces<PaginationResult<string>>();
 
-            private static Func<PaginationParameters, IResult> Choose(bool select)
+            private static Func<PaginationParameters, SortingParameters, IResult> Choose(bool select)
             {
                 {{body}}
             }
 
-            private static IResult Good(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
-            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static IResult Good(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Wrong(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(1);
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -188,9 +188,9 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Choose({{selection}}))
                 .Produces<PaginationResult<string>>();
 
-            private static Func<PaginationParameters, IResult> Choose(bool select) => !select ? Good : Wrong;
-            private static IResult Good(PaginationParameters paging) => TypedResults.Ok((PaginationResult<string>)null!);
-            private static IResult Wrong(PaginationParameters paging) => TypedResults.Ok(1);
+            private static Func<PaginationParameters, SortingParameters, IResult> Choose(bool select) => !select ? Good : Wrong;
+            private static IResult Good(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok((PaginationResult<string>)null!);
+            private static IResult Wrong(PaginationParameters paging, SortingParameters sorting) => TypedResults.Ok(1);
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -240,14 +240,14 @@ public sealed partial class HttpRegistrationTests
                 builder.MapGet("/type-parameter", handler);
 
             private static Delegate Untyped() => Generic<string>();
-            private static Func<PaginationParameters, Task<IResult>> Generic<T>() => throw new NotImplementedException();
+            private static Func<PaginationParameters, SortingParameters, Task<IResult>> Generic<T>() => throw new NotImplementedException();
             private static class Factory<T>
             {
-                internal static Func<PaginationParameters, Task<IResult>> Create() => throw new NotImplementedException();
+                internal static Func<PaginationParameters, SortingParameters, Task<IResult>> Create() => throw new NotImplementedException();
             }
             private class BaseFactory
             {
-                internal virtual Func<PaginationParameters, Task<IResult>> Create() => throw new NotImplementedException();
+                internal virtual Func<PaginationParameters, SortingParameters, Task<IResult>> Create() => throw new NotImplementedException();
             }
             private sealed class DerivedFactory : BaseFactory;
             """);

@@ -12,7 +12,7 @@ public sealed partial class HttpRegistrationTests
     [InlineData("Inner(Handle)", OtherOk, true)]
     [InlineData("Wrap(Handle)", PageOk, false)]
     [InlineData("Wrap(Handle)", OtherOk, true)]
-    [InlineData("paging => " + PageOk, PageOk, false)]
+    [InlineData("(paging, sorting) => " + PageOk, PageOk, false)]
     [InlineData("DynamicHandler", PageOk, true)]
     [InlineData("UseFirst ? Handle : Alternate", PageOk, false)]
     [InlineData("UseFirst ? Handle : Alternate", OtherOk, true)]
@@ -28,15 +28,15 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) =>
                 builder.MapGet(builder.Route, Wrap({{handler}})).Produces<PaginationResult<string>>();
 
-            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next) =>
-                paging => next(paging);
+            private static Func<PaginationParameters, SortingParameters, IResult> Wrap(Func<PaginationParameters, SortingParameters, IResult> next) =>
+                (paging, sorting) => next(paging, sorting);
 
-            private static Func<PaginationParameters, IResult> Inner(Func<PaginationParameters, IResult> next) =>
-                paging => next(paging);
+            private static Func<PaginationParameters, SortingParameters, IResult> Inner(Func<PaginationParameters, SortingParameters, IResult> next) =>
+                (paging, sorting) => next(paging, sorting);
 
-            private static IResult Handle(PaginationParameters paging) => {{result}};
-            private static IResult Alternate(PaginationParameters paging) => {{PageOk}};
-            private static Func<PaginationParameters, IResult> DynamicHandler => Handle;
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => {{result}};
+            private static IResult Alternate(PaginationParameters paging, SortingParameters sorting) => {{PageOk}};
+            private static Func<PaginationParameters, SortingParameters, IResult> DynamicHandler => Handle;
             private static bool UseFirst => Environment.TickCount > 0;
             """);
 
@@ -58,12 +58,12 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) =>
                 builder.MapGet(builder.Route, Handle).Produces<PaginationResult<string>>();
 
-            private static IResult Handle(PaginationParameters paging)
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting)
             {
-                Func<PaginationParameters, IResult> recurse = Handle;
+                Func<PaginationParameters, SortingParameters, IResult> recurse = Handle;
 
                 return Environment.TickCount > 0
-                    ? recurse(paging)
+                    ? recurse(paging, sorting)
                     : TypedResults.Ok((PaginationResult<string>)null!);
             }
             """);
@@ -86,11 +86,11 @@ public sealed partial class HttpRegistrationTests
 
             private static bool UseFirst => Environment.TickCount > 0;
 
-            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next) =>
-                paging => next(paging);
+            private static Func<PaginationParameters, SortingParameters, IResult> Wrap(Func<PaginationParameters, SortingParameters, IResult> next) =>
+                (paging, sorting) => next(paging, sorting);
 
-            private static IResult Handle(PaginationParameters paging) => {{PageOk}};
-            private static IResult Alternate(PaginationParameters paging) => {{alternative}};
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => {{PageOk}};
+            private static IResult Alternate(PaginationParameters paging, SortingParameters sorting) => {{alternative}};
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -117,7 +117,7 @@ public sealed partial class HttpRegistrationTests
 
             private static bool Enabled => Environment.TickCount > 0;
 
-            private static Func<PaginationParameters, IResult> CreateHandler(bool select) => paging =>
+            private static Func<PaginationParameters, SortingParameters, IResult> CreateHandler(bool select) => (paging, sorting) =>
             {
                 {{statements}}
             };
@@ -144,7 +144,7 @@ public sealed partial class HttpRegistrationTests
 
             private static bool Enabled => Environment.TickCount > 0;
 
-            private static Func<PaginationParameters, IResult> CreateHandler(bool select) => paging => {{result}};
+            private static Func<PaginationParameters, SortingParameters, IResult> CreateHandler(bool select) => (paging, sorting) => {{result}};
 
             private static IResult Page(PaginationResult<string> page) => TypedResults.Ok(page);
             private static IResult Other(PaginationResult<string> page) => {{OtherOk}};
@@ -167,14 +167,14 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Func<PaginationParameters, IResult>? optional = null;
+                Func<PaginationParameters, SortingParameters, IResult>? optional = null;
                 builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<string>>();
             }
 
-            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult>? next) =>
-                paging => (next ?? Handle)(paging);
+            private static Func<PaginationParameters, SortingParameters, IResult> Wrap(Func<PaginationParameters, SortingParameters, IResult>? next) =>
+                (paging, sorting) => (next ?? Handle)(paging, sorting);
 
-            private static IResult Handle(PaginationParameters paging) => {{result}};
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => {{result}};
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -198,28 +198,28 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder)
             {
-                Func<Func<PaginationParameters, IResult>> create = () =>
+                Func<Func<PaginationParameters, SortingParameters, IResult>> create = () =>
                 {
                     if (Enabled) return Handle;
-                    return paging => {{result}};
+                    return (paging, sorting) => {{result}};
                 };
                 builder.MapGet(builder.Route, {{handler}}).Produces<PaginationResult<string>>();
             }
 
             private static bool Enabled => Environment.TickCount > 0;
 
-            private static Func<PaginationParameters, IResult> Create() => Wrap(Handle);
+            private static Func<PaginationParameters, SortingParameters, IResult> Create() => Wrap(Handle);
 
-            private static Func<PaginationParameters, IResult> Wrap(Func<PaginationParameters, IResult> next)
+            private static Func<PaginationParameters, SortingParameters, IResult> Wrap(Func<PaginationParameters, SortingParameters, IResult> next)
             {
-                if (Enabled) return paging => next(paging);
-                return paging => next(paging);
+                if (Enabled) return (paging, sorting) => next(paging, sorting);
+                return (paging, sorting) => next(paging, sorting);
             }
 
-            private static Func<PaginationParameters, IResult> Outer(Func<PaginationParameters, IResult> next) =>
-                paging => next(paging);
+            private static Func<PaginationParameters, SortingParameters, IResult> Outer(Func<PaginationParameters, SortingParameters, IResult> next) =>
+                (paging, sorting) => next(paging, sorting);
 
-            private static IResult Handle(PaginationParameters paging) => {{result}};
+            private static IResult Handle(PaginationParameters paging, SortingParameters sorting) => {{result}};
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

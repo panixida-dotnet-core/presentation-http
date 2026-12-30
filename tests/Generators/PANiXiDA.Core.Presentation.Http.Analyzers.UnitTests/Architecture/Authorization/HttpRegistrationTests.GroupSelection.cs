@@ -25,7 +25,7 @@ public sealed partial class HttpRegistrationTests
                 {{policy}}
                 group.MapGroup("/leaf").MapGet(builder.Route, Handle){{convention}};
             }
-            private static NoContent Handle([AsParameters] PaginationParameters parameters) => TypedResults.NoContent();
+            private static NoContent Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => TypedResults.NoContent();
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

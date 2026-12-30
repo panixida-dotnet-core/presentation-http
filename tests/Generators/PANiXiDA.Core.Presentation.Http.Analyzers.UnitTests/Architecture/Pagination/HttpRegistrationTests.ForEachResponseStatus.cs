@@ -35,7 +35,7 @@ public sealed partial class HttpRegistrationTests
                 yield break;
             }
 
-            private static {{(asynchronous ? "async Task<IResult>" : "IResult")}} Handle([AsParameters] PaginationParameters parameters,
+            private static {{(asynchronous ? "async Task<IResult>" : "IResult")}} Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting,
                 HttpContext context, bool usePage, bool skip)
             {
                 if (usePage) return TypedResults.Ok((PaginationResult<string>)null!);

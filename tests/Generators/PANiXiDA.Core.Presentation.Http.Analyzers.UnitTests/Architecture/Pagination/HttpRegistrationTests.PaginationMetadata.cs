@@ -28,7 +28,7 @@ public sealed partial class HttpRegistrationTests
             private static void Register(EndpointMapBuilder builder, short status) =>
                 builder.MapGet(builder.Route, Handle){{produces}}
 
-            private static IResult Handle([AsParameters] PaginationParameters input) =>
+            private static IResult Handle([AsParameters] PaginationParameters input, [AsParameters] SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
             """);
 
@@ -54,7 +54,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) =>
                 builder.MapGet(builder.Route, Handle).Produces<WrappedResponse>({{statusExpression}});
-            private static IResult Handle([AsParameters] PaginationParameters input) => TypedResults.Ok(new WrappedResponse());
+            private static IResult Handle([AsParameters] PaginationParameters input, [AsParameters] SortingParameters sorting) => TypedResults.Ok(new WrappedResponse());
             """);
         workspace.Add("Features/Widgets/Read/List/Contracts.cs", $$"""
             namespace Sample.Presentation.Features.Widgets.Read.List;

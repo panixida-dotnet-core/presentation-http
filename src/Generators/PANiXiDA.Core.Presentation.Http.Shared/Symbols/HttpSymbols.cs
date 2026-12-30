@@ -38,6 +38,7 @@ internal sealed class HttpSymbols(Compilation compilation)
     internal INamedTypeSymbol? MapperAttribute { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.MapperAttribute);
     internal INamedTypeSymbol? FromServiceMetadata { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromServiceMetadata);
     internal INamedTypeSymbol? FromKeyedServices { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.FromKeyedServicesAttribute);
+    internal INamedTypeSymbol? SortingParameters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.SortingParameters);
     internal INamedTypeSymbol? PageParameters { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.PaginationParameters);
     internal INamedTypeSymbol? PageResult { get; } = compilation.GetTypeByMetadataName(HttpMetadataNames.PaginationResult);
 

@@ -23,7 +23,7 @@ public sealed partial class HttpRegistrationTests
                 return route.AllowAnonymous().Produces<PaginationResult<string>>();
             }
 
-            private static Task<IResult> Handle([AsParameters] PaginationParameters paging) =>
+            private static Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
             """);
 
@@ -52,7 +52,7 @@ public sealed partial class HttpRegistrationTests
 
             private static bool UseFirst => Environment.TickCount > 0;
             private static RouteHandlerBuilder Register(EndpointMapBuilder builder, string route) => builder.MapGet(route, Handle);
-            private static Task<IResult> Handle([AsParameters] PaginationParameters paging) =>
+            private static Task<IResult> Handle([AsParameters] PaginationParameters paging, [AsParameters] SortingParameters sorting) =>
                 Task.FromResult<IResult>(TypedResults.Ok((PaginationResult<string>)null!));
             """);
 

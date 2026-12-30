@@ -13,7 +13,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters)
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting)
             {
                 var configured = {{task}}.FromResult(TypedResults.Ok(Page())).ConfigureAwait(false);
                 return await configured;
@@ -35,7 +35,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", """
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static Task<IResult> Handle([AsParameters] PaginationParameters parameters) => Read(Page());
+            private static Task<IResult> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => Read(Page());
             private static Task<IResult> Read<T>(T page) => Task.FromResult<IResult>(Create(page));
             private static IResult Create<T>(T page) => Environment.TickCount > 0 ? TypedResults.Ok(page) : Forward(page);
             private static IResult Forward<T>(T page) => Create(page);
@@ -59,7 +59,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static {{resultType}} Handle([AsParameters] PaginationParameters parameters) => {{result}};
+            private static {{resultType}} Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => {{result}};
             private static ValueTask<Ok<PaginationResult<ItemResponse>>> Cached => ValueTask.FromResult(TypedResults.Ok(Page()));
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
@@ -82,7 +82,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder)
             {
                 builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-                static IResult Handle([AsParameters] PaginationParameters parameters) =>
+                static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                     TypedResults.Ok(Read<{{resultType}}>());
             }
 
@@ -109,7 +109,7 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
             private static Results<Ok<PaginationResult<ItemResponse>>, {{alternative}}> Cached =>
                 Environment.TickCount > 0 ? TypedResults.Ok(Page()) : {{result}};
-            private static Results<Ok<PaginationResult<ItemResponse>>, {{alternative}}> Handle([AsParameters] PaginationParameters parameters) => Cached;
+            private static Results<Ok<PaginationResult<ItemResponse>>, {{alternative}}> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => Cached;
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """
@@ -137,19 +137,19 @@ public sealed partial class HttpRegistrationTests
                 builder.MapDelete(builder.Route, HandleValueTaskConstructor).Produces<PaginationResult<ItemResponse>>();
             }
 
-            private static IResult Handle([AsParameters] PaginationParameters parameters) =>
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 ReadPage().ToHttpResult(onSuccess: page => TypedResults.Ok(page));
 
-            private static IResult HandleMethodGroup([AsParameters] PaginationParameters parameters) =>
+            private static IResult HandleMethodGroup([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 ReadPage().ToHttpResult(onSuccess: TypedResults.Ok);
 
-            private static Results<Ok<PaginationResult<ItemResponse>>, NotFound> HandleUnion([AsParameters] PaginationParameters parameters) =>
+            private static Results<Ok<PaginationResult<ItemResponse>>, NotFound> HandleUnion([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 TypedResults.Ok(ReadPage().Value);
 
-            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTask([AsParameters] PaginationParameters parameters) =>
+            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTask([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 ValueTask.FromResult(TypedResults.Ok(ReadPage().Value));
 
-            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTaskConstructor([AsParameters] PaginationParameters parameters) =>
+            private static ValueTask<Ok<PaginationResult<ItemResponse>>> HandleValueTaskConstructor([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) =>
                 new(TypedResults.Ok(ReadPage().Value));
 
             private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();

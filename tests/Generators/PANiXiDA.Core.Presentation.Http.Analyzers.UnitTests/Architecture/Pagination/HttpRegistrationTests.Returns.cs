@@ -18,13 +18,13 @@ public sealed partial class HttpRegistrationTests
                 builder.MapPost(builder.Route, HandleEmpty).Produces(201, typeof(PaginationResult<ItemResponse>));
             }
 
-            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, bool usePage)
+            private static async Task<IResult> Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, bool usePage)
             {
                 var result = usePage ? {{onSuccess}} : {{onError}};
                 return await Task.FromResult(result);
             }
 
-            private static IResult HandleEmpty([AsParameters] PaginationParameters parameters, int mode) => mode switch
+            private static IResult HandleEmpty([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, int mode) => mode switch
             {
                 0 => TypedResults.Ok(),
                 _ => TypedResults.Ok(Page())
@@ -53,7 +53,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static IResult Handle([AsParameters] PaginationParameters parameters, bool useTyped) =>
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, bool useTyped) =>
                 useTyped ? TypedResults.Ok(Page()) : {{untyped}};
             private static Result<PaginationResult<ItemResponse>> ReadPage() => throw new NotImplementedException();
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
@@ -102,7 +102,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddGroup();
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle).Produces<PaginationResult<ItemResponse>>();
-            private static IResult Handle([AsParameters] PaginationParameters parameters, bool usePage) =>
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting, bool usePage) =>
                 usePage ? TypedResults.Ok(Page()) : {{alternate}};
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
@@ -134,7 +134,7 @@ public sealed partial class HttpRegistrationTests
             private static readonly Ok<string>? CachedField = TypedResults.Ok("other");
             private static Ok<PaginationResult<ItemResponse>> StoredPage => TypedResults.Ok(Page());
             private static IResult? CachedOther() => Environment.TickCount > 0 ? null : TypedResults.Ok("other");
-            private static IResult Handle([AsParameters] PaginationParameters parameters) => {{response}};
+            private static IResult Handle([AsParameters] PaginationParameters parameters, [AsParameters] SortingParameters sorting) => {{response}};
             private static PaginationResult<ItemResponse> Page() => throw new NotImplementedException();
             """);
         workspace.Add("Features/Widgets/Read/List/ItemResponse.cs", """

@@ -112,13 +112,13 @@ public sealed partial class HttpRegistrationTests
             public void Map(EndpointMapBuilder builder) =>
                 Array.ForEach(new[] { 0 }, _ => Register(builder, {{handler}}));
 
-            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, IResult> handler) =>
+            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, SortingParameters, IResult> handler) =>
                 builder.MapGet(builder.Route, handler).Produces<PaginationResult<string>>();
 
-            private static IResult ReadPage(PaginationParameters parameters) =>
+            private static IResult ReadPage(PaginationParameters parameters, SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
 
-            private static extern Func<PaginationParameters, IResult> RuntimeHandler { get; }
+            private static extern Func<PaginationParameters, SortingParameters, IResult> RuntimeHandler { get; }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
@@ -136,7 +136,7 @@ public sealed partial class HttpRegistrationTests
         workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => Register(builder, {{handler}});
 
-            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, IResult> handler)
+            private static void Register(EndpointMapBuilder builder, Func<PaginationParameters, SortingParameters, IResult> handler)
             {
                 Array.ForEach(new[] { 0 }, RegisterRoute);
 
@@ -144,10 +144,10 @@ public sealed partial class HttpRegistrationTests
                     builder.MapGet(builder.Route, handler).Produces<PaginationResult<string>>();
             }
 
-            private static IResult ReadPage(PaginationParameters parameters) =>
+            private static IResult ReadPage(PaginationParameters parameters, SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
 
-            private static extern Func<PaginationParameters, IResult> RuntimeHandler { get; }
+            private static extern Func<PaginationParameters, SortingParameters, IResult> RuntimeHandler { get; }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);

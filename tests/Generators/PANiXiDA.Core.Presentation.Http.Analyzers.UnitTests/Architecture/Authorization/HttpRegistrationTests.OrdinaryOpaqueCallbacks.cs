@@ -113,11 +113,11 @@ public sealed partial class HttpRegistrationTests
     }
 
     [Theory(DisplayName = "An ordinary callback checks each paginated handler received from an array")]
-    [InlineData("Array.ForEach<Func<PaginationParameters, IResult>>(action: Register, array: [ReadPage]);", false)]
-    [InlineData("Array.ForEach<Func<PaginationParameters, IResult>>(action: Register, array: [ReadPage, RuntimeHandler]);", true)]
-    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; Array.ForEach(handlers, Register);", false)]
-    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; Forward(handlers, Register);", false)]
-    [InlineData("var handlers = new Func<PaginationParameters, IResult>[] { ReadPage }; handlers[0] = RuntimeHandler; Array.ForEach(handlers, Register);", true)]
+    [InlineData("Array.ForEach<Func<PaginationParameters, SortingParameters, IResult>>(action: Register, array: [ReadPage]);", false)]
+    [InlineData("Array.ForEach<Func<PaginationParameters, SortingParameters, IResult>>(action: Register, array: [ReadPage, RuntimeHandler]);", true)]
+    [InlineData("var handlers = new Func<PaginationParameters, SortingParameters, IResult>[] { ReadPage }; Array.ForEach(handlers, Register);", false)]
+    [InlineData("var handlers = new Func<PaginationParameters, SortingParameters, IResult>[] { ReadPage }; Forward(handlers, Register);", false)]
+    [InlineData("var handlers = new Func<PaginationParameters, SortingParameters, IResult>[] { ReadPage }; handlers[0] = RuntimeHandler; Array.ForEach(handlers, Register);", true)]
     public async Task PaginationForOrdinaryOpaqueCallbacks(string invocation, bool unresolved)
     {
         using var workspace = new HttpWorkspace();
@@ -129,17 +129,17 @@ public sealed partial class HttpRegistrationTests
                 {{invocation}}
             }
 
-            private static void Forward(Func<PaginationParameters, IResult>[] handlers, Action<Func<PaginationParameters, IResult>> callback) =>
+            private static void Forward(Func<PaginationParameters, SortingParameters, IResult>[] handlers, Action<Func<PaginationParameters, SortingParameters, IResult>> callback) =>
                 Array.ForEach(handlers, callback);
 
-            private static void Register(Func<PaginationParameters, IResult> handler) =>
+            private static void Register(Func<PaginationParameters, SortingParameters, IResult> handler) =>
                 CurrentBuilder.MapGet(CurrentBuilder.Route, handler).AllowAnonymous().Produces<PaginationResult<string>>();
 
-            private static IResult ReadPage(PaginationParameters parameters) =>
+            private static IResult ReadPage(PaginationParameters parameters, SortingParameters sorting) =>
                 TypedResults.Ok((PaginationResult<string>)null!);
 
             private static extern EndpointMapBuilder CurrentBuilder { get; }
-            private static extern Func<PaginationParameters, IResult> RuntimeHandler { get; }
+            private static extern Func<PaginationParameters, SortingParameters, IResult> RuntimeHandler { get; }
             """);
 
         var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
