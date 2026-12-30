@@ -20,7 +20,7 @@ internal static class EnumerationOpenApiSchemas
             var schema = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Enum = [.. enumeration.Values.Select(value => JsonValue.Create(value.Name)!)],
+                Enum = [.. enumeration.Values.Select(value => JsonValue.Create(value.Name))],
                 Extensions = new Dictionary<string, IOpenApiExtension>
                 {
                     ["x-ms-enum"] = new JsonNodeExtension(new JsonObject
