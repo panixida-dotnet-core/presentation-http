@@ -59,6 +59,9 @@ internal static class HttpRules
     private const string PaginationTitle = "Match HTTP pagination input, metadata and body";
     private const string PaginationMessage = "{0}";
 
+    private const string FeatureVisibilityTitle = "Keep HTTP feature types internal";
+    private const string FeatureVisibilityMessage = "Declare HTTP feature type '{0}' as internal";
+
     internal static readonly DiagnosticDescriptor GroupLayout = Create(
         HttpDiagnosticIds.GroupLayout, GroupLayoutTitle, GroupLayoutMessage);
     internal static readonly DiagnosticDescriptor GroupTypeName = Create(
@@ -93,6 +96,8 @@ internal static class HttpRules
         HttpDiagnosticIds.DuplicateAuthorization, DuplicateAuthorizationTitle, DuplicateAuthorizationMessage);
     internal static readonly DiagnosticDescriptor Pagination = Create(
         HttpDiagnosticIds.Pagination, PaginationTitle, PaginationMessage);
+    internal static readonly DiagnosticDescriptor FeatureVisibility = Create(
+        HttpDiagnosticIds.FeatureVisibility, FeatureVisibilityTitle, FeatureVisibilityMessage);
 
     internal static ImmutableArray<DiagnosticDescriptor> Architecture { get; } =
     [

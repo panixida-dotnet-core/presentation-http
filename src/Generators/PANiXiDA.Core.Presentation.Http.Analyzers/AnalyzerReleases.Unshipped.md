@@ -21,3 +21,4 @@ PHTTP014 | PHttp | Warning | MetadataFormat
 PHTTP015 | PHttp | Warning | Authorization
 PHTTP016 | PHttp | Warning | DuplicateAuthorization
 PHTTP017 | PHttp | Warning | Pagination
+PHTTP018 | PHttp | Warning | FeatureVisibility

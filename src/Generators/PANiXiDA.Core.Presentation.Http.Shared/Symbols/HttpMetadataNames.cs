@@ -21,6 +21,7 @@ internal static class HttpMetadataNames
     internal const string AggregateException = "System.AggregateException";
     internal const string ArgumentOutOfRangeException = "System.ArgumentOutOfRangeException";
     internal const string CancellationToken = "System.Threading.CancellationToken";
+    internal const string CompilerGeneratedAttribute = "System.Runtime.CompilerServices.CompilerGeneratedAttribute";
     internal const string NullReferenceException = "System.NullReferenceException";
     internal const string OperationCanceledException = "System.OperationCanceledException";
     internal const string TaskCanceledException = TasksNamespace + NamespaceSeparator + "TaskCanceledException";

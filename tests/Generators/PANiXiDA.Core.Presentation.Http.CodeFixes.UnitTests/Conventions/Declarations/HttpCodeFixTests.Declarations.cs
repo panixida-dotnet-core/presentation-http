@@ -205,9 +205,10 @@ public sealed partial class HttpCodeFixTests
                 """);
         }
 
-        var diagnostic = (await HttpWorkspace.AnalyzeAsync(workspace.Project)).ShouldHaveSingleItem();
+        var diagnostics = await HttpWorkspace.AnalyzeAsync(workspace.Project);
 
-        diagnostic.Id.ShouldBe("PHTTP007");
+        diagnostics.Select(item => item.Id).Order().ShouldBe(accessibility == "public" ? ["PHTTP007", "PHTTP018"] : ["PHTTP007"]);
+        var diagnostic = diagnostics.Single(item => item.Id == "PHTTP007");
         (await HttpWorkspace.ActionsAsync(workspace.Project.GetDocument(endpoint.Id)!, diagnostic)).ShouldBeEmpty();
     }
 }

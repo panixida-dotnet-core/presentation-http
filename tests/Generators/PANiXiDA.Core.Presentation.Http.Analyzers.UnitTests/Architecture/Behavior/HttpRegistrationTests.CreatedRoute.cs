@@ -18,7 +18,7 @@ public sealed partial class HttpRegistrationTests
         var document = workspace.AddEndpoint("ListEndpoint", $$"""
             public void Map(EndpointMapBuilder builder) => builder.MapGet(builder.Route, Handle);
             private static IResult Handle() => {{expression}};
-            private sealed class LocalEndpoint
+            internal sealed class LocalEndpoint
             {
                 public string Name => "Local";
                 public string CreatedAtRoute() => Name;
