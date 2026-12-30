@@ -124,7 +124,7 @@ internal sealed class HttpModuleApiVersionDescriptionProvider(
             StringComparer.OrdinalIgnoreCase.Equals(module.Name, name));
     }
 
-    private HttpModule? GetModule(ApiVersionDescription description)
+    internal HttpModule? GetModule(ApiVersionDescription description)
     {
         var version = description.ApiVersion.ToString(ApiVersioningConfiguration.GroupNameFormat);
 
