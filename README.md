@@ -516,7 +516,7 @@ client generators expose `Fields` as a string collection. JSON request and respo
 Applications composed from multiple presentation modules expose one OpenAPI document per module and API version.
 Register the presentation assemblies in code and configure their document names and display titles in `appsettings.json`.
 `UseHttp` automatically maps endpoint groups from registered module assemblies.
-Module documents include domain enumerations as string schemas in `components.schemas`. The `x-ms-enum` extension preserves IDs and optional display names.
+Use typed enums with a string JSON converter in query parameters, request bodies and responses. ASP.NET Core generates the referenced enum schemas in each OpenAPI document.
 
 ```csharp
 using PANiXiDA.Core.Presentation.Http.DependencyInjection;

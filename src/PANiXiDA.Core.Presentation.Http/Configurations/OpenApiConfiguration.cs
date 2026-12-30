@@ -13,7 +13,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using PANiXiDA.Core.ApiDocumentation.DependencyInjection;
-using PANiXiDA.Core.ApiDocumentation.Enumerations;
 using PANiXiDA.Core.Presentation.Http.Modularity;
 using PANiXiDA.Core.Presentation.Http.Options.OpenApi;
 using PANiXiDA.Core.Presentation.Http.Transformers;
@@ -43,15 +42,9 @@ internal static class OpenApiConfiguration
                 options.Document.AddOperationTransformer<BearerSecurityOpenApiOperationTransformer>();
                 options.Document.ShouldInclude = description =>
                     documents.ShouldInclude(description, options.Description);
-                options.Document.AddDocumentTransformer((document, context, _) =>
+                options.Document.AddDocumentTransformer((document, _, _) =>
                 {
                     document.Info.Title = documents.GetDocumentTitle(options.Description);
-                    if (documents.GetModule(options.Description) is { } module)
-                    {
-                        var catalog = context.ApplicationServices.GetRequiredService<ApiEnumerationCatalog>();
-                        var assemblyName = module.PresentationAssembly.GetName().Name!;
-                        EnumerationOpenApiSchemas.AddTo(document, catalog.GetEnumerations(assemblyName));
-                    }
 
                     return Task.CompletedTask;
                 });
