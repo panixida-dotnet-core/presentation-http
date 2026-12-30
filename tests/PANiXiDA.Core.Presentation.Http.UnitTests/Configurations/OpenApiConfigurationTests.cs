@@ -13,6 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 using PANiXiDA.Core.ApiDocumentation;
+using PANiXiDA.Core.ApiDocumentation.DependencyInjection;
+using PANiXiDA.Core.ApiDocumentation.Enumerations;
 using PANiXiDA.Core.Presentation.Http.Configurations;
 using PANiXiDA.Core.Presentation.Http.DependencyInjection;
 using PANiXiDA.Core.Presentation.Http.Endpoints;
@@ -28,6 +30,54 @@ namespace PANiXiDA.Core.Presentation.Http.UnitTests.Configurations;
 
 public sealed class OpenApiConfigurationTests
 {
+    [Fact(DisplayName = "OpenAPI includes only the selected module's enumeration schemas and preserves payload strings")]
+    public async Task UseOpenApiConfiguration_ShouldExposeModuleEnumerations()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var host = typeof(OpenApiConfiguration).Assembly;
+        var assembly = typeof(OrderedEndpointGroup).Assembly;
+        ApiEnumerationCatalog.RegisterAssembly(host, assembly.GetName().Name!, static () =>
+        [
+            new("FileType", [new(7, "Personal", "Личный"), new(2, "Avatar")]),
+            new("Empty", [])
+        ]);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(CreateModuleConfigurationValues(
+            (assembly, "files", "Files"), (host, "other", "Other")));
+        builder.Services.AddHttp(builder.Configuration, assembly, host);
+        builder.Services.AddApiEnumerationCatalog(host);
+        await using var app = builder.Build();
+        app.UseOpenApiConfiguration();
+        var versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1, 0)).Build();
+        app.MapGroup(EndpointConstants.EndpointPrefix)
+            .MapGet("/files", static () => new FileResponse("Personal"))
+            .WithGroupName("files").WithApiVersionSet(versions).MapToApiVersion(new ApiVersion(1, 0));
+        app.MapGet("/other", static () => "other").WithMetadata(new HttpModule("other", "Other", host));
+        await app.StartAsync(token);
+        using var client = CreateClient(app);
+
+        using var files = JsonDocument.Parse(await client.GetStringAsync("/openapi/files-v1.json", token));
+        using var other = JsonDocument.Parse(await client.GetStringAsync("/openapi/other.json", token));
+
+        var schemas = files.RootElement.GetProperty("components").GetProperty("schemas");
+        var schema = schemas.GetProperty("FileType");
+        schema.GetProperty("type").GetString().ShouldBe("string");
+        schema.GetProperty("enum").EnumerateArray().Select(item => item.GetString()).ShouldBe(["Personal", "Avatar"]);
+        var metadata = schema.GetProperty("x-ms-enum");
+        metadata.GetProperty("name").GetString().ShouldBe("FileType");
+        var values = metadata.GetProperty("values");
+        values[0].GetProperty("value").GetString().ShouldBe("Personal");
+        values[0].GetProperty("name").GetString().ShouldBe("Personal");
+        values[0].GetProperty("x-id").GetInt32().ShouldBe(7);
+        values[0].GetProperty("description").GetString().ShouldBe("Личный");
+        values[1].TryGetProperty("description", out _).ShouldBeFalse();
+        schemas.TryGetProperty("Empty", out _).ShouldBeFalse();
+        schemas.GetProperty("FileResponse").GetProperty("properties").GetProperty("fileType")
+            .GetProperty("type").GetString().ShouldBe("string");
+        other.RootElement.GetRawText().ShouldNotContain("FileType");
+    }
+
     [Fact(DisplayName = "OpenAPI configuration registers services and returns the same collection")]
     public void AddOpenApiConfiguration_ShouldReturnSameServiceCollection()
     {
@@ -836,6 +886,8 @@ public sealed class OpenApiConfigurationTests
             BaseAddress = new Uri(address)
         };
     }
+
+    private sealed record FileResponse(string FileType);
 
     private sealed record NumericResponse(int Count);
 }
