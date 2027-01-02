@@ -401,7 +401,7 @@ public sealed record CreateRequest(
 
 `name` and `requiredNote` must be present. `name` must not be `null`; `requiredNote` may be `null`. `shots` may be omitted or set to `null`. For property-based DTOs, use `required` or `[JsonRequired]` to require presence.
 
-Non-nullable reference properties in responses must contain non-null values. Validate collection elements, generic members, and business rules separately. Send numbers as JSON numbers; enums use strings. These settings do not affect form/query binding or separately configured serializers.
+Non-nullable reference properties in responses must contain non-null values. Validate collection elements, generic members, and business rules separately. Send numbers as JSON numbers. `AddHttp` writes enum member names as JSON strings and rejects numeric enum values in JSON requests, including numbers sent as strings. These settings do not affect form/query binding or separately configured serializers.
 
 ## OpenAPI
 
@@ -516,7 +516,7 @@ client generators expose `Fields` as a string collection. JSON request and respo
 Applications composed from multiple presentation modules expose one OpenAPI document per module and API version.
 Register the presentation assemblies in code and configure their document names and display titles in `appsettings.json`.
 `UseHttp` automatically maps endpoint groups from registered module assemblies.
-Use typed enums with a string JSON converter in query parameters, request bodies and responses. ASP.NET Core generates the referenced enum schemas in each OpenAPI document.
+Use typed enums in query parameters, request bodies, and responses. ASP.NET Core generates the referenced string enum schemas in each OpenAPI document.
 
 ```csharp
 using PANiXiDA.Core.Presentation.Http.DependencyInjection;
