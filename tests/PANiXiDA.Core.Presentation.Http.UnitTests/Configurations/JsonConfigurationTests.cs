@@ -94,6 +94,37 @@ public sealed class JsonConfigurationTests
         request.Description.ShouldBe("Default description");
     }
 
+    [Fact(DisplayName = "UseHttp reads and writes enum values as JSON member names")]
+    public async Task UseHttp_ShouldUseEnumMemberNamesInJson()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var app = await CreateStartedApplicationAsync(cancellationToken);
+        using var client = CreateClient(app);
+        using var content = new StringContent("""{"status":"Ready"}""", Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync("/enum-requests", content, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, responseBody);
+        using var document = JsonDocument.Parse(responseBody);
+        document.RootElement.GetProperty("status").GetString().ShouldBe(nameof(RequestStatus.Ready));
+    }
+
+    [Theory(DisplayName = "UseHttp rejects numeric enum values in JSON")]
+    [InlineData("""{"status":1}""")]
+    [InlineData("""{"status":"1"}""")]
+    public async Task UseHttp_ShouldRejectNumericEnumValuesInJson(string payload)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var app = await CreateStartedApplicationAsync(cancellationToken);
+        using var client = CreateClient(app);
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync("/enum-requests", content, cancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact(DisplayName = "UseHttp rejects null non-nullable init properties")]
     public async Task UseHttp_ShouldRejectNullNonNullableProperty()
     {
@@ -134,6 +165,7 @@ public sealed class JsonConfigurationTests
         app.UseHttp();
         app.MapPost("/requests", static (ContractRequest request) => TypedResults.Ok(request));
         app.MapPost("/property-requests", static (PropertyRequest request) => TypedResults.Ok(request));
+        app.MapPost("/enum-requests", static (EnumRequest request) => TypedResults.Ok(request));
         await app.StartAsync(cancellationToken);
 
         return app;
@@ -160,4 +192,11 @@ public sealed class JsonConfigurationTests
     }
 
     private sealed record ResponsePayload(string Name);
+
+    private sealed record EnumRequest(RequestStatus Status);
+
+    private enum RequestStatus
+    {
+        Ready = 1
+    }
 }

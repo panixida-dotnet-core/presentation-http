@@ -23,7 +23,6 @@ using PANiXiDA.Core.Presentation.Http.UnitTests.Endpoints.Fixtures.Groups;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace PANiXiDA.Core.Presentation.Http.UnitTests.Configurations;
 
@@ -877,14 +876,11 @@ public sealed class OpenApiConfigurationTests
         };
     }
 
-    [JsonConverter(typeof(FileTypeConverter))]
     private enum FileType
     {
         Avatar,
         Personal
     }
-
-    private sealed class FileTypeConverter() : JsonStringEnumConverter<FileType>(allowIntegerValues: false);
 
     private sealed record FileQuery(FileType? FileType);
 

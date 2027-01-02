@@ -117,16 +117,16 @@ public sealed class SortingOpenApiTests
                     .ShouldBe("name");
                 fields[0]
                     .GetProperty("order")
-                    .GetInt32()
-                    .ShouldBe((int)SortDirection.Desc);
+                    .GetString()
+                    .ShouldBe(nameof(SortDirection.Desc));
                 fields[1]
                     .GetProperty("field")
                     .GetString()
                     .ShouldBe("department.name");
                 fields[1]
                     .GetProperty("order")
-                    .GetInt32()
-                    .ShouldBe((int)SortDirection.Asc);
+                    .GetString()
+                    .ShouldBe(nameof(SortDirection.Asc));
             }
         }
     }
